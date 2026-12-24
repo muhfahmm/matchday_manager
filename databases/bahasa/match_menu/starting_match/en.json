@@ -1,0 +1,16 @@
+{
+  "smTactics": "Tactics",
+  "smInstructions": "Instructions",
+  "smMentalityCautious": "Cautious",
+  "smMentalityBalanced": "Balanced",
+  "smMentalityAttacking": "Attacking",
+  "smShouts": "Shouts",
+  "smShoutEncourage": "Encourage",
+  "smShoutFocus": "Focus",
+  "smShoutDemand": "Demand More",
+  "smFormation": "Formation",
+  "smPause": "Pause",
+  "smPlay": "Play",
+  "smFullTime": "Full Time",
+  "smExit": "Exit Match"
+}

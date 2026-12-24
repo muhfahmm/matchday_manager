@@ -9,6 +9,8 @@ import { NotificationTab } from "./notification/NotificationTab";
 import { ScoutingTab } from "./scouting/ScoutingTab";
 import { AcademyTab } from "./academy/AcademyTab";
 import { OfficeTab } from "./office/OfficeTab";
+import { generateLeagueFixtures } from "./office/fixtures/fixturesData";
+import { MatchMenuScreen } from "../match_menu/MatchMenuScreen";
 import type { CustomManagerProfile } from "../3custom-manager/CustomManagerScreen";
 
 interface CareerHubScreenProps {
@@ -46,6 +48,15 @@ export function CareerHubScreen({
   const t = useTranslation("career-hub");
   const [activeTab, setActiveTab] = useState<HubTab>("home");
   const [currentDate, setCurrentDate] = useState(startDate || "2026-07-01");
+
+  const todayFixture = generateLeagueFixtures(
+    team.club_name,
+    team.league,
+    team.cup_competitions,
+    team.stadium_name
+  ).find((f) => f.date === currentDate);
+  const isMatchday = Boolean(todayFixture);
+  const [inMatch, setInMatch] = useState(false);
 
   const handleContinue = () => {
     const [y, m, d] = currentDate.split("-").map(Number);
@@ -168,10 +179,14 @@ export function CareerHubScreen({
 
           <button
             type="button"
-            onClick={handleContinue}
-            className="cursor-pointer rounded-menu border border-accent bg-accent px-7 py-2.5 text-sm font-extrabold uppercase tracking-wide text-white transition hover:border-accent-bright hover:bg-accent-bright"
+            onClick={isMatchday ? () => setInMatch(true) : handleContinue}
+            className={`cursor-pointer rounded-menu border px-7 py-2.5 text-sm font-extrabold uppercase tracking-wide text-white transition ${
+              isMatchday
+                ? "border-emerald-500 bg-emerald-600 hover:border-emerald-400 hover:bg-emerald-500"
+                : "border-accent bg-accent hover:border-accent-bright hover:bg-accent-bright"
+            }`}
           >
-            {t.continue} &raquo;
+            {isMatchday ? dict.toMatch ?? "To Match" : t.continue} &raquo;
           </button>
         </header>
 
@@ -200,6 +215,19 @@ export function CareerHubScreen({
           {activeTab === "profile" && <ProfileTab manager={manager} />}
         </main>
       </div>
+
+      {inMatch && todayFixture && (
+        <MatchMenuScreen
+          team={team}
+          players={players}
+          fixture={todayFixture}
+          userFormation={manager?.formation}
+          onExit={() => {
+            setInMatch(false);
+            handleContinue();
+          }}
+        />
+      )}
     </div>
   );
 }

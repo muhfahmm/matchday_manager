@@ -1,0 +1,16 @@
+{
+  "smTactics": "Taktik",
+  "smInstructions": "Instruksi",
+  "smMentalityCautious": "Waspada",
+  "smMentalityBalanced": "Seimbang",
+  "smMentalityAttacking": "Menyerang",
+  "smShouts": "Instruksi Teriakan",
+  "smShoutEncourage": "Beri Semangat",
+  "smShoutFocus": "Fokus",
+  "smShoutDemand": "Tuntut Lebih",
+  "smFormation": "Formasi",
+  "smPause": "Jeda",
+  "smPlay": "Lanjut",
+  "smFullTime": "Waktu Penuh",
+  "smExit": "Keluar Pertandingan"
+}

@@ -1,0 +1,115 @@
+/**
+ * Match Simulation Engine (lapangan 2D 105m x 68m).
+ * Murni dan deterministik: state + seed yang sama selalu memberi hasil yang sama.
+ */
+import type {
+  MatchSimState, Mentality, PlayerRole, Shout, TeamIndex, TeamTactics,
+} from "./simTypes";
+import { PITCH_LENGTH, PITCH_WIDTH, clamp, toDepth } from "./simMath";
+import { movePlayers } from "./teamShape";
+import { actWithBall, moveLooseBall, resetForKickoff } from "./ballActions";
+
+export * from "./simTypes";
+
+export const SIM_STEP_SECONDS = 0.1;
+const MAX_STEP_SECONDS = 0.1;
+
+const MENTALITY_TACTICS: Record<Mentality, TeamTactics> = {
+  cautious: { lineShift: -7, pressers: 1, widthScale: 0.9, holdSeconds: 1.2, shootingRange: 29, passError: 3 },
+  balanced: { lineShift: 0, pressers: 2, widthScale: 1, holdSeconds: 0.8, shootingRange: 34, passError: 3 },
+  attacking: { lineShift: 7, pressers: 3, widthScale: 1.1, holdSeconds: 0.5, shootingRange: 39, passError: 3.6 },
+};
+
+export function resolveTactics(mentality: Mentality, shout: Shout): TeamTactics {
+  const base = MENTALITY_TACTICS[mentality];
+  if (shout === "focus") return { ...base, passError: base.passError * 0.8 };
+  if (shout === "demand") {
+    return { ...base, pressers: Math.min(3, base.pressers + 1), passError: base.passError * 1.15 };
+  }
+  return base;
+}
+
+export interface LineupSlotInput {
+  id: string;
+  /** 0..100 dari gawang sendiri */
+  depth: number;
+  /** 0..100 dari sisi kiri */
+  lateral: number;
+}
+
+const roleFromDepth = (depth: number, isDeepest: boolean): PlayerRole => {
+  if (isDeepest) return "GK";
+  if (depth < 40) return "DF";
+  return depth < 72 ? "MF" : "FW";
+};
+
+export function createMatchState(
+  lineups: [LineupSlotInput[], LineupSlotInput[]],
+  userTeamIndex: TeamIndex,
+  seed: number
+): MatchSimState {
+  const players = lineups.flatMap((slots, index) => {
+    const teamIndex: TeamIndex = index === 0 ? 0 : 1;
+    const deepest = Math.min(...slots.map((s) => s.depth));
+    return slots.map((slot) => {
+      const lateral = teamIndex === 0 ? slot.lateral : 100 - slot.lateral;
+      const basePos = {
+        x: toDepth(5 + clamp(slot.depth, 0, 100) * 0.45, teamIndex),
+        y: (clamp(lateral, 0, 100) / 100) * PITCH_WIDTH,
+      };
+      return {
+        id: `${teamIndex}-${slot.id}`,
+        teamIndex,
+        role: roleFromDepth(slot.depth, slot.depth === deepest),
+        basePos,
+        pos: { ...basePos },
+        vel: { x: 0, y: 0 },
+      };
+    });
+  });
+  const state: MatchSimState = {
+    ball: { pos: { x: PITCH_LENGTH / 2, y: PITCH_WIDTH / 2 }, vel: { x: 0, y: 0 }, ownerId: null },
+    players,
+    homeScore: 0,
+    awayScore: 0,
+    userTeamIndex,
+    randomSeed: seed | 0,
+    elapsedSeconds: 0,
+    holdSeconds: 0,
+    kickerId: null,
+    kickerLockSeconds: 0,
+    passTargetId: null,
+    events: [],
+  };
+  resetForKickoff(state, 0);
+  return state;
+}
+
+/** Satu tick simulasi (`dt` dalam detik). State masukan tidak dimutasi. */
+export function stepMatchSimulation(
+  state: MatchSimState,
+  dt: number,
+  mentality: Mentality = "balanced",
+  shout: Shout = "encourage"
+): MatchSimState {
+  if (!Number.isFinite(dt) || dt <= 0) return state;
+  const step = Math.min(dt, MAX_STEP_SECONDS);
+  const next: MatchSimState = {
+    ...state,
+    ball: { ...state.ball },
+    events: [],
+    elapsedSeconds: state.elapsedSeconds + step,
+    holdSeconds: Math.max(0, state.holdSeconds - step),
+    kickerLockSeconds: Math.max(0, state.kickerLockSeconds - step),
+  };
+  const userTactics = resolveTactics(mentality, shout);
+  const opponentTactics = MENTALITY_TACTICS.balanced;
+  const tactics: [TeamTactics, TeamTactics] =
+    state.userTeamIndex === 0 ? [userTactics, opponentTactics] : [opponentTactics, userTactics];
+
+  movePlayers(next, step, tactics);
+  const carrier = next.players.find((p) => p.id === next.ball.ownerId);
+  if (carrier) actWithBall(next, carrier, step, tactics[carrier.teamIndex]);
+  else moveLooseBall(next, step, tactics);
+  return next;
+}

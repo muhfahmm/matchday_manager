@@ -24,6 +24,22 @@ import chTransfersEn from "../../../databases/bahasa/career-hub/transfers/en.jso
 import chTransfersId from "../../../databases/bahasa/career-hub/transfers/id.json";
 import chProfileEn from "../../../databases/bahasa/career-hub/profile/en.json";
 import chProfileId from "../../../databases/bahasa/career-hub/profile/id.json";
+import chNotificationEn from "../../../databases/bahasa/career-hub/notification/en.json";
+import chNotificationId from "../../../databases/bahasa/career-hub/notification/id.json";
+import chScoutingEn from "../../../databases/bahasa/career-hub/scouting/en.json";
+import chScoutingId from "../../../databases/bahasa/career-hub/scouting/id.json";
+import chAcademyEn from "../../../databases/bahasa/career-hub/academy/en.json";
+import chAcademyId from "../../../databases/bahasa/career-hub/academy/id.json";
+import chOfficeEn from "../../../databases/bahasa/career-hub/office/en.json";
+import chOfficeId from "../../../databases/bahasa/career-hub/office/id.json";
+
+import mmPrematchEn from "../../../databases/bahasa/match_menu/prematch_starting/en.json";
+import mmPrematchId from "../../../databases/bahasa/match_menu/prematch_starting/id.json";
+import mmStartingEn from "../../../databases/bahasa/match_menu/starting_match/en.json";
+import mmStartingId from "../../../databases/bahasa/match_menu/starting_match/id.json";
+
+const matchMenuEn = { ...mmPrematchEn, ...mmStartingEn };
+const matchMenuId = { ...mmPrematchId, ...mmStartingId };
 
 const careerHubEn = {
   home: "Home",
@@ -43,6 +59,10 @@ const careerHubEn = {
   ...chStandingsEn,
   ...chTransfersEn,
   ...chProfileEn,
+  ...chNotificationEn,
+  ...chScoutingEn,
+  ...chAcademyEn,
+  ...chOfficeEn,
   tacticsTab: chTacticsEn,
   profileTab: chProfileEn,
 };
@@ -65,6 +85,10 @@ const careerHubId = {
   ...chStandingsId,
   ...chTransfersId,
   ...chProfileId,
+  ...chNotificationId,
+  ...chScoutingId,
+  ...chAcademyId,
+  ...chOfficeId,
   tacticsTab: chTacticsId,
   profileTab: chProfileId,
 };
@@ -76,6 +100,7 @@ const DICTIONARIES = {
   "team-picker": { en: teamPickerEn, id: teamPickerId },
   "career-hub": { en: careerHubEn, id: careerHubId },
   "custom-manager": { en: customManagerEn, id: customManagerId },
+  "match-menu": { en: matchMenuEn, id: matchMenuId },
 } as const;
 
 export type MenuNamespace = keyof typeof DICTIONARIES;
