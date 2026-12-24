@@ -4,14 +4,19 @@ import type { PlayerRow } from "../home/HomeTab";
 import { PlayerProfileScreen } from "./menu/PlayerProfileScreen";
 import { OverviewTable } from "./menu/OverviewTable";
 import { StatisticsTable } from "./menu/StatisticsTable";
-import { AttributesTable } from "./menu/AttributesTable";
 import { FinancialTable } from "./menu/FinancialTable";
+import { DevelopmentTable } from "./menu/DevelopmentTable";
+import { ReleasePlayerAlert } from "./menu/3finacial_menu/ReleasePlayerAlert";
+import { ContractExtensionMenu } from "./menu/3finacial_menu/ContractExtensionMenu";
+import { ShirtNumberModal } from "./menu/1oriview_menu/ShirtNumberModal";
+import { SquadRoleModal } from "./menu/1oriview_menu/SquadRoleModal";
+import { PlayerInteractionModal } from "./menu/1oriview_menu/PlayerInteractionModal";
 
 interface SquadTabProps {
   players: PlayerRow[];
 }
 
-type SquadSubTab = "overview" | "statistics" | "attributes" | "financial";
+type SquadSubTab = "overview" | "statistics" | "financial" | "development";
 
 export function SquadTab({ players }: SquadTabProps) {
   const t = useTranslation("career-hub");
@@ -23,10 +28,27 @@ export function SquadTab({ players }: SquadTabProps) {
     players[0]?.id ?? ""
   );
   const [profilePlayer, setProfilePlayer] = useState<PlayerRow | null>(null);
+  const [transferListedIds, setTransferListedIds] = useState<Record<string, boolean>>({});
+  const [loanListedIds, setLoanListedIds] = useState<Record<string, boolean>>({});
+  const [releasedIds, setReleasedIds] = useState<Record<string, boolean>>({});
+  const [contractOverrides, setContractOverrides] = useState<
+    Record<string, { years: number; wage: number }>
+  >({});
+  const [releaseAlertPlayer, setReleaseAlertPlayer] = useState<PlayerRow | null>(null);
+  const [extendContractPlayer, setExtendContractPlayer] = useState<PlayerRow | null>(null);
+  const [shirtNumbers, setShirtNumbers] = useState<Record<string, string>>({});
+  const [squadRoles, setSquadRoles] = useState<Record<string, string>>({});
+  const [u21Ids, setU21Ids] = useState<Record<string, boolean>>({});
+  const [shirtModalPlayer, setShirtModalPlayer] = useState<PlayerRow | null>(null);
+  const [shirtInput, setShirtInput] = useState("");
+  const [roleModalPlayer, setRoleModalPlayer] = useState<PlayerRow | null>(null);
+  const [interactionModalPlayer, setInteractionModalPlayer] = useState<PlayerRow | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
     player: PlayerRow;
+    mode: "default" | "financial";
   } | null>(null);
 
   const filteredPlayers = useMemo(() => {
@@ -37,14 +59,27 @@ export function SquadTab({ players }: SquadTabProps) {
       return "MF";
     };
     return players.filter((p) => {
+      if (releasedIds[p.id]) return false;
       const matchesPos = posFilter === "ALL" || posToGroup(p.position) === posFilter;
       const matchesSearch = p.name.toLowerCase().includes(search.toLowerCase());
       return matchesPos && matchesSearch;
     });
-  }, [players, posFilter, search]);
+  }, [players, posFilter, search, releasedIds]);
 
   const selectedPlayer =
     players.find((p) => p.id === selectedPlayerId) ?? filteredPlayers[0] ?? null;
+
+  const avgStamina = useMemo(() => {
+    if (players.length === 0) return 95;
+    return 95;
+  }, [players]);
+
+  const totalMarketValue = useMemo(() => {
+    return players.reduce(
+      (sum, p) => sum + Math.max(1.5, (p.ovr - 65) * 3.2 + (p.pot - p.ovr) * 2.5),
+      0
+    );
+  }, [players]);
 
   const totalWageBill = useMemo(() => {
     return players.reduce((s, p) => s + (p.wage ?? 0), 0);
@@ -63,8 +98,8 @@ export function SquadTab({ players }: SquadTabProps) {
   const subTabs: { key: SquadSubTab; label: string }[] = [
     { key: "overview", label: t.tabOverview ?? "Overview" },
     { key: "statistics", label: t.tabStatistics ?? "Statistics" },
-    { key: "attributes", label: t.tabAttributes ?? "Attributes" },
     { key: "financial", label: t.tabFinancial ?? "Financial" },
+    { key: "development", label: t.tabDevelopment ?? "Development" },
   ];
 
   if (profilePlayer) {
@@ -81,17 +116,19 @@ export function SquadTab({ players }: SquadTabProps) {
       className="flex flex-col gap-4"
       onClick={() => contextMenu && setContextMenu(null)}
     >
-      {/* Squad Health Strip (4 KPI) */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {/* Squad Health Strip (5 KPI) */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <div className="rounded-menu border border-hairline bg-surface p-3.5">
-          <span className="block text-[10px] text-ink-muted">Avg Condition</span>
+          <span className="block text-[10px] text-ink-muted">
+            {t.kpiCondition ?? "Avg Condition"}
+          </span>
           <span className="tabular text-lg font-extrabold text-accent-bright">
-            92%
+            {avgStamina}%
           </span>
         </div>
         <div className="rounded-menu border border-hairline bg-surface p-3.5">
           <span className="block text-[10px] text-ink-muted">
-            Injured / Suspended
+            {t.kpiInjured ?? "Injured / Suspended"}
           </span>
           <span className="tabular text-lg font-extrabold text-amber-300">
             0 / 0
@@ -99,16 +136,26 @@ export function SquadTab({ players }: SquadTabProps) {
         </div>
         <div className="rounded-menu border border-hairline bg-surface p-3.5">
           <span className="block text-[10px] text-ink-muted">
-            Weekly Wage Bill
+            {t.kpiWageBill ?? "Weekly Wage Bill"}
           </span>
           <span className="tabular text-lg font-extrabold text-ink">
             {formatWage(totalWageBill)}
           </span>
         </div>
         <div className="rounded-menu border border-hairline bg-surface p-3.5">
-          <span className="block text-[10px] text-ink-muted">Avg Age</span>
+          <span className="block text-[10px] text-ink-muted">
+            {t.kpiAvgAge ?? "Avg Age"}
+          </span>
           <span className="tabular text-lg font-extrabold text-ink">
-            {avgAge} yrs
+            {avgAge}
+          </span>
+        </div>
+        <div className="rounded-menu border border-hairline bg-surface p-3.5">
+          <span className="block text-[10px] text-ink-muted">
+            {t.kpiMarketValue ?? "Total Market Value"}
+          </span>
+          <span className="tabular text-lg font-extrabold text-accent-bright">
+            €{totalMarketValue.toFixed(1)}M
           </span>
         </div>
       </div>
@@ -125,7 +172,7 @@ export function SquadTab({ players }: SquadTabProps) {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search player..."
+              placeholder={t.searchPlayer ?? "Search player..."}
               className="w-44 rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
             />
             {(["ALL", "GK", "DF", "MF", "FW"] as const).map((pos) => (
@@ -133,11 +180,10 @@ export function SquadTab({ players }: SquadTabProps) {
                 key={pos}
                 type="button"
                 onClick={() => setPosFilter(pos)}
-                className={`cursor-pointer rounded-menu border px-2.5 py-1 text-xs font-semibold ${
-                  posFilter === pos
+                className={`cursor-pointer rounded-menu border px-2.5 py-1 text-xs font-semibold ${posFilter === pos
                     ? "border-accent bg-accent text-white"
                     : "border-hairline bg-elevated text-ink-muted hover:border-accent"
-                }`}
+                  }`}
               >
                 {pos}
               </button>
@@ -149,7 +195,9 @@ export function SquadTab({ players }: SquadTabProps) {
               }
               className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1 text-xs font-semibold text-ink hover:border-accent"
             >
-              {viewMode === "table" ? "Cards" : "Table"}
+              {viewMode === "table"
+                ? t.viewCards ?? "Cards"
+                : t.viewTable ?? "Table"}
             </button>
           </div>
         </div>
@@ -160,11 +208,10 @@ export function SquadTab({ players }: SquadTabProps) {
               key={tab.key}
               type="button"
               onClick={() => setSubTab(tab.key)}
-              className={`cursor-pointer rounded-menu border px-3 py-1.5 text-xs font-semibold transition ${
-                subTab === tab.key
+              className={`cursor-pointer rounded-menu border px-3 py-1.5 text-xs font-semibold transition ${subTab === tab.key
                   ? "border-accent bg-accent text-white"
                   : "border-hairline bg-elevated text-ink-muted hover:border-accent hover:text-ink"
-              }`}
+                }`}
             >
               {tab.label}
             </button>
@@ -172,143 +219,99 @@ export function SquadTab({ players }: SquadTabProps) {
         </div>
       </section>
 
-      {/* Main Content + Quick Inspector */}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_320px]">
-        <div className="rounded-menu border border-hairline bg-surface p-4">
-          {subTab === "overview" && viewMode === "table" && (
-            <OverviewTable
-              players={filteredPlayers}
-              selectedPlayerId={selectedPlayer?.id ?? ""}
-              formatWage={formatWage}
-              onSelect={setSelectedPlayerId}
-              onContextMenu={(e, p) =>
-                setContextMenu({ x: e.clientX, y: e.clientY, player: p })
-              }
-            />
-          )}
+      {/* Main Content */}
+      <div className="rounded-menu border border-hairline bg-surface p-4">
+        {subTab === "overview" && viewMode === "table" && (
+          <OverviewTable
+            players={filteredPlayers}
+            selectedPlayerId={selectedPlayer?.id ?? ""}
+            formatWage={formatWage}
+            shirtNumbers={shirtNumbers}
+            squadRoles={squadRoles}
+            u21Ids={u21Ids}
+            onSelect={setSelectedPlayerId}
+            onContextMenu={(e, p) =>
+              setContextMenu({ x: e.clientX, y: e.clientY, player: p, mode: "default" })
+            }
+          />
+        )}
 
-          {subTab === "overview" && viewMode === "cards" && (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredPlayers.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => setSelectedPlayerId(p.id)}
-                  className={`flex cursor-pointer items-center justify-between rounded-menu border px-3.5 py-2.5 text-left text-xs ${
-                    selectedPlayer?.id === p.id
-                      ? "border-accent-bright bg-elevated"
-                      : "border-hairline bg-elevated/60 hover:border-accent"
+        {subTab === "overview" && viewMode === "cards" && (
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredPlayers.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setSelectedPlayerId(p.id)}
+                className={`flex cursor-pointer items-center justify-between rounded-menu border px-3.5 py-2.5 text-left text-xs ${selectedPlayer?.id === p.id
+                    ? "border-accent-bright bg-elevated"
+                    : "border-hairline bg-elevated/60 hover:border-accent"
                   }`}
-                >
-                  <div className="min-w-0">
-                    <span className="block truncate font-semibold text-ink">
-                      {p.name}
-                    </span>
-                    <span className="text-[11px] text-ink-muted">
-                      {p.position} · {p.nationality_iso} · {p.age}y
-                    </span>
-                  </div>
-                  <span className="tabular ml-2 font-extrabold text-accent-bright">
-                    {p.ovr}
+              >
+                <div className="min-w-0">
+                  <span className="block truncate font-semibold text-ink">
+                    {p.name}
                   </span>
-                </button>
-              ))}
-            </div>
-          )}
+                  <span className="text-[11px] text-ink-muted">
+                    {p.position} · {p.nationality_iso} · {p.age}y
+                  </span>
+                </div>
+                <span className="tabular ml-2 font-extrabold text-accent-bright">
+                  {p.ovr}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
 
-          {subTab === "statistics" && (
-            <StatisticsTable
-              players={filteredPlayers}
-              selectedPlayerId={selectedPlayer?.id ?? ""}
-              onSelect={setSelectedPlayerId}
-              onContextMenu={(e, p) =>
-                setContextMenu({ x: e.clientX, y: e.clientY, player: p })
-              }
+        {subTab === "statistics" && (
+          <StatisticsTable
+            players={filteredPlayers}
+            selectedPlayerId={selectedPlayer?.id ?? ""}
+            onSelect={setSelectedPlayerId}
+            onContextMenu={() => { }}
+          />
+        )}
+
+        {subTab === "financial" &&
+          (extendContractPlayer ? (
+            <ContractExtensionMenu
+              player={extendContractPlayer}
+              initialYears={contractOverrides[extendContractPlayer.id]?.years ?? 2}
+              formatWage={formatWage}
+              onBack={() => setExtendContractPlayer(null)}
+              onSave={(playerId, years, wage) => {
+                setContractOverrides((prev) => ({
+                  ...prev,
+                  [playerId]: { years, wage },
+                }));
+                setExtendContractPlayer(null);
+              }}
             />
-          )}
-
-          {subTab === "attributes" && (
-            <AttributesTable
-              players={filteredPlayers}
-              selectedPlayerId={selectedPlayer?.id ?? ""}
-              onSelect={setSelectedPlayerId}
-              onContextMenu={(e, p) =>
-                setContextMenu({ x: e.clientX, y: e.clientY, player: p })
-              }
-            />
-          )}
-
-          {subTab === "financial" && (
+          ) : (
             <FinancialTable
               players={filteredPlayers}
               selectedPlayerId={selectedPlayer?.id ?? ""}
               formatWage={formatWage}
+              transferListedIds={transferListedIds}
+              loanListedIds={loanListedIds}
+              contractOverrides={contractOverrides}
               onSelect={setSelectedPlayerId}
               onContextMenu={(e, p) =>
-                setContextMenu({ x: e.clientX, y: e.clientY, player: p })
+                setContextMenu({ x: e.clientX, y: e.clientY, player: p, mode: "financial" })
               }
             />
-          )}
-        </div>
+          ))}
 
-        {/* Quick Inspector */}
-        {selectedPlayer && (
-          <aside className="flex h-fit flex-col gap-3.5 rounded-menu border border-hairline bg-surface p-4">
-            <div className="border-b border-hairline pb-3">
-              <span className="text-[10px] font-bold tracking-widest text-accent-bright">
-                PLAYER INSPECTOR
-              </span>
-              <h3 className="text-base font-extrabold text-ink">
-                {selectedPlayer.name}
-              </h3>
-              <span className="text-xs text-ink-muted">
-                {[
-                  selectedPlayer.position,
-                  selectedPlayer.secondary_position,
-                  selectedPlayer.tertiary_position,
-                ]
-                  .filter(Boolean)
-                  .join(" / ")}{" "}
-                · {selectedPlayer.age}y · {selectedPlayer.nationality_iso}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="rounded-menu border border-hairline bg-elevated p-2.5">
-                <span className="block text-[10px] text-ink-muted">OVR / POT</span>
-                <span className="tabular font-extrabold text-accent-bright">
-                  {selectedPlayer.ovr} / {selectedPlayer.pot}
-                </span>
-              </div>
-              <div className="rounded-menu border border-hairline bg-elevated p-2.5">
-                <span className="block text-[10px] text-ink-muted">Wage</span>
-                <span className="tabular font-bold text-ink">
-                  {formatWage(selectedPlayer.wage)}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-1.5 text-xs">
-              <button
-                type="button"
-                className="cursor-pointer rounded-menu border border-accent bg-accent px-3 py-2 font-bold text-white transition hover:border-accent-bright hover:bg-accent-bright"
-              >
-                Offer Contract
-              </button>
-              <button
-                type="button"
-                className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink transition hover:border-accent"
-              >
-                List for Transfer / Loan
-              </button>
-              <button
-                type="button"
-                className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink-muted transition hover:border-accent hover:text-ink"
-              >
-                Move to U-21
-              </button>
-            </div>
-          </aside>
+        {subTab === "development" && (
+          <DevelopmentTable
+            players={filteredPlayers}
+            selectedPlayerId={selectedPlayer?.id ?? ""}
+            onSelect={setSelectedPlayerId}
+            onContextMenu={(e, p) =>
+              setContextMenu({ x: e.clientX, y: e.clientY, player: p, mode: "default" })
+            }
+          />
         )}
       </div>
 
@@ -320,37 +323,179 @@ export function SquadTab({ players }: SquadTabProps) {
           <div className="border-b border-hairline px-2.5 py-1.5 font-bold text-accent-bright">
             {contextMenu.player.name}
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setProfilePlayer(contextMenu.player);
-              setContextMenu(null);
-            }}
-            className="mt-1 w-full cursor-pointer rounded px-2.5 py-1.5 text-left font-semibold text-ink hover:bg-elevated"
-          >
-            Player Profile
-          </button>
-          <button
-            type="button"
-            onClick={() => setContextMenu(null)}
-            className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left text-ink-muted hover:bg-elevated hover:text-ink"
-          >
-            Offer Contract
-          </button>
-          <button
-            type="button"
-            onClick={() => setContextMenu(null)}
-            className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left text-ink-muted hover:bg-elevated hover:text-ink"
-          >
-            List for Transfer / Loan
-          </button>
-          <button
-            type="button"
-            onClick={() => setContextMenu(null)}
-            className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left text-ink-muted hover:bg-elevated hover:text-ink"
-          >
-            Move to U-21
-          </button>
+          {contextMenu.mode === "financial" ? (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  const id = contextMenu.player.id;
+                  setTransferListedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+                  setContextMenu(null);
+                }}
+                className="mt-1 w-full cursor-pointer rounded px-2.5 py-1.5 text-left font-semibold text-ink hover:bg-elevated"
+              >
+                {t.ctxFinTransfer ?? "Add to Transfer List"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const id = contextMenu.player.id;
+                  setLoanListedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+                  setContextMenu(null);
+                }}
+                className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left text-ink-muted hover:bg-elevated hover:text-ink"
+              >
+                {t.ctxFinLoan ?? "Add to Loan List"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setReleaseAlertPlayer(contextMenu.player);
+                  setContextMenu(null);
+                }}
+                className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left text-red-400 hover:bg-elevated"
+              >
+                {t.ctxFinRelease ?? "Release Player"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setExtendContractPlayer(contextMenu.player);
+                  setContextMenu(null);
+                }}
+                className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left font-semibold text-accent-bright hover:bg-elevated"
+              >
+                {t.ctxFinExtend ?? "Extend Contract"}
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setProfilePlayer(contextMenu.player);
+                  setContextMenu(null);
+                }}
+                className="mt-1 w-full cursor-pointer rounded px-2.5 py-1.5 text-left font-semibold text-ink hover:bg-elevated"
+              >
+                {t.ctxProfile ?? "Player Profile"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRoleModalPlayer(contextMenu.player);
+                  setContextMenu(null);
+                }}
+                className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left text-ink-muted hover:bg-elevated hover:text-ink"
+              >
+                {t.ctxSquadRole ?? "Set Squad Role"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const p = contextMenu.player;
+                  setShirtInput(shirtNumbers[p.id] ?? p.id.split("-")[1] ?? "1");
+                  setShirtModalPlayer(p);
+                  setContextMenu(null);
+                }}
+                className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left text-ink-muted hover:bg-elevated hover:text-ink"
+              >
+                {t.ctxShirtNumber ?? "Change Shirt Number"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const id = contextMenu.player.id;
+                  setU21Ids((prev) => ({ ...prev, [id]: !prev[id] }));
+                  setContextMenu(null);
+                }}
+                className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left text-ink-muted hover:bg-elevated hover:text-ink"
+              >
+                {u21Ids[contextMenu.player.id]
+                  ? t.ctxPromoteSenior ?? "Promote to Senior"
+                  : t.ctxU21 ?? "Move to U-21"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setInteractionModalPlayer(contextMenu.player);
+                  setContextMenu(null);
+                }}
+                className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left text-ink-muted hover:bg-elevated hover:text-ink"
+              >
+                {t.ctxInteraction ?? "Player Interaction"}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {releaseAlertPlayer && (
+        <ReleasePlayerAlert
+          player={releaseAlertPlayer}
+          formatWage={formatWage}
+          onCancel={() => setReleaseAlertPlayer(null)}
+          onConfirm={(playerId) => {
+            setReleasedIds((prev) => ({ ...prev, [playerId]: true }));
+            setReleaseAlertPlayer(null);
+          }}
+        />
+      )}
+
+      {shirtModalPlayer && (
+        <ShirtNumberModal
+          player={shirtModalPlayer}
+          initialNumber={shirtInput}
+          onCancel={() => setShirtModalPlayer(null)}
+          onSave={(playerId, formattedNumber) => {
+            setShirtNumbers((prev) => ({
+              ...prev,
+              [playerId]: formattedNumber,
+            }));
+            setShirtModalPlayer(null);
+          }}
+        />
+      )}
+
+      {roleModalPlayer && (
+        <SquadRoleModal
+          player={roleModalPlayer}
+          onCancel={() => setRoleModalPlayer(null)}
+          onSelectRole={(playerId, role) => {
+            setSquadRoles((prev) => ({ ...prev, [playerId]: role }));
+            setRoleModalPlayer(null);
+          }}
+        />
+      )}
+
+      {interactionModalPlayer && (
+        <PlayerInteractionModal
+          player={interactionModalPlayer}
+          onCancel={() => setInteractionModalPlayer(null)}
+          onPraise={(player) => {
+            const msg = (t.toastPraise ?? "Praised {name}. Morale boosted!").replace(
+              "{name}",
+              player.name
+            );
+            setToastMessage(msg);
+            setInteractionModalPlayer(null);
+            setTimeout(() => setToastMessage(null), 3000);
+          }}
+          onWarn={(player) => {
+            const msg = (t.toastWarn ?? "Warned {name} about discipline.").replace(
+              "{name}",
+              player.name
+            );
+            setToastMessage(msg);
+            setInteractionModalPlayer(null);
+            setTimeout(() => setToastMessage(null), 3000);
+          }}
+        />
+      )}
+
+      {toastMessage && (
+        <div className="fixed bottom-5 right-5 z-50 rounded-menu border border-accent/40 bg-surface px-4 py-2.5 text-xs font-semibold text-ink shadow-xl">
+          {toastMessage}
         </div>
       )}
     </div>
