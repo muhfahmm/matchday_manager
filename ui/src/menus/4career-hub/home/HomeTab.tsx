@@ -1,5 +1,7 @@
 import { useTranslation } from "../../../i18n/useTranslation";
 import type { TeamOption } from "../../2team-picker/TeamPickerScreen";
+import { generateLeagueFixtures } from "../fixtures/fixturesData";
+import { getLeagueStandings } from "../standings/standingsData";
 
 export interface PlayerRow {
   id: string;
@@ -19,6 +21,7 @@ export interface PlayerRow {
 interface HomeTabProps {
   team: TeamOption;
   players: PlayerRow[];
+  currentDate?: string;
 }
 
 function formatBudget(amount: number): string {
@@ -28,8 +31,40 @@ function formatBudget(amount: number): string {
   return `€${amount.toLocaleString()}`;
 }
 
-export function HomeTab({ team, players }: HomeTabProps) {
+export function HomeTab({
+  team,
+  players,
+  currentDate = "2026-07-01",
+}: HomeTabProps) {
   const t = useTranslation("career-hub");
+
+  const nextMatch = (() => {
+    const all = generateLeagueFixtures(
+      team?.club_name ?? "Man City",
+      team?.league ?? "Premier League",
+      team?.cup_competitions ?? "FA Cup | Carabao Cup | Champions League",
+      team?.stadium_name
+    );
+    return all.find((f) => f.date >= currentDate) ?? all[all.length - 1];
+  })();
+  const leagueStandings = getLeagueStandings();
+  const normClub = (n: string) =>
+    n
+      .toLowerCase()
+      .replace(/manchester/g, "man")
+      .replace(/nottingham/g, "nott'm")
+      .replace(/wolverhampton.*/g, "wolves")
+      .replace(/tottenham.*/g, "tottenham")
+      .replace(/brighton.*/g, "brighton")
+      .replace(/west ham.*/g, "west ham")
+      .replace(/newcastle.*/g, "newcastle")
+      .trim();
+  const getClubPos = (clubName: string) =>
+    leagueStandings.find((r) => normClub(r.club) === normClub(clubName))?.pos ??
+    1;
+  const userPos = getClubPos(team?.club_name ?? "Man City");
+  const oppPos = nextMatch ? getClubPos(nextMatch.opponent) : 1;
+  const isToday = nextMatch?.date === currentDate;
 
   const totalPlayers = players.length || 25;
   const fitCount = Math.max(0, totalPlayers - 2);
@@ -95,72 +130,111 @@ export function HomeTab({ team, players }: HomeTabProps) {
         </div>
       </section>
 
-      {/* 3. Squad & Fitness Snapshot */}
+      {/* 3. Next / Today's Match Schedule */}
       <section className="flex flex-col justify-between gap-4 rounded-menu border border-hairline bg-surface p-5 lg:col-span-5">
-        <h2 className="text-sm font-bold text-accent-bright">{t.fitnessTitle}</h2>
-
-        <div className="grid grid-cols-4 gap-2 text-center">
-          <div className="rounded-menu border border-hairline bg-elevated p-2.5">
-            <span className="tabular block text-lg font-extrabold text-emerald-400">
-              {fitCount}
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-bold text-accent-bright">
+            {isToday
+              ? (t as unknown as Record<string, string>).matchdayToday ?? "Matchday Today"
+              : (t as unknown as Record<string, string>).nextMatchTitle ?? "Next Match"}
+          </h2>
+          {nextMatch && (
+            <span className="rounded bg-accent/15 px-2 py-0.5 text-[10px] font-bold text-accent-bright">
+              {nextMatch.compName} · {nextMatch.round}
             </span>
-            <span className="text-[10px] text-ink-muted">{t.fitLabel}</span>
-          </div>
-          <div className="rounded-menu border border-hairline bg-elevated p-2.5">
-            <span className="tabular block text-lg font-extrabold text-amber-400">
-              {doubtCount}
-            </span>
-            <span className="text-[10px] text-ink-muted">{t.doubtLabel}</span>
-          </div>
-          <div className="rounded-menu border border-hairline bg-elevated p-2.5">
-            <span className="tabular block text-lg font-extrabold text-red-400">
-              {injuredCount}
-            </span>
-            <span className="text-[10px] text-ink-muted">{t.injuredLabel}</span>
-          </div>
-          <div className="rounded-menu border border-hairline bg-elevated p-2.5">
-            <span className="tabular block text-lg font-extrabold text-ink-muted">
-              {suspendedCount}
-            </span>
-            <span className="text-[10px] text-ink-muted">{t.suspendedLabel}</span>
-          </div>
+          )}
         </div>
 
-        <div className="flex flex-col gap-2.5 text-xs">
-          <div className="flex items-center justify-between rounded-menu border border-hairline bg-elevated px-3.5 py-2">
-            <span className="text-ink-muted">{t.sharpnessLabel}</span>
-            <span className="tabular font-bold text-accent-bright">82%</span>
-          </div>
-          <div className="flex items-center justify-between rounded-menu border border-hairline bg-elevated px-3.5 py-2">
-            <span className="text-ink-muted">{t.workloadLabel}</span>
-            <span className="font-bold text-ink">{t.workloadLow}</span>
-          </div>
-        </div>
-      </section>
+        {nextMatch ? (
+          <>
+            <div className="rounded-menu border border-hairline bg-elevated p-3.5">
+              <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-ink-muted">
+                <span>
+                  {nextMatch.isHome ? "HOME" : "AWAY"} · {nextMatch.venue}
+                </span>
+                <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                  {oppPos <= 6 ? "Big Match" : `Rank #${oppPos}`}
+                </span>
+              </div>
 
-      {/* 4. Next Match Briefing */}
-      <section className="flex flex-col gap-3 rounded-menu border border-hairline bg-surface p-5 lg:col-span-4">
-        <h2 className="text-sm font-bold text-accent-bright">
-          {t.matchBriefingTitle}
-        </h2>
-        <div className="flex flex-col gap-2 text-xs">
-          <div className="flex justify-between rounded-menu border border-hairline bg-elevated px-3 py-2">
-            <span className="text-ink-muted">{t.formationLabel}</span>
-            <span className="tabular font-bold text-ink">4-2-3-1</span>
-          </div>
-          <div className="flex justify-between rounded-menu border border-hairline bg-elevated px-3 py-2">
-            <span className="text-ink-muted">{t.h2hLabel}</span>
-            <span className="tabular font-bold text-ink">3W · 1D · 1L</span>
-          </div>
-          <div className="flex justify-between rounded-menu border border-hairline bg-elevated px-3 py-2">
-            <span className="text-ink-muted">{t.pitchLabel}</span>
-            <span className="font-semibold text-ink">{t.pitchValue}</span>
-          </div>
-          <div className="flex justify-between rounded-menu border border-hairline bg-elevated px-3 py-2">
-            <span className="text-ink-muted">{t.keyPlayerLabel}</span>
-            <span className="font-bold text-accent-bright">AM #10 (84 OVR)</span>
-          </div>
-        </div>
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full border border-accent/40 bg-accent/15 text-[10px] font-extrabold text-accent-bright">
+                    {team.shortname}
+                  </span>
+                  <div>
+                    <div className="text-sm font-extrabold text-ink">
+                      {team.club_name} <span className="text-[11px] text-ink-muted">#{userPos}</span>
+                    </div>
+                    <div className="mt-0.5 flex gap-1">
+                      {["-", "-", "-", "-", "-"].map((res, idx) => (
+                        <span
+                          key={idx}
+                          className="rounded bg-zinc-500/20 px-1 text-[9px] font-bold text-zinc-400"
+                        >
+                          {res}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <span className="text-xs font-extrabold text-ink-muted">VS</span>
+
+                <div className="flex items-center gap-2 text-right">
+                  <div>
+                    <div className="text-sm font-extrabold text-ink">
+                      <span className="text-[11px] text-ink-muted">#{oppPos}</span>{" "}
+                      {nextMatch.opponent}
+                    </div>
+                    <div className="mt-0.5 flex justify-end gap-1">
+                      {["-", "-", "-", "-", "-"].map((res, idx) => (
+                        <span
+                          key={idx}
+                          className="rounded bg-zinc-500/20 px-1 text-[9px] font-bold text-zinc-400"
+                        >
+                          {res}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full border border-hairline bg-surface text-[10px] font-extrabold text-ink">
+                    {nextMatch.opponent.slice(0, 3).toUpperCase()}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2 text-xs">
+              <div className="flex items-center justify-between rounded-menu border border-hairline bg-elevated px-3.5 py-2">
+                <span className="text-ink-muted">
+                  {(t as unknown as Record<string, string>).dateKickoff ?? "Date & Kick-off"}
+                </span>
+                <span className="tabular font-bold text-ink">
+                  {nextMatch.date} · {nextMatch.time}
+                </span>
+              </div>
+              <div className="flex items-center justify-between rounded-menu border border-hairline bg-elevated px-3.5 py-2">
+                <span className="text-ink-muted">
+                  {(t as unknown as Record<string, string>).h2hLast5 ?? "Head-to-Head (Last 5)"}
+                </span>
+                <span className="tabular font-bold text-ink">
+                  2W - 2D - 1L · <span className="text-accent-bright">Last: 2-1</span>
+                </span>
+              </div>
+              <div className="flex items-center justify-between rounded-menu border border-hairline bg-elevated px-3.5 py-2">
+                <span className="text-ink-muted">
+                  {(t as unknown as Record<string, string>).conditionsLabel ?? "Conditions"}
+                </span>
+                <span className="font-semibold text-ink">
+                  {nextMatch.weather} · Pitch: Excellent · TV
+                </span>
+              </div>
+            </div>
+          </>
+        ) : (
+          <p className="text-xs text-ink-muted">{t.nextMatchEmpty}</p>
+        )}
       </section>
 
       {/* 5. League Standings Mini-Widget */}
@@ -191,15 +265,10 @@ export function HomeTab({ team, players }: HomeTabProps) {
         <div className="flex items-center justify-between rounded-menu border border-hairline bg-elevated px-3.5 py-2.5 text-xs">
           <span className="text-ink-muted">{t.formLabel}</span>
           <div className="flex gap-1.5 font-mono text-[11px] font-bold">
-            {["W", "W", "D", "W", "L"].map((res, idx) => (
+            {["-", "-", "-", "-", "-"].map((res, idx) => (
               <span
                 key={idx}
-                className={`flex h-5 w-5 items-center justify-center rounded ${res === "W"
-                    ? "bg-emerald-500/20 text-emerald-300"
-                    : res === "D"
-                      ? "bg-amber-500/20 text-amber-300"
-                      : "bg-red-500/20 text-red-300"
-                  }`}
+                className="flex h-5 w-5 items-center justify-center rounded bg-zinc-500/20 text-zinc-400"
               >
                 {res}
               </span>

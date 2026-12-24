@@ -1,3 +1,12 @@
 {
-  "standings": "Klasemen"
+  "standings": "Klasemen",
+  "colClub": "Klub",
+  "colPlayed": "M",
+  "colWon": "M",
+  "colDrawn": "S",
+  "colLost": "K",
+  "colGf": "GM",
+  "colGa": "GK",
+  "colGd": "SG",
+  "colPts": "Poin"
 }

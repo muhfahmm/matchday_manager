@@ -8,6 +8,10 @@ import { FixturesTab } from "./fixtures/FixturesTab";
 import { StandingsTab } from "./standings/StandingsTab";
 import { TransfersTab } from "./transfers/TransfersTab";
 import { ProfileTab } from "./profile/ProfileTab";
+import { NotificationTab } from "./notification/NotificationTab";
+import { ScoutingTab } from "./scouting/ScoutingTab";
+import { AcademyTab } from "./academy/AcademyTab";
+import { OfficeTab } from "./office/OfficeTab";
 import type { CustomManagerProfile } from "../3custom-manager/CustomManagerScreen";
 
 interface CareerHubScreenProps {
@@ -18,7 +22,18 @@ interface CareerHubScreenProps {
   onExitToMenu: () => void;
 }
 
-type HubTab = "home" | "squad" | "tactics" | "fixtures" | "standings" | "transfers" | "profile";
+type HubTab =
+  | "home"
+  | "notification"
+  | "squad"
+  | "tactics"
+  | "fixtures"
+  | "standings"
+  | "scouting"
+  | "academy"
+  | "transfers"
+  | "office"
+  | "profile";
 
 function formatBudget(amount: number): string {
   if (amount >= 1_000_000) {
@@ -36,6 +51,16 @@ export function CareerHubScreen({
 }: CareerHubScreenProps) {
   const t = useTranslation("career-hub");
   const [activeTab, setActiveTab] = useState<HubTab>("home");
+  const [currentDate, setCurrentDate] = useState(startDate || "2026-07-01");
+
+  const handleContinue = () => {
+    const [y, m, d] = currentDate.split("-").map(Number);
+    const next = new Date(y, (m || 1) - 1, (d || 1) + 1);
+    const yyyy = next.getFullYear();
+    const mm = String(next.getMonth() + 1).padStart(2, "0");
+    const dd = String(next.getDate()).padStart(2, "0");
+    setCurrentDate(`${yyyy}-${mm}-${dd}`);
+  };
   const [players, setPlayers] = useState<PlayerRow[]>([]);
 
   useEffect(() => {
@@ -51,13 +76,18 @@ export function CareerHubScreen({
     };
   }, [team.id]);
 
+  const dict = t as unknown as Record<string, string>;
   const navItems: { key: HubTab; label: string; path: string }[] = [
     { key: "home", label: t.home, path: "M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9.5z" },
+    { key: "notification", label: dict.notifications ?? "Notifications", path: "M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2a2 2 0 01-.6 1.4L4 17h5m6 0v1a3 3 0 11-6 0v-1" },
     { key: "squad", label: t.squad, path: "M16 11a4 4 0 10-8 0 4 4 0 008 0zm-11 9a7 7 0 0114 0H5z" },
     { key: "tactics", label: t.tactics, path: "M4 5h16v14H4V5zm8 0v14m-4-7h8" },
     { key: "fixtures", label: t.fixtures, path: "M7 3v2m10-2v2M4 8h16M5 5h14a1 1 0 011 1v13a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1z" },
     { key: "standings", label: t.standings, path: "M4 19h16M7 16V9m5 7V5m5 11v-4" },
+    { key: "scouting", label: dict.scouting ?? "Scouting", path: "M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z" },
+    { key: "academy", label: dict.academy ?? "Academy", path: "M12 14l9-5-9-5-9 5 9 5zm0 0v6m-4-3l4 3 4-3" },
     { key: "transfers", label: t.transfers, path: "M7 7h11l-3-3m3 3l-3 3M17 17H6l3 3m-3-3l3-3" },
+    { key: "office", label: dict.office ?? "Office", path: "M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4" },
     { key: "profile", label: t.profile, path: "M12 12a4 4 0 100-8 4 4 0 000 8zm-7 8a7 7 0 0114 0H5z" },
   ];
 
@@ -137,7 +167,7 @@ export function CareerHubScreen({
             </div>
             <div>
               <span className="text-ink-muted">{t.currentDate}: </span>
-              <span className="tabular font-bold text-ink">{startDate}</span>
+              <span className="tabular font-bold text-ink">{currentDate}</span>
             </div>
             <div>
               <span className="text-ink-muted">{t.nextFixtureLabel} </span>
@@ -147,6 +177,7 @@ export function CareerHubScreen({
 
           <button
             type="button"
+            onClick={handleContinue}
             className="cursor-pointer rounded-menu border border-accent bg-accent px-7 py-2.5 text-sm font-extrabold uppercase tracking-wide text-white transition hover:border-accent-bright hover:bg-accent-bright"
           >
             {t.continue} &raquo;
@@ -154,14 +185,26 @@ export function CareerHubScreen({
         </header>
 
         <main className="flex-1 overflow-y-auto p-6">
-          {activeTab === "home" && <HomeTab team={team} players={players} />}
+          {activeTab === "home" && (
+            <HomeTab team={team} players={players} currentDate={currentDate} />
+          )}
           {activeTab === "squad" && <SquadTab players={players} />}
           {activeTab === "tactics" && (
             <TacticsTab players={players} defaultFormation={manager?.formation} />
           )}
-          {activeTab === "fixtures" && <FixturesTab />}
-          {activeTab === "standings" && <StandingsTab />}
+          {activeTab === "fixtures" && (
+            <FixturesTab
+              team={team}
+              currentDate={currentDate}
+              onDateChange={setCurrentDate}
+            />
+          )}
+          {activeTab === "standings" && <StandingsTab team={team} />}
+          {activeTab === "notification" && <NotificationTab />}
+          {activeTab === "scouting" && <ScoutingTab />}
+          {activeTab === "academy" && <AcademyTab />}
           {activeTab === "transfers" && <TransfersTab />}
+          {activeTab === "office" && <OfficeTab />}
           {activeTab === "profile" && <ProfileTab manager={manager} />}
         </main>
       </div>
