@@ -18,6 +18,175 @@ type TacticsSubTab =
   | "analysis"
   | "presets";
 
+interface TacticalPreset {
+  id: string;
+  label: string;
+  familiarityDelta: string;
+  tradeOffs: [string, string];
+  settings: {
+    width: string;
+    tempo: string;
+    passing: string;
+    pressing: string;
+    defLine: string;
+    buildUp: string;
+    workBallIntoBox: boolean;
+    shootOnSight: boolean;
+    creativity: string;
+    attackingArea: string;
+    flankRun: string;
+    finalThirdDelivery: string;
+  };
+}
+
+const TACTICAL_PRESETS: TacticalPreset[] = [
+  {
+    id: "tiki-taka",
+    label: "Tiki-Taka / Positional Play",
+    familiarityDelta: "Familiarity 78% → 72%",
+    tradeOffs: ["Rentan terhadap counter-attack cepat di belakang garis", "Membutuhkan stamina & teknik passing tinggi"],
+    settings: {
+      width: "Narrow",
+      tempo: "Patient",
+      passing: "Shorter",
+      pressing: "Counter-Press",
+      defLine: "High",
+      buildUp: "Play Out From Defence",
+      workBallIntoBox: true,
+      shootOnSight: false,
+      creativity: "Be More Expressive",
+      attackingArea: "Focus Middle",
+      flankRun: "Underlap",
+      finalThirdDelivery: "Low Cutbacks",
+    },
+  },
+  {
+    id: "gegenpress",
+    label: "Gegenpress",
+    familiarityDelta: "Familiarity 74% → 68%",
+    tradeOffs: ["Konsumsi stamina pemain sangat tinggi", "Ruang di belakang bek sayap mudah dieksploitasi"],
+    settings: {
+      width: "Standard",
+      tempo: "High",
+      passing: "Direct",
+      pressing: "Counter-Press",
+      defLine: "High",
+      buildUp: "Mixed",
+      workBallIntoBox: false,
+      shootOnSight: false,
+      creativity: "Be More Expressive",
+      attackingArea: "Balanced",
+      flankRun: "Overlap",
+      finalThirdDelivery: "Whipped/Byline Crosses",
+    },
+  },
+  {
+    id: "vertical-tiki-taka",
+    label: "Vertical Tiki-Taka",
+    familiarityDelta: "Familiarity 74% → 66%",
+    tradeOffs: ["Risiko kehilangan bola lebih besar di half-space", "Menuntut pergerakan off-the-ball yang konstan"],
+    settings: {
+      width: "Narrow",
+      tempo: "High",
+      passing: "Mixed",
+      pressing: "Counter-Press",
+      defLine: "High",
+      buildUp: "Play Out From Defence",
+      workBallIntoBox: true,
+      shootOnSight: false,
+      creativity: "Be More Expressive",
+      attackingArea: "Focus Middle",
+      flankRun: "Underlap",
+      finalThirdDelivery: "Low Cutbacks",
+    },
+  },
+  {
+    id: "control-possession",
+    label: "Control Possession",
+    familiarityDelta: "Familiarity 74% → 71%",
+    tradeOffs: ["Peluang gol bisa melambat melawan low block", "Kurang agresif saat transisi positif"],
+    settings: {
+      width: "Wide",
+      tempo: "Patient",
+      passing: "Shorter",
+      pressing: "Regroup",
+      defLine: "Standard",
+      buildUp: "Play Out From Defence",
+      workBallIntoBox: true,
+      shootOnSight: false,
+      creativity: "Be More Disciplined",
+      attackingArea: "Balanced",
+      flankRun: "Overlap",
+      finalThirdDelivery: "Low Cutbacks",
+    },
+  },
+  {
+    id: "direct-counter",
+    label: "Direct Counter / Park & Hit",
+    familiarityDelta: "Familiarity 74% → 61%",
+    tradeOffs: ["Penguasaan bola rendah, tekanan konstan di kotak penalti", "Bergantung pada kecepatan penyerang saat transisi"],
+    settings: {
+      width: "Standard",
+      tempo: "High",
+      passing: "Direct",
+      pressing: "Regroup",
+      defLine: "Low Block",
+      buildUp: "GK Long Kick / Territorial",
+      workBallIntoBox: false,
+      shootOnSight: true,
+      creativity: "Be More Disciplined",
+      attackingArea: "Balanced",
+      flankRun: "None",
+      finalThirdDelivery: "Early Crosses",
+    },
+  },
+  {
+    id: "catenaccio",
+    label: "Catenaccio / Mid-Low Block",
+    familiarityDelta: "Familiarity 74% → 63%",
+    tradeOffs: ["Kreativitas serangan terbatas", "Sulit mengejar ketertinggalan jika kebobolan lebih dulu"],
+    settings: {
+      width: "Narrow",
+      tempo: "Patient",
+      passing: "Direct",
+      pressing: "Regroup",
+      defLine: "Low Block",
+      buildUp: "GK Long Kick / Territorial",
+      workBallIntoBox: false,
+      shootOnSight: false,
+      creativity: "Be More Disciplined",
+      attackingArea: "Balanced",
+      flankRun: "None",
+      finalThirdDelivery: "Early Crosses",
+    },
+  },
+];
+
+function getRolesForSlot(slot: string): string[] {
+  const s = slot.toUpperCase();
+  if (s === "GK") return ["Sweeper Keeper", "Traditional GK"];
+  if (s === "CB" || s === "LCB" || s === "RCB") {
+    return ["Ball-Playing CB", "Stopper / Aggressive CB", "Cover CB"];
+  }
+  if (s === "LB" || s === "RB" || s === "LWB" || s === "RWB") {
+    return ["Attacking Wingback / Overlap FB", "Inverted Fullback (IWB)", "Defensive FB"];
+  }
+  if (s === "CDM" || s === "DM") {
+    return ["Anchor / Destroyer", "Deep-Lying Playmaker (DLP)", "Half-Back"];
+  }
+  if (s === "CM") {
+    return ["Box-to-Box (B2B)", "Mezzala", "Carrilero"];
+  }
+  if (s === "CAM" || s === "LM" || s === "RM" || s === "LW" || s === "RW") {
+    return [
+      "Inside Forward / Inverted Winger",
+      "Traditional Touchline Winger",
+      "Shadow Striker / Raumdeuter",
+    ];
+  }
+  return ["Advanced Forward (AF)", "False 9 / Deep-Lying Forward", "Target Man"];
+}
+
 const POS_COORDS: Record<string, { x: number; y: number }> = {
   GK: { x: 50, y: 90 },
   LB: { x: 18, y: 72 },
@@ -113,19 +282,55 @@ export function TacticsTab({
   const [customOrder, setCustomOrder] = useState<PlayerRow[] | null>(null);
   const [customCoords, setCustomCoords] = useState<Record<number, { x: number; y: number }>>({});
   const [profilePlayer, setProfilePlayer] = useState<PlayerRow | null>(null);
+  const [playerRoles, setPlayerRoles] = useState<Record<number, string>>({});
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
     player: PlayerRow;
     slotIdx?: number;
+    slotName?: string;
+    mode?: "default" | "role";
   } | null>(null);
 
   // Team instructions
+  const [activeStylePreset, setActiveStylePreset] = useState<string>("Custom / Modified");
+  const [pendingStylePreset, setPendingStylePreset] = useState<TacticalPreset | null>(null);
   const [width, setWidth] = useState("Standard");
   const [tempo, setTempo] = useState("High");
   const [passing, setPassing] = useState("Shorter");
   const [pressing, setPressing] = useState("Counter-Press");
   const [defLine, setDefLine] = useState("High");
+  const [buildUp, setBuildUp] = useState("Play Out From Defence");
+  const [workBallIntoBox, setWorkBallIntoBox] = useState(false);
+  const [shootOnSight, setShootOnSight] = useState(false);
+  const [creativity, setCreativity] = useState("Be More Expressive");
+  const [attackingArea, setAttackingArea] = useState("Balanced");
+  const [flankRun, setFlankRun] = useState("Overlap");
+  const [finalThirdDelivery, setFinalThirdDelivery] = useState("Whipped/Byline Crosses");
+
+  const applyPreset = (preset: TacticalPreset) => {
+    const s = preset.settings;
+    setWidth(s.width);
+    setTempo(s.tempo);
+    setPassing(s.passing);
+    setPressing(s.pressing);
+    setDefLine(s.defLine);
+    setBuildUp(s.buildUp);
+    setWorkBallIntoBox(s.workBallIntoBox);
+    setShootOnSight(s.shootOnSight);
+    setCreativity(s.creativity);
+    setAttackingArea(s.attackingArea);
+    setFlankRun(s.flankRun);
+    setFinalThirdDelivery(s.finalThirdDelivery);
+    setActiveStylePreset(preset.id);
+    setPendingStylePreset(null);
+  };
+
+  const markCustom = () => {
+    if (activeStylePreset !== "Custom / Modified") {
+      setActiveStylePreset("Custom / Modified");
+    }
+  };
 
   // Player instruction overrides
   const [playerOverrides, setPlayerOverrides] = useState<Record<number, string[]>>({});
@@ -614,7 +819,81 @@ export function TacticsTab({
       )}
 
       {subTab === "team" && (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="flex flex-col gap-4">
+          {/* Tactical Style Presets Bar */}
+          <div className="rounded-menu border border-hairline bg-surface p-3 text-xs">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="font-bold uppercase tracking-wider text-ink-muted">
+                Tactical Style Presets
+              </span>
+              <span className="rounded bg-elevated px-2 py-0.5 text-[11px] font-semibold text-accent-bright">
+                Active: {TACTICAL_PRESETS.find((p) => p.id === activeStylePreset)?.label ?? activeStylePreset}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {TACTICAL_PRESETS.map((preset) => {
+                const isActive = activeStylePreset === preset.id;
+                const isPending = pendingStylePreset?.id === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => setPendingStylePreset(isPending ? null : preset)}
+                    className={`cursor-pointer rounded-menu border px-3 py-1.5 font-semibold transition ${
+                      isActive
+                        ? "border-accent bg-accent text-white"
+                        : isPending
+                        ? "border-accent-bright bg-elevated text-accent-bright"
+                        : "border-hairline bg-elevated text-ink-muted hover:border-accent hover:text-ink"
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+              {activeStylePreset === "Custom / Modified" && (
+                <span className="rounded-menu border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 font-semibold text-amber-300">
+                  Custom / Modified
+                </span>
+              )}
+            </div>
+
+            {pendingStylePreset && (
+              <div className="mt-3 flex flex-col justify-between gap-3 rounded-menu border border-accent/40 bg-elevated p-3 md:flex-row md:items-center">
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-ink">{pendingStylePreset.label}</span>
+                    <span className="rounded bg-surface px-2 py-0.5 text-[11px] font-semibold text-amber-300">
+                      {pendingStylePreset.familiarityDelta}
+                    </span>
+                  </div>
+                  <ul className="list-inside list-disc text-[11px] text-ink-muted">
+                    {pendingStylePreset.tradeOffs.map((tItem) => (
+                      <li key={tItem}>{tItem}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPendingStylePreset(null)}
+                    className="cursor-pointer rounded-menu border border-hairline bg-surface px-3 py-1.5 font-semibold text-ink-muted hover:text-ink"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyPreset(pendingStylePreset)}
+                    className="cursor-pointer rounded-menu bg-accent px-3 py-1.5 font-semibold text-white hover:opacity-90"
+                  >
+                    Apply Preset
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <div className="rounded-menu border border-hairline bg-surface p-4 text-xs">
             <h3 className="mb-3 font-bold text-accent-bright">In Possession</h3>
             <div className="flex flex-col gap-3">
@@ -622,7 +901,7 @@ export function TacticsTab({
                 <span className="mb-1 block text-ink-muted">Attacking Width</span>
                 <select
                   value={width}
-                  onChange={(e) => setWidth(e.target.value)}
+                  onChange={(e) => { setWidth(e.target.value); markCustom(); }}
                   className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
                 >
                   <option>Narrow</option>
@@ -634,7 +913,7 @@ export function TacticsTab({
                 <span className="mb-1 block text-ink-muted">Tempo</span>
                 <select
                   value={tempo}
-                  onChange={(e) => setTempo(e.target.value)}
+                  onChange={(e) => { setTempo(e.target.value); markCustom(); }}
                   className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
                 >
                   <option>Patient</option>
@@ -646,12 +925,95 @@ export function TacticsTab({
                 <span className="mb-1 block text-ink-muted">Passing Directness</span>
                 <select
                   value={passing}
-                  onChange={(e) => setPassing(e.target.value)}
+                  onChange={(e) => { setPassing(e.target.value); markCustom(); }}
                   className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
                 >
                   <option>Shorter</option>
                   <option>Mixed</option>
                   <option>Direct</option>
+                </select>
+              </div>
+              <div>
+                <span className="mb-1 block text-ink-muted">Build-Up / Distribution</span>
+                <select
+                  value={buildUp}
+                  onChange={(e) => { setBuildUp(e.target.value); markCustom(); }}
+                  className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
+                >
+                  <option>Play Out From Defence</option>
+                  <option>Mixed</option>
+                  <option>GK Long Kick / Territorial</option>
+                </select>
+              </div>
+              <div>
+                <span className="mb-1 block text-ink-muted">Passing Focus / Risk</span>
+                <div className="mb-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => { setWorkBallIntoBox((v) => !v); markCustom(); }}
+                    className={`cursor-pointer rounded-menu border px-2.5 py-1.5 font-semibold ${
+                      workBallIntoBox
+                        ? "border-accent bg-accent text-white"
+                        : "border-hairline bg-elevated text-ink-muted hover:border-accent"
+                    }`}
+                  >
+                    Work Ball Into Box
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setShootOnSight((v) => !v); markCustom(); }}
+                    className={`cursor-pointer rounded-menu border px-2.5 py-1.5 font-semibold ${
+                      shootOnSight
+                        ? "border-accent bg-accent text-white"
+                        : "border-hairline bg-elevated text-ink-muted hover:border-accent"
+                    }`}
+                  >
+                    Shoot On Sight
+                  </button>
+                </div>
+                <select
+                  value={creativity}
+                  onChange={(e) => { setCreativity(e.target.value); markCustom(); }}
+                  className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
+                >
+                  <option>Be More Expressive</option>
+                  <option>Be More Disciplined</option>
+                </select>
+              </div>
+              <div>
+                <span className="mb-1 block text-ink-muted">Attacking Area</span>
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={attackingArea}
+                    onChange={(e) => { setAttackingArea(e.target.value); markCustom(); }}
+                    className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
+                  >
+                    <option>Balanced</option>
+                    <option>Focus Left</option>
+                    <option>Focus Right</option>
+                    <option>Focus Middle</option>
+                  </select>
+                  <select
+                    value={flankRun}
+                    onChange={(e) => { setFlankRun(e.target.value); markCustom(); }}
+                    className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
+                  >
+                    <option>None</option>
+                    <option>Overlap</option>
+                    <option>Underlap</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <span className="mb-1 block text-ink-muted">Final Third Delivery</span>
+                <select
+                  value={finalThirdDelivery}
+                  onChange={(e) => { setFinalThirdDelivery(e.target.value); markCustom(); }}
+                  className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
+                >
+                  <option>Early Crosses</option>
+                  <option>Whipped/Byline Crosses</option>
+                  <option>Low Cutbacks</option>
                 </select>
               </div>
             </div>
@@ -663,7 +1025,7 @@ export function TacticsTab({
               <span className="mb-1 block text-ink-muted">When Possession Lost</span>
               <select
                 value={pressing}
-                onChange={(e) => setPressing(e.target.value)}
+                onChange={(e) => { setPressing(e.target.value); markCustom(); }}
                 className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
               >
                 <option>Counter-Press</option>
@@ -678,7 +1040,7 @@ export function TacticsTab({
               <span className="mb-1 block text-ink-muted">Defensive Line</span>
               <select
                 value={defLine}
-                onChange={(e) => setDefLine(e.target.value)}
+                onChange={(e) => { setDefLine(e.target.value); markCustom(); }}
                 className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
               >
                 <option>Low Block</option>
@@ -687,36 +1049,74 @@ export function TacticsTab({
               </select>
             </div>
           </div>
+          </div>
         </div>
       )}
 
       {subTab === "player" && (
-        <div className="rounded-menu border border-hairline bg-surface p-4 text-xs">
-          <h3 className="mb-3 font-bold text-accent-bright">
-            Player Instructions — {startingXI[selectedSlotIdx]?.name ?? slots[selectedSlotIdx]?.slot}
-          </h3>
-          <div className="flex flex-wrap gap-2">
-            {[
-              "Stay Wider",
-              "Roam from Position",
-              "Hold Up Ball",
-              "Shoot Less Often",
-              "Get Further Forward",
-              "Tackle Harder",
-            ].map((instr) => {
-              const active = (playerOverrides[selectedSlotIdx] ?? []).includes(instr);
+        <div className="flex flex-col gap-3">
+          {/* Interactive 2D Pitch for Player Roles (Right-click player for role options) */}
+          <div className="relative flex min-h-[430px] w-full flex-col justify-between overflow-hidden rounded-menu border border-hairline bg-surface p-5">
+            <div className="mx-auto h-14 w-44 border border-t-0 border-hairline" />
+            <div className="border-t border-dashed border-hairline" />
+            <div className="mx-auto h-20 w-20 rounded-full border border-hairline" />
+            <div className="mx-auto h-14 w-44 border border-b-0 border-hairline" />
+
+            {slots.map((node, idx) => {
+              const assigned = pitchXI[idx];
+              const isSelected = selectedSlotIdx === idx;
+              const pos = customCoords[idx] ?? { x: node.x, y: node.y };
+              const shirtNum = assigned?.id.split("-")[1] ?? String(idx + 1);
+              const badgeText = previewMode === "number" ? shirtNum : node.slot;
+              const activeRole = playerRoles[idx];
               return (
                 <button
-                  key={instr}
+                  key={`role-${formation}-${idx}`}
                   type="button"
-                  onClick={() => toggleOverride(instr)}
-                  className={`cursor-pointer rounded-menu border px-3 py-2 font-semibold ${
-                    active
-                      ? "border-accent bg-accent text-white"
-                      : "border-hairline bg-elevated text-ink-muted hover:border-accent"
-                  }`}
+                  onClick={() => setSelectedSlotIdx(idx)}
+                  onContextMenu={(e) => {
+                    if (!assigned) return;
+                    e.preventDefault();
+                    setContextMenu({
+                      x: e.clientX,
+                      y: e.clientY,
+                      player: assigned,
+                      slotIdx: idx,
+                      slotName: node.slot,
+                      mode: "role",
+                    });
+                  }}
+                  style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
+                  className="absolute z-10 flex -translate-x-1/2 -translate-y-1/2 cursor-pointer flex-col items-center gap-0.5"
                 >
-                  {instr}
+                  <div className="relative flex items-center justify-center">
+                    <svg
+                      viewBox="0 0 64 64"
+                      className={`h-10 w-10 transition ${
+                        isSelected ? "scale-110" : "hover:scale-105"
+                      }`}
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M20 10 L26 14 C29 16 35 16 38 14 L44 10 L56 18 L51 30 L44 27 L44 54 L20 54 L20 27 L13 30 L8 18 Z"
+                        fill="#3b82f6"
+                        stroke={isSelected ? "#ffffff" : "#1f2630"}
+                        strokeWidth="2.5"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                    <span className="tabular absolute text-[10px] font-extrabold text-white">
+                      {badgeText}
+                    </span>
+                  </div>
+                  <span className="max-w-[90px] truncate rounded bg-elevated/90 px-1.5 py-0.5 text-[10px] font-semibold text-ink">
+                    {assigned ? assigned.name.split(" ").slice(-1)[0] : node.slot}
+                  </span>
+                  {activeRole && (
+                    <span className="max-w-[120px] truncate rounded bg-accent/90 px-1.5 py-0.5 text-[9px] font-semibold text-white">
+                      {activeRole}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -883,33 +1283,64 @@ export function TacticsTab({
       {contextMenu && (
         <div
           style={{ left: contextMenu.x, top: contextMenu.y }}
-          className="fixed z-50 w-48 rounded-menu border border-hairline bg-surface p-1.5 text-xs shadow-lg"
+          className="fixed z-50 w-60 rounded-menu border border-hairline bg-surface p-1.5 text-xs shadow-lg"
         >
           <div className="border-b border-hairline px-2.5 py-1.5 font-bold text-accent-bright">
             {contextMenu.player.name}
+            {contextMenu.slotName ? ` (${contextMenu.slotName})` : ""}
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setProfilePlayer(contextMenu.player);
-              setContextMenu(null);
-            }}
-            className="mt-1 w-full cursor-pointer rounded px-2.5 py-1.5 text-left font-semibold text-ink hover:bg-elevated"
-          >
-            Player Profile
-          </button>
-          {contextMenu.slotIdx !== undefined && (
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedSlotIdx(contextMenu.slotIdx!);
-                setSubTab("player");
-                setContextMenu(null);
-              }}
-              className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left text-ink-muted hover:bg-elevated hover:text-ink"
-            >
-              Player Instructions
-            </button>
+          {contextMenu.mode === "role" && contextMenu.slotIdx !== undefined ? (
+            <div className="mt-1 flex flex-col gap-0.5">
+              {getRolesForSlot(contextMenu.slotName ?? contextMenu.player.position).map((role) => {
+                const isActive = playerRoles[contextMenu.slotIdx!] === role;
+                return (
+                  <button
+                    key={role}
+                    type="button"
+                    onClick={() => {
+                      setPlayerRoles((prev) => ({
+                        ...prev,
+                        [contextMenu.slotIdx!]: role,
+                      }));
+                      setContextMenu(null);
+                    }}
+                    className={`w-full cursor-pointer rounded px-2.5 py-1.5 text-left transition ${
+                      isActive
+                        ? "bg-accent font-semibold text-white"
+                        : "text-ink hover:bg-elevated"
+                    }`}
+                  >
+                    {role}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setProfilePlayer(contextMenu.player);
+                  setContextMenu(null);
+                }}
+                className="mt-1 w-full cursor-pointer rounded px-2.5 py-1.5 text-left font-semibold text-ink hover:bg-elevated"
+              >
+                Player Profile
+              </button>
+              {contextMenu.slotIdx !== undefined && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedSlotIdx(contextMenu.slotIdx!);
+                    setSubTab("player");
+                    setContextMenu(null);
+                  }}
+                  className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left text-ink-muted hover:bg-elevated hover:text-ink"
+                >
+                  Player Instructions
+                </button>
+              )}
+            </>
           )}
         </div>
       )}
