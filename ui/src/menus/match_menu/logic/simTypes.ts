@@ -44,6 +44,17 @@ export interface MatchSimState {
   /** Jeda agar penendang tidak langsung mengambil bolanya sendiri. */
   kickerId: string | null;
   kickerLockSeconds: number;
+  chance?: { source: string; teamIndex: TeamIndex; until: number } | null;
+  activeShot?: {
+    shooterId: string;
+    teamIndex: TeamIndex;
+    outcome: string;
+    target: Vec2;
+    stopDepth: number;
+    xg?: number;
+    type?: string;
+    isOwnGoal?: boolean;
+  } | null;
   /** Penerima operan yang dituju; ia berlari menjemput bola. */
   passTargetId: string | null;
   /** Hanya berisi kejadian pada tick terakhir, untuk efek visual. */

@@ -52,6 +52,12 @@ export interface PlayerRuleAttributes {
   penaltyTaking: number;
   gkDiving: number;
   fatigue: number;
+  heading?: number;
+  longShots?: number;
+  freeKick?: number;
+  technique?: number;
+  anticipation?: number;
+  finishing?: number;
 }
 
 export interface PendingRestart {

@@ -1,0 +1,61 @@
+import type { MatchPlayer, PassCandidate, ScoredPassCandidate, TeamTactics } from "./types";
+
+function clamp01(v: number): number {
+  return Math.max(0, Math.min(1, v));
+}
+
+export function scorePassCandidates(
+  passer: MatchPlayer,
+  candidates: PassCandidate[],
+  tactics: TeamTactics
+): ScoredPassCandidate[] {
+  const staminaFactor = 0.75 + (passer.stamina / 100) * 0.25;
+  const passSkill = (passer.attrs.passing / 100) * staminaFactor;
+  const visionSkill = passer.attrs.vision / 100;
+
+  return candidates
+    .map((c) => {
+      const distPenalty = Math.min(0.45, c.distance / 120);
+      const footPenalty = c.usesWeakFoot ? (100 - passer.attrs.weakFoot) / 350 : 0;
+      const expectedCompletion = clamp01(
+        0.52 + passSkill * 0.35 + c.laneClearance * 0.28 - distPenalty - footPenalty - passer.pressure * 0.14
+      );
+
+      const safety = expectedCompletion * (1 - c.interceptRisk * 0.6);
+      const progression = clamp01((c.progressionGain + 10) / 45) * (0.4 + visionSkill * 0.6);
+
+      let estimatedXa = 0.01;
+      if (c.inBox) estimatedXa += 0.08;
+      if (c.kind === "cutback") estimatedXa += 0.11;
+      if (c.kind === "through_ball") estimatedXa += 0.09;
+      if (c.kind === "cross") estimatedXa += 0.05;
+      estimatedXa = clamp01(estimatedXa * expectedCompletion);
+
+      let tacticalBias = 0;
+      if (tactics.directness === "short" && c.distance > 28) tacticalBias -= 0.22;
+      if (tactics.directness === "direct" && c.progressionGain > 12) tacticalBias += 0.22;
+      if (tactics.playOutFromDefence && passer.pos.x < 35 && c.distance < 22) tacticalBias += 0.18;
+      if (tactics.moreRiskyPasses && (c.kind === "through_ball" || c.kind === "switch")) tacticalBias += 0.2;
+      if (tactics.takeFewerRisks && c.interceptRisk > 0.35) tacticalBias -= 0.28;
+      if (tactics.workBallIntoBox && c.kind === "clearance") tacticalBias -= 0.25;
+
+      const yNorm = c.targetPos.y / 68;
+      if (tactics.focusArea === "left" && yNorm < 0.35) tacticalBias += 0.12;
+      if (tactics.focusArea === "right" && yNorm > 0.65) tacticalBias += 0.12;
+      if (tactics.focusArea === "middle" && yNorm >= 0.35 && yNorm <= 0.65) tacticalBias += 0.12;
+      if (tactics.focusArea === "wings" && (yNorm < 0.25 || yNorm > 0.75)) tacticalBias += 0.14;
+
+      if (c.isOffsideSnapshot) tacticalBias -= 0.9;
+
+      const score = safety * 0.38 + progression * 0.28 + estimatedXa * 1.4 + tacticalBias;
+
+      return {
+        ...c,
+        score,
+        expectedCompletion,
+        estimatedXa,
+        breakdown: { safety, progression, xa: estimatedXa, tacticalBias },
+      };
+    })
+    .sort((a, b) => b.score - a.score);
+}
