@@ -89,6 +89,9 @@
     "substitutes": "Substitutes",
     "reserves": "Reserves",
     "selectedSlot": "Selected Slot",
-    "balanceMeter": "Balance Meter"
+    "balanceMeter": "Balance Meter",
+    "previewLabel": "Display",
+    "previewPosition": "Position",
+    "previewNumber": "Shirt Number"
   }
 }

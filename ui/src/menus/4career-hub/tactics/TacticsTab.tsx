@@ -83,6 +83,7 @@ export function TacticsTab({
   const [formation, setFormation] = useState(
     FORMATIONS[defaultFormation] ? defaultFormation : "4-2-3-1"
   );
+  const [previewMode, setPreviewMode] = useState<"position" | "number">("position");
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number>(0);
 
   // Team instructions
@@ -141,6 +142,17 @@ export function TacticsTab({
                 </option>
               ))}
             </select>
+            <select
+              value={previewMode}
+              onChange={(e) =>
+                setPreviewMode(e.target.value as "position" | "number")
+              }
+              aria-label={tt.previewLabel}
+              className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink focus:border-accent focus:outline-none"
+            >
+              <option value="position">{tt.previewPosition}</option>
+              <option value="number">{tt.previewNumber}</option>
+            </select>
           </div>
 
           <div className="flex flex-wrap gap-2 text-xs">
@@ -191,23 +203,37 @@ export function TacticsTab({
             {slots.map((node, idx) => {
               const assigned = startingXI[idx];
               const isSelected = selectedSlotIdx === idx;
+              const shirtNum = assigned?.id.split("-")[1] ?? String(idx + 1);
+              const badgeText =
+                previewMode === "number" ? shirtNum : node.slot;
               return (
                 <button
                   key={`${formation}-${idx}`}
                   type="button"
                   onClick={() => setSelectedSlotIdx(idx)}
                   style={{ left: `${node.x}%`, top: `${node.y}%` }}
-                  className="absolute flex -translate-x-1/2 -translate-y-1/2 cursor-pointer flex-col items-center gap-1"
+                  className="absolute flex -translate-x-1/2 -translate-y-1/2 cursor-pointer flex-col items-center gap-0.5"
                 >
-                  <span
-                    className={`flex h-8 w-8 items-center justify-center rounded-full border text-[10px] font-extrabold text-white transition ${
-                      isSelected
-                        ? "border-white bg-accent-bright ring-2 ring-accent"
-                        : "border-accent-bright bg-accent"
-                    }`}
-                  >
-                    {node.slot}
-                  </span>
+                  <div className="relative flex items-center justify-center">
+                    <svg
+                      viewBox="0 0 64 64"
+                      className={`h-10 w-10 transition ${
+                        isSelected ? "scale-110" : "hover:scale-105"
+                      }`}
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M20 10 L26 14 C29 16 35 16 38 14 L44 10 L56 18 L51 30 L44 27 L44 54 L20 54 L20 27 L13 30 L8 18 Z"
+                        fill={isSelected ? "#60a5fa" : "#3b82f6"}
+                        stroke={isSelected ? "#ffffff" : "#1f2630"}
+                        strokeWidth="2.5"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                    <span className="tabular absolute text-[10px] font-extrabold text-white">
+                      {badgeText}
+                    </span>
+                  </div>
                   <span className="max-w-[90px] truncate rounded bg-elevated/90 px-1.5 py-0.5 text-[10px] font-semibold text-ink">
                     {assigned ? assigned.name.split(" ").slice(-1)[0] : node.slot}
                   </span>

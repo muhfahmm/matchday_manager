@@ -1,13 +1,13 @@
 import { useState } from "react";
-import { IntroScreen } from "./menus/intro/IntroScreen";
-import { MainMenuScreen } from "./menus/main-menu/MainMenuScreen";
-import { TeamPickerScreen, type TeamOption } from "./menus/team-picker/TeamPickerScreen";
+import { IntroScreen } from "./menus/0intro/IntroScreen";
+import { MainMenuScreen } from "./menus/1starting-menu/MainMenuScreen";
+import { TeamPickerScreen, type TeamOption } from "./menus/2team-picker/TeamPickerScreen";
 import { PreferenceScreen } from "./menus/preference/PreferenceScreen";
-import { CareerHubScreen } from "./menus/career-hub/CareerHubScreen";
+import { CareerHubScreen } from "./menus/4career-hub/CareerHubScreen";
 import {
   CustomManagerScreen,
   type CustomManagerProfile,
-} from "./menus/custom-manager/CustomManagerScreen";
+} from "./menus/3custom-manager/CustomManagerScreen";
 
 type MenuRoute =
   | "intro"

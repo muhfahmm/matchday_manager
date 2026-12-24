@@ -72,7 +72,7 @@ export function SquadTab({ players }: SquadTabProps) {
             Injured / Suspended
           </span>
           <span className="tabular text-lg font-extrabold text-amber-300">
-            1 / 0
+            0 / 0
           </span>
         </div>
         <div className="rounded-menu border border-hairline bg-surface p-3.5">
@@ -168,10 +168,9 @@ export function SquadTab({ players }: SquadTabProps) {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredPlayers.map((p, idx) => {
+                  {filteredPlayers.map((p) => {
                     const isSelected = selectedPlayer?.id === p.id;
-                    const cond = idx === 4 ? 74 : 94;
-                    const status = idx === 4 ? "INJ" : "FIT";
+                    const status: "FIT" | "INJ" = "FIT";
                     return (
                       <tr
                         key={p.id}
@@ -196,13 +195,7 @@ export function SquadTab({ players }: SquadTabProps) {
                           {formatWage(p.wage)}
                         </td>
                         <td className="py-2.5">
-                          <span
-                            className={`rounded px-2 py-0.5 text-[10px] font-bold ${
-                              status === "INJ"
-                                ? "bg-red-500/20 text-red-300"
-                                : "bg-accent/20 text-accent-bright"
-                            }`}
-                          >
+                          <span className="rounded bg-accent/20 px-2 py-0.5 text-[10px] font-bold text-accent-bright">
                             {status}
                           </span>
                         </td>

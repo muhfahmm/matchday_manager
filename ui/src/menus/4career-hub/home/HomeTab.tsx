@@ -1,5 +1,5 @@
 import { useTranslation } from "../../../i18n/useTranslation";
-import type { TeamOption } from "../../team-picker/TeamPickerScreen";
+import type { TeamOption } from "../../2team-picker/TeamPickerScreen";
 
 export interface PlayerRow {
   id: string;
@@ -191,13 +191,12 @@ export function HomeTab({ team, players }: HomeTabProps) {
             {["W", "W", "D", "W", "L"].map((res, idx) => (
               <span
                 key={idx}
-                className={`flex h-5 w-5 items-center justify-center rounded ${
-                  res === "W"
+                className={`flex h-5 w-5 items-center justify-center rounded ${res === "W"
                     ? "bg-emerald-500/20 text-emerald-300"
                     : res === "D"
-                    ? "bg-amber-500/20 text-amber-300"
-                    : "bg-red-500/20 text-red-300"
-                }`}
+                      ? "bg-amber-500/20 text-amber-300"
+                      : "bg-red-500/20 text-red-300"
+                  }`}
               >
                 {res}
               </span>

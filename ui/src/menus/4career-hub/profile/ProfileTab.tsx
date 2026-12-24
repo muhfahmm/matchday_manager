@@ -1,5 +1,5 @@
 import { useTranslation } from "../../../i18n/useTranslation";
-import type { CustomManagerProfile } from "../../custom-manager/CustomManagerScreen";
+import type { CustomManagerProfile } from "../../3custom-manager/CustomManagerScreen";
 
 interface ProfileTabProps {
   manager?: CustomManagerProfile;

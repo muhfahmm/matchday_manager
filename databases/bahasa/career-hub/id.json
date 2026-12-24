@@ -89,6 +89,9 @@
     "substitutes": "Substitusi",
     "reserves": "Cadangan",
     "selectedSlot": "Slot Terpilih",
-    "balanceMeter": "Meter Keseimbangan"
+    "balanceMeter": "Meter Keseimbangan",
+    "previewLabel": "Tampilan",
+    "previewPosition": "Posisi",
+    "previewNumber": "Nomor Pemain"
   }
 }

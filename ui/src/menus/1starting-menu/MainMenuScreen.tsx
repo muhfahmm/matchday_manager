@@ -1,12 +1,24 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 
-export function MainMenuScreen() {
+interface MainMenuScreenProps {
+  onStartNewCareer?: () => void;
+  onOpenPreferences?: () => void;
+}
+
+export function MainMenuScreen({
+  onStartNewCareer,
+  onOpenPreferences,
+}: MainMenuScreenProps) {
   const [statusMessage, setStatusMessage] = useState<string>(
     "Ready. Select a career option."
   );
 
   const handlePlay = () => {
+    if (onStartNewCareer) {
+      onStartNewCareer();
+      return;
+    }
     setStatusMessage("Start New Career selected — New Career flow will be mounted here.");
   };
 

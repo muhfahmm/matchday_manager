@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "../../i18n/useTranslation";
-import type { TeamOption } from "../team-picker/TeamPickerScreen";
+import type { TeamOption } from "../2team-picker/TeamPickerScreen";
 import { HomeTab, type PlayerRow } from "./home/HomeTab";
 import { SquadTab } from "./squad/SquadTab";
 import { TacticsTab } from "./tactics/TacticsTab";
@@ -8,7 +8,7 @@ import { FixturesTab } from "./fixtures/FixturesTab";
 import { StandingsTab } from "./standings/StandingsTab";
 import { TransfersTab } from "./transfers/TransfersTab";
 import { ProfileTab } from "./profile/ProfileTab";
-import type { CustomManagerProfile } from "../custom-manager/CustomManagerScreen";
+import type { CustomManagerProfile } from "../3custom-manager/CustomManagerScreen";
 
 interface CareerHubScreenProps {
   team: TeamOption;
@@ -45,7 +45,7 @@ export function CareerHubScreen({
       .then((rows) => {
         if (active) setPlayers(rows as PlayerRow[]);
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       active = false;
     };
@@ -87,11 +87,10 @@ export function CareerHubScreen({
                   key={item.key}
                   type="button"
                   onClick={() => setActiveTab(item.key)}
-                  className={`flex cursor-pointer items-center gap-2.5 rounded-menu border px-3.5 py-2 text-left text-xs font-semibold transition ${
-                    active
-                      ? "border-accent bg-accent text-[#07120d]"
-                      : "border-transparent text-ink-muted hover:border-hairline hover:bg-elevated hover:text-ink"
-                  }`}
+                  className={`flex cursor-pointer items-center gap-2.5 rounded-menu border px-3.5 py-2 text-left text-xs font-semibold transition ${active
+                    ? "border-accent bg-accent text-[#07120d]"
+                    : "border-transparent text-ink-muted hover:border-hairline hover:bg-elevated hover:text-ink"
+                    }`}
                 >
                   <svg
                     viewBox="0 0 24 24"
