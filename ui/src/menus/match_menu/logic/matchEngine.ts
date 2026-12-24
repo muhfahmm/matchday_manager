@@ -5,19 +5,26 @@
 import type {
   MatchSimState, Mentality, PlayerRole, Shout, TeamIndex, TeamTactics,
 } from "./simTypes";
-import { PITCH_LENGTH, PITCH_WIDTH, clamp, toDepth } from "./simMath";
+import { CENTER, PITCH_LENGTH, PITCH_WIDTH, clamp, toDepth } from "./simMath";
 import { movePlayers } from "./teamShape";
-import { actWithBall, moveLooseBall, resetForKickoff } from "./ballActions";
+import { actWithBall, moveLooseBall, takeRestart } from "./ballActions";
+import { advanceRules } from "./rules_logic/rulesEngine";
+import { updateAdvantage } from "./rules_logic/fouls";
+import { startRestart } from "./rules_logic/restarts";
+import { createRulesState, LEAGUE_CONFIG, type CompetitionConfig } from "./rules_logic/ruleTypes";
 
 export * from "./simTypes";
+export * from "./rules_logic/ruleTypes";
+export { substitute } from "./rules_logic/substitutions";
+export { matchMinute } from "./rules_logic/matchClock";
 
 export const SIM_STEP_SECONDS = 0.1;
 const MAX_STEP_SECONDS = 0.1;
 
 const MENTALITY_TACTICS: Record<Mentality, TeamTactics> = {
-  cautious: { lineShift: -7, pressers: 1, widthScale: 0.9, holdSeconds: 1.2, shootingRange: 29, passError: 3 },
-  balanced: { lineShift: 0, pressers: 2, widthScale: 1, holdSeconds: 0.8, shootingRange: 34, passError: 3 },
-  attacking: { lineShift: 7, pressers: 3, widthScale: 1.1, holdSeconds: 0.5, shootingRange: 39, passError: 3.6 },
+  cautious: { lineShift: -7, pressers: 1, widthScale: 0.9, holdSeconds: 1.2, shootingRange: 37, passError: 3 },
+  balanced: { lineShift: 0, pressers: 2, widthScale: 1, holdSeconds: 0.8, shootingRange: 42, passError: 3 },
+  attacking: { lineShift: 7, pressers: 3, widthScale: 1.1, holdSeconds: 0.5, shootingRange: 47, passError: 3.6 },
 };
 
 export function resolveTactics(mentality: Mentality, shout: Shout): TeamTactics {
@@ -46,7 +53,8 @@ const roleFromDepth = (depth: number, isDeepest: boolean): PlayerRole => {
 export function createMatchState(
   lineups: [LineupSlotInput[], LineupSlotInput[]],
   userTeamIndex: TeamIndex,
-  seed: number
+  seed: number,
+  config: CompetitionConfig = LEAGUE_CONFIG
 ): MatchSimState {
   const players = lineups.flatMap((slots, index) => {
     const teamIndex: TeamIndex = index === 0 ? 0 : 1;
@@ -80,8 +88,10 @@ export function createMatchState(
     kickerLockSeconds: 0,
     passTargetId: null,
     events: [],
+    lastTouchTeam: 0,
+    rules: createRulesState(config),
   };
-  resetForKickoff(state, 0);
+  startRestart(state, "KickOff", 0, CENTER);
   return state;
 }
 
@@ -98,6 +108,7 @@ export function stepMatchSimulation(
     ...state,
     ball: { ...state.ball },
     events: [],
+    rules: { ...state.rules },
     elapsedSeconds: state.elapsedSeconds + step,
     holdSeconds: Math.max(0, state.holdSeconds - step),
     kickerLockSeconds: Math.max(0, state.kickerLockSeconds - step),
@@ -107,9 +118,19 @@ export function stepMatchSimulation(
   const tactics: [TeamTactics, TeamTactics] =
     state.userTeamIndex === 0 ? [userTactics, opponentTactics] : [opponentTactics, userTactics];
 
+  if (!advanceRules(next, step)) return next;
+
+  const restart = next.rules.restart;
+  if (restart) {
+    const timer = restart.timer - step;
+    next.rules.restart = { ...restart, timer };
+    if (timer <= 0) takeRestart(next, tactics);
+    return next;
+  }
   movePlayers(next, step, tactics);
   const carrier = next.players.find((p) => p.id === next.ball.ownerId);
   if (carrier) actWithBall(next, carrier, step, tactics[carrier.teamIndex]);
   else moveLooseBall(next, step, tactics);
+  updateAdvantage(next, step);
   return next;
 }

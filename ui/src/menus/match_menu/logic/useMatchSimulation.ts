@@ -1,12 +1,10 @@
 import { useEffect, useState } from "react";
 import {
   SIM_STEP_SECONDS, createMatchState, stepMatchSimulation,
-  type LineupSlotInput, type Mentality, type Shout, type TeamIndex,
+  matchMinute, type CompetitionConfig, type LineupSlotInput, type Mentality, type Shout, type TeamIndex,
 } from "./matchEngine";
 
-const FULL_TIME_TICKS = 900;
-// 1 detik nyata = 1 menit pertandingan
-const MATCH_SECONDS_PER_SIM_SECOND = 60;
+const SECONDS_PER_MINUTE = 60;
 
 interface UseMatchSimulationOptions {
   lineups: [LineupSlotInput[], LineupSlotInput[]];
@@ -14,13 +12,13 @@ interface UseMatchSimulationOptions {
   mentality: Mentality;
   shout: Shout;
   running: boolean;
+  config?: CompetitionConfig;
 }
 
-export function useMatchSimulation({ lineups, userTeamIndex, mentality, shout, running }: UseMatchSimulationOptions) {
+export function useMatchSimulation({ lineups, userTeamIndex, mentality, shout, running, config }: UseMatchSimulationOptions) {
   // Susunan hanya dibaca saat kickoff; pergantian pemain memerlukan aksi terpisah
-  const [state, setState] = useState(() => createMatchState(lineups, userTeamIndex, Date.now()));
-  const ticks = Math.round(state.elapsedSeconds / SIM_STEP_SECONDS);
-  const isFinished = ticks >= FULL_TIME_TICKS;
+  const [state, setState] = useState(() => createMatchState(lineups, userTeamIndex, Date.now(), config));
+  const isFinished = state.rules.phase === "FullTime";
 
   useEffect(() => {
     if (!running || isFinished) return;
@@ -30,6 +28,6 @@ export function useMatchSimulation({ lineups, userTeamIndex, mentality, shout, r
     return () => window.clearInterval(id);
   }, [running, isFinished, mentality, shout]);
 
-  const clockSeconds = Math.round(ticks * SIM_STEP_SECONDS * MATCH_SECONDS_PER_SIM_SECOND);
-  return { state, isFinished, clockSeconds };
+  const clockSeconds = Math.round(matchMinute(state.rules) * SECONDS_PER_MINUTE);
+  return { state, setState, isFinished, clockSeconds };
 }

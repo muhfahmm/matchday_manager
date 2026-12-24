@@ -1,3 +1,5 @@
+import type { RuleEvent, RulesState } from "./rules_logic/ruleTypes";
+
 export interface Vec2 {
   x: number;
   y: number;
@@ -23,14 +25,11 @@ export interface PlayerSimState {
   vel: Vec2;
 }
 
-export type MatchEventType = "pass" | "shot" | "goal" | "save" | "tackle" | "interception" | "restart";
+export type MatchEventType = "pass" | "shot" | "goal" | "save" | "tackle" | "interception";
 
-export interface MatchEvent {
-  type: MatchEventType;
-  teamIndex: TeamIndex;
-  playerId: string;
-  at: Vec2;
-}
+export type MatchEvent =
+  | { type: MatchEventType; teamIndex: TeamIndex; playerId: string; at: Vec2 }
+  | RuleEvent;
 
 export interface MatchSimState {
   ball: BallState;
@@ -49,6 +48,8 @@ export interface MatchSimState {
   passTargetId: string | null;
   /** Hanya berisi kejadian pada tick terakhir, untuk efek visual. */
   events: MatchEvent[];
+  lastTouchTeam: TeamIndex;
+  rules: RulesState;
 }
 
 export interface TeamTactics {
