@@ -13,5 +13,9 @@
     "concurrently": "^10.1.0",
     "electron": "^45.8.2",
     "wait-on": "^9.5.1"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "mysql2": "^3.27.0"
   }
 }

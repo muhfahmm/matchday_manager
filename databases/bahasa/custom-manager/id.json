@@ -1,0 +1,40 @@
+{
+  "eyebrow": "KARIER BARU // LANGKAH 2",
+  "title": "Profil Manajer Kustom",
+  "back": "Kembali",
+  "confirm": "Mulai Karier »",
+  "tabs": {
+    "playStyle": "Gaya Bermain & Filosofi",
+    "attributes": "Atribut & Latar Belakang",
+    "ethics": "Etika, Ambisi & Relasi"
+  },
+  "playStyle": {
+    "mainStyle": "Gaya Bermain Utama",
+    "styles": ["Gegenpress", "Possession", "Direct / Counter", "Low Block", "Wing Play", "Fluid / Vertical"],
+    "transition": "Kecenderungan Transisi",
+    "transitions": ["Counter-Press Agresif", "Seimbang", "Regroup & Rapat"],
+    "tempo": "Tempo",
+    "tempos": ["Tinggi", "Normal", "Sabar"],
+    "risk": "Toleransi Risiko Saat Tertinggal",
+    "risks": ["Serangan Total", "Seimbang", "Hati-hati"],
+    "squadPolicy": "Kebijakan Skuad",
+    "policies": ["Pengembangan Akademi", "Galactico / Bintang", "Moneyball / Berbasis Data", "Pinjaman / Jual-Beli"]
+  },
+  "attributes": {
+    "background": "Preset Latar Belakang",
+    "backgrounds": ["Mantan Pemain Bintang", "Mantan Pemain Divisi Bawah", "Analis / Data Nerd", "Sunday League"],
+    "pointsRemaining": "Sisa Poin",
+    "coaching": "Kepelatihan (Coaching)",
+    "management": "Manajemen & Orang",
+    "clubMedia": "Klub & Media"
+  },
+  "ethics": {
+    "license": "Badge Lisensi Kepelatihan",
+    "licenses": ["National C", "National B", "National A", "Continental B", "Continental A", "Pro License"],
+    "personality": "Skala Kepribadian",
+    "rivalry": "Rivalitas & Sejarah Awal (Opsional)",
+    "favoriteClub": "Klub Favorit",
+    "dislikedRival": "Rival yang Dibenci",
+    "reputationLock": "Mode Challenge: Kunci Reputasi Awal"
+  }
+}

@@ -1,3 +1,5 @@
+mod appearance;
+
 use tauri::AppHandle;
 
 #[tauri::command]
@@ -13,7 +15,11 @@ fn exit_app(app: AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_engine_version, exit_app])
+        .invoke_handler(tauri::generate_handler![
+            get_engine_version,
+            exit_app,
+            appearance::get_manager_appearance
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

@@ -1,0 +1,15 @@
+{
+  "eyebrow": "SISTEM // PENGATURAN",
+  "title": "Pengaturan Game",
+  "back": "Kembali",
+  "language": "Bahasa",
+  "currency": "Mata Uang",
+  "displayMode": "Mode Tampilan",
+  "matchSpeed": "Kecepatan Simulasi Laga",
+  "masterVolume": "Volume Utama",
+  "autoSave": "Simpan Otomatis",
+  "autoSaveDesc": "Simpan otomatis setelah setiap pekan pertandingan",
+  "resetDefault": "Reset Default",
+  "savePreferences": "Simpan Pengaturan",
+  "savedNotice": "Pengaturan tersimpan!"
+}

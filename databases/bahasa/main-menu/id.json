@@ -1,0 +1,16 @@
+{
+  "version": "v0.1.0",
+  "title": "Matchday Manager",
+  "preferences": "Pengaturan",
+  "quit": "Keluar",
+  "loadMostRecent": "Muat Karier Terakhir",
+  "noActiveSave": "Belum Ada Save",
+  "gameDate": "Tanggal Game",
+  "lastSaved": "Terakhir Disimpan",
+  "startNewCareer": "Mulai Karier Baru",
+  "startNewCareerDesc": "Bangun perjalananmu dalam karier pemain tunggal baru.",
+  "loadGame": "Muat Game",
+  "loadGameDesc": "Muat karier Matchday Manager atau lanjutkan permainan tersimpan.",
+  "online": "Online",
+  "onlineDesc": "Bermain bersama teman atau pemain lain dari seluruh dunia."
+}

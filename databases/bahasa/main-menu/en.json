@@ -1,0 +1,16 @@
+{
+  "version": "v0.1.0",
+  "title": "Matchday Manager",
+  "preferences": "Preferences",
+  "quit": "Quit",
+  "loadMostRecent": "Load Most Recent Career",
+  "noActiveSave": "No Active Save",
+  "gameDate": "Game Date",
+  "lastSaved": "Last Saved",
+  "startNewCareer": "Start New Career",
+  "startNewCareerDesc": "Forge your path in a new single-player career.",
+  "loadGame": "Load Game",
+  "loadGameDesc": "Load a Matchday Manager career or continue your saved game.",
+  "online": "Online",
+  "onlineDesc": "Play with friends or other players from around the world."
+}

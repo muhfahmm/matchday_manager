@@ -1,0 +1,40 @@
+{
+  "eyebrow": "NEW CAREER // STEP 2",
+  "title": "Custom Manager Profile",
+  "back": "Back",
+  "confirm": "Start Career »",
+  "tabs": {
+    "playStyle": "Play Style & Philosophy",
+    "attributes": "Attributes & Background",
+    "ethics": "Ethics, Ambition & Relations"
+  },
+  "playStyle": {
+    "mainStyle": "Main Playing Style",
+    "styles": ["Gegenpress", "Possession", "Direct / Counter", "Low Block", "Wing Play", "Fluid / Vertical"],
+    "transition": "Transition Tendency",
+    "transitions": ["Aggressive Counter-Press", "Balanced", "Regroup & Compact"],
+    "tempo": "Tempo",
+    "tempos": ["High", "Normal", "Patient"],
+    "risk": "Risk Tolerance When Behind",
+    "risks": ["All-Out Attack", "Balanced", "Cautious"],
+    "squadPolicy": "Squad Policy",
+    "policies": ["Youth Development", "Galactico / Star Signing", "Moneyball / Data-Driven", "Loan / Flip Trader"]
+  },
+  "attributes": {
+    "background": "Background Preset",
+    "backgrounds": ["Former Star Player", "Former Lower-League Player", "Analyst / Data Nerd", "Sunday League"],
+    "pointsRemaining": "Points Remaining",
+    "coaching": "Coaching",
+    "management": "Management & People",
+    "clubMedia": "Club & Media"
+  },
+  "ethics": {
+    "license": "Coaching License Badge",
+    "licenses": ["National C", "National B", "National A", "Continental B", "Continental A", "Pro License"],
+    "personality": "Personality Scale",
+    "rivalry": "Rivalry & Early History (Optional)",
+    "favoriteClub": "Favorite Club",
+    "dislikedRival": "Disliked Rival",
+    "reputationLock": "Challenge Mode: Lock Starting Reputation"
+  }
+}

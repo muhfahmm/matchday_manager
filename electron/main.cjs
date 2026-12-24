@@ -1,5 +1,6 @@
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow, ipcMain } = require("electron");
 const path = require("path");
+const { getTeams, getPlayersByClub, updateTeamImage } = require("./db.cjs");
 
 const isDev = !app.isPackaged;
 const DEV_URL = "http://localhost:5173";
@@ -12,6 +13,7 @@ function createWindow() {
     minHeight: 600,
     title: "Matchday Manager",
     webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
       nodeIntegration: false,
       contextIsolation: true,
     },
@@ -25,6 +27,11 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  ipcMain.handle("db:getTeams", () => getTeams());
+  ipcMain.handle("db:getPlayersByClub", (_event, clubId) => getPlayersByClub(clubId));
+  ipcMain.handle("db:updateTeamImage", (_event, clubId, field, imageData) =>
+    updateTeamImage(clubId, field, imageData)
+  );
   createWindow();
 
   app.on("activate", () => {

@@ -1,0 +1,86 @@
+{
+  "eyebrow": "NEW CAREER // STEP 1",
+  "title": "Select Your Club",
+  "searchPlaceholder": "Search club or league...",
+  "back": "Back",
+  "allLeagues": "All",
+  "loading": "Loading clubs from MySQL...",
+  "ovr": "OVR",
+  "transferBudget": "Transfer Budget",
+  "stadium": "Stadium",
+  "homeKit": "Home Kit",
+  "awayKit": "Away Kit",
+  "selected": "Selected:",
+  "startDate": "Start Date",
+  "chooseTeam": "Choose Team",
+  "randomTeam": "Random Team",
+  "teamCol": "Team",
+  "boardExpectation": "Board Expectation",
+  "nation": "Nation",
+  "based": "Based",
+  "reputation": "Reputation",
+  "viewSquad": "View Squad",
+  "founded": "Founded",
+  "nickname": "Nickname",
+  "kits": "Kits",
+  "home": "Home",
+  "away": "Away",
+  "third": "Third",
+  "boardCulture": "Board Culture",
+  "supporterCulture": "Supporter Culture",
+  "status": "Status",
+  "ownerStatus": "Owner Status",
+  "finances": "Finances",
+  "trainingFacilities": "Training Facilities",
+  "youthFacilities": "Youth Facilities",
+  "cupCompetitions": "Cup Competitions",
+  "notableRivals": "Notable Rivals",
+  "transferPolicy": "Transfer Policy",
+  "values": {
+    "Title Challengers": "Title Challengers",
+    "UEL Qualification": "UEL Qualification",
+    "Top half": "Top half",
+    "Mid-table": "Mid-table",
+    "Relegation Battlers": "Relegation Battlers",
+    "Worldwide": "Worldwide",
+    "Continental": "Continental",
+    "National": "National",
+    "Professional": "Professional",
+    "Loves the club": "Loves the club",
+    "Ambitious": "Ambitious",
+    "Enjoying life at the club": "Enjoying life at the club",
+    "Rich": "Rich",
+    "Secure": "Secure",
+    "Okay": "Okay",
+    "England": "England"
+  },
+  "tiers": {
+    "board_culture": {
+      "high": "Win major trophies | Sign high-profile & young players",
+      "med": "Play entertaining football | Sign players under 23",
+      "low": "Avoid relegation | Develop youth from academy"
+    },
+    "supporter_culture": {
+      "high": "Play dominant attacking football | Win trophies",
+      "med": "Play possession & high-tempo pressing football",
+      "low": "Play passionate counter-attacking football"
+    },
+    "training_facilities": {
+      "high": "State of the art training facilities",
+      "med": "Great training facilities",
+      "low": "Good training facilities"
+    },
+    "youth_facilities": {
+      "high": "State of the art youth facilities",
+      "med": "Excellent youth facilities",
+      "low": "Good youth facilities"
+    }
+  },
+  "startDates": [
+    { "value": "2026-07-01", "label": "1 July 2026 — Early Pre-Season" },
+    { "value": "2026-07-15", "label": "15 July 2026 — Mid Pre-Season" },
+    { "value": "2026-08-01", "label": "1 August 2026 — Late Pre-Season" },
+    { "value": "2026-08-15", "label": "15 August 2026 — Opening Day" }
+  ],
+  "confirmButton": "Confirm & Start Career »"
+}

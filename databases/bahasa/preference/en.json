@@ -1,0 +1,15 @@
+{
+  "eyebrow": "SYSTEM // PREFERENCES",
+  "title": "Game Settings",
+  "back": "Back",
+  "language": "Language",
+  "currency": "Currency",
+  "displayMode": "Display Mode",
+  "matchSpeed": "Match Simulation Speed",
+  "masterVolume": "Master Volume",
+  "autoSave": "Auto-Save",
+  "autoSaveDesc": "Save automatically after each matchday",
+  "resetDefault": "Reset Default",
+  "savePreferences": "Save Preferences",
+  "savedNotice": "Preferences saved!"
+}
