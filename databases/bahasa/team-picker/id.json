@@ -81,16 +81,6 @@
       "high": "Bermain menyerang dominan | Menangkan trofi",
       "med": "Bermain penguasaan bola & pressing tempo tinggi",
       "low": "Bermain serangan balik penuh semangat"
-    },
-    "training_facilities": {
-      "high": "Fasilitas latihan berteknologi tinggi",
-      "med": "Fasilitas latihan sangat baik",
-      "low": "Fasilitas latihan baik"
-    },
-    "youth_facilities": {
-      "high": "Fasilitas akademi berteknologi tinggi",
-      "med": "Fasilitas akademi sangat baik",
-      "low": "Fasilitas akademi baik"
     }
   },
   "startDates": [

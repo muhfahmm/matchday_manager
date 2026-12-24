@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useTranslation } from "../../../i18n/useTranslation";
 import type { CustomManagerProfile } from "../../3custom-manager/CustomManagerScreen";
 
@@ -5,9 +6,23 @@ interface ProfileTabProps {
   manager?: CustomManagerProfile;
 }
 
+const SEASON_REWARDS = [
+  { label: "Champion / Cup Winner (#1)", points: 20 },
+  { label: "Top 4 / Cup Final (#2–4)", points: 15 },
+  { label: "Top Half / Semi-Final (#5–10)", points: 10 },
+  { label: "League Safety (#11–17)", points: 5 },
+];
+
 export function ProfileTab({ manager }: ProfileTabProps) {
   const t = useTranslation("career-hub");
   const pt = t.profileTab;
+
+  const [attrs, setAttrs] = useState<Record<string, number>>(
+    () => manager?.attributes ?? {}
+  );
+  const [upgradePoints, setUpgradePoints] = useState<number>(0);
+  const [selectedTier, setSelectedTier] = useState<number>(20);
+  const [milestone, setMilestone] = useState<"mid" | "end">("mid");
 
   if (!manager) {
     return (
@@ -17,50 +32,131 @@ export function ProfileTab({ manager }: ProfileTabProps) {
     );
   }
 
+  const handleUpgrade = (key: string) => {
+    if (upgradePoints <= 0 || attrs[key] >= 20) return;
+    setAttrs((prev) => ({ ...prev, [key]: prev[key] + 1 }));
+    setUpgradePoints((p) => p - 1);
+  };
+
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-      <section className="flex flex-col gap-3 rounded-menu border border-hairline bg-surface p-5 lg:col-span-5">
-        <h2 className="text-sm font-bold text-accent-bright">
-          {pt.identityTitle}
-        </h2>
-        <div className="flex flex-col gap-2 text-xs">
-          {[
-            { label: pt.background, val: manager.background },
-            { label: pt.license, val: manager.license },
-            { label: pt.formation, val: manager.formation },
-            { label: pt.playingStyle, val: manager.mainStyle },
-            { label: pt.transition, val: manager.transition },
-            { label: pt.tempo, val: manager.tempo },
-            { label: pt.squadPolicy, val: manager.squadPolicy },
-            { label: pt.favoriteClub, val: manager.favoriteClub || "—" },
-            { label: pt.dislikedRival, val: manager.dislikedRival || "—" },
-          ].map((row) => (
-            <div
-              key={row.label}
-              className="flex items-center justify-between rounded-menu border border-hairline bg-elevated px-3 py-2"
+      <div className="flex flex-col gap-4 lg:col-span-5">
+        <section className="flex flex-col gap-3 rounded-menu border border-hairline bg-surface p-5">
+          <h2 className="text-sm font-bold text-accent-bright">
+            {pt.identityTitle}
+          </h2>
+          <div className="flex flex-col gap-2 text-xs">
+            {[
+              { label: pt.background, val: manager.background },
+              { label: pt.license, val: manager.license },
+              { label: pt.formation, val: manager.formation },
+              { label: pt.playingStyle, val: manager.mainStyle },
+              { label: pt.transition, val: manager.transition },
+              { label: pt.tempo, val: manager.tempo },
+              { label: pt.squadPolicy, val: manager.squadPolicy },
+              { label: pt.favoriteClub, val: manager.favoriteClub || "—" },
+              { label: pt.dislikedRival, val: manager.dislikedRival || "—" },
+            ].map((row) => (
+              <div
+                key={row.label}
+                className="flex items-center justify-between rounded-menu border border-hairline bg-elevated px-3 py-2"
+              >
+                <span className="text-ink-muted">{row.label}</span>
+                <span className="font-bold text-ink">{row.val}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Mid-Season & End-of-Season Upgrade Evaluation */}
+        <section className="flex flex-col gap-3 rounded-menu border border-hairline bg-surface p-5 text-xs">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-accent-bright">
+              Season Upgrade
+            </h2>
+            <span className="tabular rounded-menu border border-accent/40 bg-accent/15 px-2.5 py-0.5 font-bold text-accent-bright">
+              +{upgradePoints} pts
+            </span>
+          </div>
+
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setMilestone("mid")}
+              className={`flex-1 cursor-pointer rounded-menu border px-3 py-1.5 font-semibold ${
+                milestone === "mid"
+                  ? "border-accent bg-accent text-white"
+                  : "border-hairline bg-elevated text-ink-muted"
+              }`}
             >
-              <span className="text-ink-muted">{row.label}</span>
-              <span className="font-bold text-ink">{row.val}</span>
-            </div>
-          ))}
-        </div>
-      </section>
+              Mid-Season
+            </button>
+            <button
+              type="button"
+              onClick={() => setMilestone("end")}
+              className={`flex-1 cursor-pointer rounded-menu border px-3 py-1.5 font-semibold ${
+                milestone === "end"
+                  ? "border-accent bg-accent text-white"
+                  : "border-hairline bg-elevated text-ink-muted"
+              }`}
+            >
+              End of Season
+            </button>
+          </div>
+
+          <select
+            value={selectedTier}
+            onChange={(e) => setSelectedTier(Number(e.target.value))}
+            className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
+          >
+            {SEASON_REWARDS.map((r) => (
+              <option key={r.points} value={r.points}>
+                {r.label} (+{r.points} pts)
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={() => setUpgradePoints((p) => p + selectedTier)}
+            className="cursor-pointer rounded-menu border border-accent bg-accent px-4 py-2 font-bold text-white transition hover:border-accent-bright hover:bg-accent-bright"
+          >
+            Claim {milestone === "mid" ? "Mid-Season" : "End-of-Season"} (+
+            {selectedTier} pts)
+          </button>
+        </section>
+      </div>
 
       <section className="flex flex-col gap-4 rounded-menu border border-hairline bg-surface p-5 lg:col-span-7">
         <div>
-          <h2 className="mb-3 text-sm font-bold text-accent-bright">
-            {pt.attributesTitle}
-          </h2>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-bold text-accent-bright">
+              {pt.attributesTitle}
+            </h2>
+            <span className="tabular text-xs font-semibold text-ink-muted">
+              Available: {upgradePoints} pts
+            </span>
+          </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {Object.entries(manager.attributes).map(([key, val]) => (
+            {Object.entries(attrs).map(([key, val]) => (
               <div
                 key={key}
                 className="flex items-center justify-between rounded-menu border border-hairline bg-elevated px-3 py-2 text-xs"
               >
                 <span className="text-ink">{key}</span>
-                <span className="tabular font-extrabold text-accent-bright">
-                  {val}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="tabular font-extrabold text-accent-bright">
+                    {val}/20
+                  </span>
+                  <button
+                    type="button"
+                    disabled={upgradePoints <= 0 || val >= 20}
+                    onClick={() => handleUpgrade(key)}
+                    className="h-6 w-6 cursor-pointer rounded border border-hairline bg-surface font-bold text-ink hover:border-accent disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    +
+                  </button>
+                </div>
               </div>
             ))}
           </div>

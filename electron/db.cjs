@@ -21,7 +21,7 @@ async function getTeams() {
 
 async function getPlayersByClub(clubId) {
   const [rows] = await pool.query(
-    "SELECT id, club_id, name, nationality, nationality_iso, position, age, ovr, pot, wage FROM tb_players WHERE club_id = ? ORDER BY ovr DESC",
+    "SELECT id, club_id, name, nationality, nationality_iso, primary_position AS position, primary_position, secondary_position, tertiary_position, age, ovr, pot, wage FROM tb_players WHERE club_id = ? ORDER BY ovr DESC",
     [clubId]
   );
   return rows;

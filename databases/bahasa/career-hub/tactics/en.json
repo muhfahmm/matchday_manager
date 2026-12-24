@@ -1,0 +1,19 @@
+{
+  "tactics": "Tactics",
+  "pitch": "Pitch / Line-up",
+  "team": "Team Instructions",
+  "player": "Player Instructions",
+  "setPieces": "Set Pieces",
+  "analysis": "Familiarity & Analysis",
+  "presets": "Match Plans",
+  "clearInstructions": "Clear Instructions",
+  "autoPick": "Auto-Pick Best XI",
+  "startingXI": "Starting XI",
+  "substitutes": "Substitutes",
+  "reserves": "Reserves",
+  "selectedSlot": "Selected Slot",
+  "balanceMeter": "Balance Meter",
+  "previewLabel": "Display",
+  "previewPosition": "Position",
+  "previewNumber": "Shirt Number"
+}

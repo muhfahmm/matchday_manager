@@ -1,0 +1,19 @@
+{
+  "tactics": "Taktik",
+  "pitch": "Lapangan / Susunan",
+  "team": "Instruksi Tim",
+  "player": "Instruksi Pemain",
+  "setPieces": "Bola Mati",
+  "analysis": "Familiaritas & Analisis",
+  "presets": "Rencana Laga",
+  "clearInstructions": "Hapus Instruksi",
+  "autoPick": "Pilih XI Terbaik",
+  "startingXI": "Starting XI",
+  "substitutes": "Substitusi",
+  "reserves": "Cadangan",
+  "selectedSlot": "Slot Terpilih",
+  "balanceMeter": "Meter Keseimbangan",
+  "previewLabel": "Tampilan",
+  "previewPosition": "Posisi",
+  "previewNumber": "Nomor Pemain"
+}

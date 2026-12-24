@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "../../../i18n/useTranslation";
 import type { PlayerRow } from "../home/HomeTab";
+import { PlayerProfileScreen } from "../squad/menu/PlayerProfileScreen";
 
 interface TacticsTabProps {
   players: PlayerRow[];
@@ -15,6 +16,26 @@ type TacticsSubTab =
   | "analysis"
   | "presets";
 
+const POS_COORDS: Record<string, { x: number; y: number }> = {
+  GK: { x: 50, y: 90 },
+  LB: { x: 18, y: 72 },
+  LWB: { x: 14, y: 58 },
+  LCB: { x: 38, y: 75 },
+  CB: { x: 50, y: 76 },
+  RCB: { x: 62, y: 75 },
+  RB: { x: 82, y: 72 },
+  RWB: { x: 86, y: 58 },
+  CDM: { x: 50, y: 58 },
+  CM: { x: 50, y: 48 },
+  LM: { x: 18, y: 46 },
+  RM: { x: 82, y: 46 },
+  CAM: { x: 50, y: 36 },
+  LW: { x: 18, y: 26 },
+  RW: { x: 82, y: 26 },
+  CF: { x: 50, y: 24 },
+  ST: { x: 50, y: 15 },
+};
+
 const FORMATIONS: Record<
   string,
   { slot: string; role: string; x: number; y: number }[]
@@ -22,8 +43,8 @@ const FORMATIONS: Record<
   "4-2-3-1": [
     { slot: "GK", role: "Sweeper Keeper (Su)", x: 50, y: 90 },
     { slot: "LB", role: "Wing-Back (Su)", x: 18, y: 72 },
-    { slot: "CB", role: "Ball-Playing Def (De)", x: 38, y: 75 },
-    { slot: "CB", role: "Central Def (De)", x: 62, y: 75 },
+    { slot: "LCB", role: "Ball-Playing Def (De)", x: 38, y: 75 },
+    { slot: "RCB", role: "Central Def (De)", x: 62, y: 75 },
     { slot: "RB", role: "Inverted WB (Su)", x: 82, y: 72 },
     { slot: "CDM", role: "Deep-Lying PM (De)", x: 37, y: 56 },
     { slot: "CDM", role: "Ball-Winning Mid (Su)", x: 63, y: 56 },
@@ -35,8 +56,8 @@ const FORMATIONS: Record<
   "4-3-3": [
     { slot: "GK", role: "Sweeper Keeper (Su)", x: 50, y: 90 },
     { slot: "LB", role: "Full-Back (Su)", x: 18, y: 72 },
-    { slot: "CB", role: "Ball-Playing Def (De)", x: 38, y: 75 },
-    { slot: "CB", role: "Central Def (De)", x: 62, y: 75 },
+    { slot: "LCB", role: "Ball-Playing Def (De)", x: 38, y: 75 },
+    { slot: "RCB", role: "Central Def (De)", x: 62, y: 75 },
     { slot: "RB", role: "Wing-Back (At)", x: 82, y: 72 },
     { slot: "CM", role: "Mezzala (Su)", x: 30, y: 50 },
     { slot: "CDM", role: "Anchor (De)", x: 50, y: 58 },
@@ -47,9 +68,9 @@ const FORMATIONS: Record<
   ],
   "3-5-2": [
     { slot: "GK", role: "Goalkeeper (De)", x: 50, y: 90 },
-    { slot: "CB", role: "Wide Centre-Back (Su)", x: 28, y: 74 },
+    { slot: "LCB", role: "Wide Centre-Back (Su)", x: 28, y: 74 },
     { slot: "CB", role: "Central Def (De)", x: 50, y: 76 },
-    { slot: "CB", role: "Wide Centre-Back (Su)", x: 72, y: 74 },
+    { slot: "RCB", role: "Wide Centre-Back (Su)", x: 72, y: 74 },
     { slot: "LWB", role: "Wing-Back (At)", x: 14, y: 50 },
     { slot: "CM", role: "Mezzala (Su)", x: 36, y: 52 },
     { slot: "CDM", role: "Deep-Lying PM (De)", x: 50, y: 58 },
@@ -61,8 +82,8 @@ const FORMATIONS: Record<
   "4-4-2": [
     { slot: "GK", role: "Goalkeeper (De)", x: 50, y: 90 },
     { slot: "LB", role: "Full-Back (Su)", x: 18, y: 72 },
-    { slot: "CB", role: "Central Def (De)", x: 38, y: 75 },
-    { slot: "CB", role: "Central Def (De)", x: 62, y: 75 },
+    { slot: "LCB", role: "Central Def (De)", x: 38, y: 75 },
+    { slot: "RCB", role: "Central Def (De)", x: 62, y: 75 },
     { slot: "RB", role: "Full-Back (Su)", x: 82, y: 72 },
     { slot: "LM", role: "Inverted Winger (Su)", x: 18, y: 46 },
     { slot: "CM", role: "Deep-Lying PM (De)", x: 39, y: 50 },
@@ -84,7 +105,17 @@ export function TacticsTab({
     FORMATIONS[defaultFormation] ? defaultFormation : "4-2-3-1"
   );
   const [previewMode, setPreviewMode] = useState<"position" | "number">("position");
-  const [selectedSlotIdx, setSelectedSlotIdx] = useState<number>(0);
+  const [selectedSlotIdx, setSelectedSlotIdx] = useState<number>(-1);
+  const [swapSourceIdx, setSwapSourceIdx] = useState<number | null>(null);
+  const [customOrder, setCustomOrder] = useState<PlayerRow[] | null>(null);
+  const [customCoords, setCustomCoords] = useState<Record<number, { x: number; y: number }>>({});
+  const [profilePlayer, setProfilePlayer] = useState<PlayerRow | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    player: PlayerRow;
+    slotIdx?: number;
+  } | null>(null);
 
   // Team instructions
   const [width, setWidth] = useState("Standard");
@@ -98,9 +129,116 @@ export function TacticsTab({
   const [activePreset, setActivePreset] = useState("Main Plan");
 
   const slots = FORMATIONS[formation] ?? FORMATIONS["4-2-3-1"];
-  const startingXI = useMemo(() => players.slice(0, 11), [players]);
-  const subs = useMemo(() => players.slice(11, 20), [players]);
-  const reserves = useMemo(() => players.slice(20), [players]);
+
+  const { startingXI, subs, reserves } = useMemo(() => {
+    const slotToGroup = (slot: string): "GK" | "DF" | "MF" | "FW" => {
+      if (slot === "GK") return "GK";
+      if (["LB", "CB", "LCB", "RCB", "RB", "LWB", "RWB"].includes(slot)) return "DF";
+      if (["LW", "RW", "CF", "ST"].includes(slot)) return "FW";
+      return "MF";
+    };
+
+    const sorted = [...players].sort((a, b) => b.ovr - a.ovr);
+    const usedIds = new Set<string>();
+    const xi: (PlayerRow | undefined)[] = new Array(slots.length).fill(undefined);
+
+    // Pass 1: exact primary_position match (highest OVR)
+    slots.forEach((s, idx) => {
+      const match = sorted.find((p) => !usedIds.has(p.id) && p.position === s.slot);
+      if (match) {
+        xi[idx] = match;
+        usedIds.add(match.id);
+      }
+    });
+
+    // Pass 2: secondary or tertiary position match
+    slots.forEach((s, idx) => {
+      if (xi[idx]) return;
+      const match = sorted.find(
+        (p) =>
+          !usedIds.has(p.id) &&
+          (p.secondary_position === s.slot || p.tertiary_position === s.slot)
+      );
+      if (match) {
+        xi[idx] = match;
+        usedIds.add(match.id);
+      }
+    });
+
+    // Pass 3: same position group (GK / DF / MF / FW)
+    slots.forEach((s, idx) => {
+      if (xi[idx]) return;
+      const group = slotToGroup(s.slot);
+      const match = sorted.find(
+        (p) => !usedIds.has(p.id) && slotToGroup(p.position) === group
+      );
+      if (match) {
+        xi[idx] = match;
+        usedIds.add(match.id);
+      }
+    });
+
+    // Second pass: fill any remaining empty slots with highest-OVR available
+    slots.forEach((_, idx) => {
+      if (!xi[idx]) {
+        const fallback = sorted.find((p) => !usedIds.has(p.id));
+        if (fallback) {
+          xi[idx] = fallback;
+          usedIds.add(fallback.id);
+        }
+      }
+    });
+
+    const remaining = sorted.filter((p) => !usedIds.has(p.id));
+    return {
+      startingXI: xi.filter((p): p is PlayerRow => Boolean(p)),
+      subs: remaining.slice(0, 9),
+      reserves: remaining.slice(9),
+    };
+  }, [players, slots]);
+
+  const activeLineup = useMemo(() => {
+    if (customOrder && customOrder.length >= 11) return customOrder;
+    return [...startingXI, ...subs, ...reserves];
+  }, [customOrder, startingXI, subs, reserves]);
+
+  const pitchXI = activeLineup.slice(0, 11);
+  const pitchSubs = activeLineup.slice(11, 20);
+  const pitchReserves = activeLineup.slice(20);
+
+  const handlePitchClick = (idx: number) => {
+    if (swapSourceIdx === null) {
+      setSelectedSlotIdx(idx);
+      setSwapSourceIdx(idx);
+      return;
+    }
+    if (swapSourceIdx === idx) {
+      setSelectedSlotIdx(-1);
+      setSwapSourceIdx(null);
+      return;
+    }
+    const next = [...activeLineup];
+    const temp = next[swapSourceIdx];
+    next[swapSourceIdx] = next[idx];
+    next[idx] = temp;
+    setCustomOrder(next);
+    setSwapSourceIdx(null);
+    setSelectedSlotIdx(-1);
+  };
+
+  const handleBenchSwap = (benchPlayerId: string) => {
+    const targetIdx = swapSourceIdx ?? selectedSlotIdx;
+    const benchIdx = activeLineup.findIndex((p) => p.id === benchPlayerId);
+    if (benchIdx < 0 || targetIdx < 0 || targetIdx >= 11) return;
+    const next = [...activeLineup];
+    const temp = next[targetIdx];
+    next[targetIdx] = next[benchIdx];
+    next[benchIdx] = temp;
+    setCustomOrder(next);
+    setSwapSourceIdx(null);
+    setSelectedSlotIdx(-1);
+  };
+
   const [rosterTab, setRosterTab] = useState<"xi" | "subs" | "reserves">("subs");
 
   const toggleOverride = (instr: string) => {
@@ -122,8 +260,20 @@ export function TacticsTab({
     { key: "presets", label: tt.presets },
   ];
 
+  if (profilePlayer) {
+    return (
+      <PlayerProfileScreen
+        player={profilePlayer}
+        onBack={() => setProfilePlayer(null)}
+      />
+    );
+  }
+
   return (
-    <div className="flex h-full flex-col gap-4">
+    <div
+      className="flex h-full flex-col gap-4"
+      onClick={() => contextMenu && setContextMenu(null)}
+    >
       {/* Header + Sub-Tabs */}
       <section className="rounded-menu border border-hairline bg-surface p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -133,7 +283,13 @@ export function TacticsTab({
             </h2>
             <select
               value={formation}
-              onChange={(e) => setFormation(e.target.value)}
+              onChange={(e) => {
+                setFormation(e.target.value);
+                setCustomOrder(null);
+                setCustomCoords({});
+                setSwapSourceIdx(null);
+                setSelectedSlotIdx(-1);
+              }}
               className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-bold text-ink focus:border-accent focus:outline-none"
             >
               {Object.keys(FORMATIONS).map((f) => (
@@ -165,6 +321,12 @@ export function TacticsTab({
             </button>
             <button
               type="button"
+              onClick={() => {
+                setCustomOrder(null);
+                setCustomCoords({});
+                setSwapSourceIdx(null);
+                setSelectedSlotIdx(-1);
+              }}
               className="cursor-pointer rounded-menu border border-accent bg-accent px-3.5 py-1.5 font-bold text-white hover:border-accent-bright hover:bg-accent-bright"
             >
               {tt.autoPick}
@@ -200,9 +362,51 @@ export function TacticsTab({
             <div className="mx-auto h-20 w-20 rounded-full border border-hairline" />
             <div className="mx-auto h-14 w-44 border border-b-0 border-hairline" />
 
+            {swapSourceIdx !== null &&
+              [
+                pitchXI[swapSourceIdx]?.secondary_position,
+                pitchXI[swapSourceIdx]?.tertiary_position,
+              ]
+                .filter((p): p is string => Boolean(p && POS_COORDS[p]))
+                .map((posLabel) => {
+                  const coord = POS_COORDS[posLabel];
+                  return (
+                    <button
+                      key={`empty-${posLabel}`}
+                      type="button"
+                      onClick={() => {
+                        setCustomCoords((prev) => ({
+                          ...prev,
+                          [swapSourceIdx]: { x: coord.x, y: coord.y },
+                        }));
+                        setSwapSourceIdx(null);
+                        setSelectedSlotIdx(-1);
+                      }}
+                      style={{ left: `${coord.x}%`, top: `${coord.y}%` }}
+                      className="absolute z-10 flex -translate-x-1/2 -translate-y-1/2 cursor-pointer flex-col items-center opacity-80 transition hover:scale-110 hover:opacity-100"
+                    >
+                      <svg viewBox="0 0 64 64" className="h-9 w-9" aria-hidden="true">
+                        <path
+                          d="M20 10 L26 14 C29 16 35 16 38 14 L44 10 L56 18 L51 30 L44 27 L44 54 L20 54 L20 27 L13 30 L8 18 Z"
+                          fill="none"
+                          stroke="#60a5fa"
+                          strokeWidth="2.5"
+                          strokeDasharray="4 3"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                      <span className="text-[9px] font-bold text-accent-bright">
+                        {posLabel}
+                      </span>
+                    </button>
+                  );
+                })}
+
             {slots.map((node, idx) => {
-              const assigned = startingXI[idx];
+              const assigned = pitchXI[idx];
               const isSelected = selectedSlotIdx === idx;
+              const isSwapActive = swapSourceIdx === idx;
+              const pos = customCoords[idx] ?? { x: node.x, y: node.y };
               const shirtNum = assigned?.id.split("-")[1] ?? String(idx + 1);
               const badgeText =
                 previewMode === "number" ? shirtNum : node.slot;
@@ -210,22 +414,38 @@ export function TacticsTab({
                 <button
                   key={`${formation}-${idx}`}
                   type="button"
-                  onClick={() => setSelectedSlotIdx(idx)}
-                  style={{ left: `${node.x}%`, top: `${node.y}%` }}
-                  className="absolute flex -translate-x-1/2 -translate-y-1/2 cursor-pointer flex-col items-center gap-0.5"
+                  onClick={() => handlePitchClick(idx)}
+                  onContextMenu={(e) => {
+                    if (!assigned) return;
+                    e.preventDefault();
+                    setContextMenu({
+                      x: e.clientX,
+                      y: e.clientY,
+                      player: assigned,
+                      slotIdx: idx,
+                    });
+                  }}
+                  style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
+                  className={`absolute flex -translate-x-1/2 -translate-y-1/2 cursor-pointer flex-col items-center gap-0.5 ${
+                    isSwapActive ? "z-20" : "z-10"
+                  }`}
                 >
                   <div className="relative flex items-center justify-center">
                     <svg
                       viewBox="0 0 64 64"
                       className={`h-10 w-10 transition ${
-                        isSelected ? "scale-110" : "hover:scale-105"
+                        isSwapActive
+                          ? "scale-125 drop-shadow"
+                          : isSelected
+                          ? "scale-110"
+                          : "hover:scale-105"
                       }`}
                       aria-hidden="true"
                     >
                       <path
                         d="M20 10 L26 14 C29 16 35 16 38 14 L44 10 L56 18 L51 30 L44 27 L44 54 L20 54 L20 27 L13 30 L8 18 Z"
-                        fill={isSelected ? "#60a5fa" : "#3b82f6"}
-                        stroke={isSelected ? "#ffffff" : "#1f2630"}
+                        fill={isSwapActive ? "#60a5fa" : "#3b82f6"}
+                        stroke={isSwapActive || isSelected ? "#ffffff" : "#1f2630"}
                         strokeWidth="2.5"
                         strokeLinejoin="round"
                       />
@@ -249,7 +469,7 @@ export function TacticsTab({
                 {tt.selectedSlot} ({slots[selectedSlotIdx]?.slot})
               </span>
               <span className="block text-sm font-extrabold text-ink">
-                {startingXI[selectedSlotIdx]?.name ?? "Unassigned"}
+                {pitchXI[selectedSlotIdx]?.name ?? "Unassigned"}
               </span>
               <span className="text-[11px] text-accent-bright">
                 {slots[selectedSlotIdx]?.role}
@@ -282,9 +502,9 @@ export function TacticsTab({
               <div className="mb-2.5 flex gap-1">
                 {(
                   [
-                    { key: "xi", label: `${tt.startingXI} (${startingXI.length})` },
-                    { key: "subs", label: `${tt.substitutes} (${subs.length})` },
-                    { key: "reserves", label: `${tt.reserves} (${reserves.length})` },
+                    { key: "xi", label: `${tt.startingXI} (${pitchXI.length})` },
+                    { key: "subs", label: `${tt.substitutes} (${pitchSubs.length})` },
+                    { key: "reserves", label: `${tt.reserves} (${pitchReserves.length})` },
                   ] as const
                 ).map((rt) => (
                   <button
@@ -303,14 +523,20 @@ export function TacticsTab({
               </div>
               <div className="flex max-h-64 flex-1 flex-col gap-1.5 overflow-y-auto">
                 {(rosterTab === "xi"
-                  ? startingXI
+                  ? pitchXI
                   : rosterTab === "subs"
-                  ? subs
-                  : reserves
+                  ? pitchSubs
+                  : pitchReserves
                 ).map((p) => (
-                  <div
+                  <button
                     key={p.id}
-                    className="flex items-center justify-between rounded border border-hairline bg-elevated px-2.5 py-1.5"
+                    type="button"
+                    onClick={() => handleBenchSwap(p.id)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setContextMenu({ x: e.clientX, y: e.clientY, player: p });
+                    }}
+                    className="flex cursor-pointer items-center justify-between rounded border border-hairline bg-elevated px-2.5 py-1.5 text-left transition hover:border-accent"
                   >
                     <span className="truncate font-semibold text-ink">
                       {p.name}
@@ -318,7 +544,7 @@ export function TacticsTab({
                     <span className="tabular text-[11px] font-bold text-accent-bright">
                       {p.position} · {p.ovr}
                     </span>
-                  </div>
+                  </button>
                 ))}
               </div>
             </div>
@@ -496,6 +722,40 @@ export function TacticsTab({
                 {preset}
               </button>
             )
+          )}
+        </div>
+      )}
+
+      {contextMenu && (
+        <div
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          className="fixed z-50 w-48 rounded-menu border border-hairline bg-surface p-1.5 text-xs shadow-lg"
+        >
+          <div className="border-b border-hairline px-2.5 py-1.5 font-bold text-accent-bright">
+            {contextMenu.player.name}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setProfilePlayer(contextMenu.player);
+              setContextMenu(null);
+            }}
+            className="mt-1 w-full cursor-pointer rounded px-2.5 py-1.5 text-left font-semibold text-ink hover:bg-elevated"
+          >
+            Player Profile
+          </button>
+          {contextMenu.slotIdx !== undefined && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedSlotIdx(contextMenu.slotIdx!);
+                setSubTab("player");
+                setContextMenu(null);
+              }}
+              className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left text-ink-muted hover:bg-elevated hover:text-ink"
+            >
+              Player Instructions
+            </button>
           )}
         </div>
       )}

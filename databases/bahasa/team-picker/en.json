@@ -64,16 +64,6 @@
       "high": "Play dominant attacking football | Win trophies",
       "med": "Play possession & high-tempo pressing football",
       "low": "Play passionate counter-attacking football"
-    },
-    "training_facilities": {
-      "high": "State of the art training facilities",
-      "med": "Great training facilities",
-      "low": "Good training facilities"
-    },
-    "youth_facilities": {
-      "high": "State of the art youth facilities",
-      "med": "Excellent youth facilities",
-      "low": "Good youth facilities"
     }
   },
   "startDates": [

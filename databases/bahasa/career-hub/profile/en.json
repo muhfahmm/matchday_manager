@@ -1,0 +1,16 @@
+{
+  "profile": "Profile",
+  "empty": "Manager profile data is not available.",
+  "identityTitle": "Manager Identity & Philosophy",
+  "background": "Background",
+  "license": "License",
+  "formation": "Formation",
+  "playingStyle": "Playing Style",
+  "transition": "Transition",
+  "tempo": "Tempo",
+  "squadPolicy": "Squad Policy",
+  "favoriteClub": "Favorite Club",
+  "dislikedRival": "Disliked Rival",
+  "attributesTitle": "Manager Attributes",
+  "personalityTitle": "Personality Scale"
+}

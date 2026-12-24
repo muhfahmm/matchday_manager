@@ -1,18 +1,17 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "../../../i18n/useTranslation";
 import type { PlayerRow } from "../home/HomeTab";
+import { PlayerProfileScreen } from "./menu/PlayerProfileScreen";
+import { OverviewTable } from "./menu/OverviewTable";
+import { StatisticsTable } from "./menu/StatisticsTable";
+import { AttributesTable } from "./menu/AttributesTable";
+import { FinancialTable } from "./menu/FinancialTable";
 
 interface SquadTabProps {
   players: PlayerRow[];
 }
 
-type SquadSubTab =
-  | "overview"
-  | "contracts"
-  | "medical"
-  | "dynamics"
-  | "loans"
-  | "development";
+type SquadSubTab = "overview" | "statistics" | "attributes" | "financial";
 
 export function SquadTab({ players }: SquadTabProps) {
   const t = useTranslation("career-hub");
@@ -23,10 +22,22 @@ export function SquadTab({ players }: SquadTabProps) {
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>(
     players[0]?.id ?? ""
   );
+  const [profilePlayer, setProfilePlayer] = useState<PlayerRow | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    player: PlayerRow;
+  } | null>(null);
 
   const filteredPlayers = useMemo(() => {
+    const posToGroup = (pos: string) => {
+      if (pos === "GK") return "GK";
+      if (["LB", "CB", "LCB", "RCB", "RB", "LWB", "RWB", "DF"].includes(pos)) return "DF";
+      if (["LW", "RW", "CF", "ST", "FW"].includes(pos)) return "FW";
+      return "MF";
+    };
     return players.filter((p) => {
-      const matchesPos = posFilter === "ALL" || p.position === posFilter;
+      const matchesPos = posFilter === "ALL" || posToGroup(p.position) === posFilter;
       const matchesSearch = p.name.toLowerCase().includes(search.toLowerCase());
       return matchesPos && matchesSearch;
     });
@@ -43,22 +54,33 @@ export function SquadTab({ players }: SquadTabProps) {
     w >= 1_000_000
       ? `€${(w / 1_000_000).toFixed(2)}M/wk`
       : `€${Math.round(w / 1_000)}K/wk`;
+
   const avgAge = useMemo(() => {
     if (players.length === 0) return "24.5";
     return (players.reduce((s, p) => s + p.age, 0) / players.length).toFixed(1);
   }, [players]);
 
   const subTabs: { key: SquadSubTab; label: string }[] = [
-    { key: "overview", label: "Overview" },
-    { key: "contracts", label: "Contracts & Wages" },
-    { key: "medical", label: "Medical & Load" },
-    { key: "dynamics", label: "Dynamics" },
-    { key: "loans", label: "Loans & Pathways" },
-    { key: "development", label: "Development" },
+    { key: "overview", label: t.tabOverview ?? "Overview" },
+    { key: "statistics", label: t.tabStatistics ?? "Statistics" },
+    { key: "attributes", label: t.tabAttributes ?? "Attributes" },
+    { key: "financial", label: t.tabFinancial ?? "Financial" },
   ];
 
+  if (profilePlayer) {
+    return (
+      <PlayerProfileScreen
+        player={profilePlayer}
+        onBack={() => setProfilePlayer(null)}
+      />
+    );
+  }
+
   return (
-    <div className="flex flex-col gap-4">
+    <div
+      className="flex flex-col gap-4"
+      onClick={() => contextMenu && setContextMenu(null)}
+    >
       {/* Squad Health Strip (4 KPI) */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-menu border border-hairline bg-surface p-3.5">
@@ -154,57 +176,15 @@ export function SquadTab({ players }: SquadTabProps) {
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_320px]">
         <div className="rounded-menu border border-hairline bg-surface p-4">
           {subTab === "overview" && viewMode === "table" && (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-hairline text-[11px] text-ink-muted">
-                    <th className="py-2 pr-3">Name</th>
-                    <th className="py-2 pr-3">Pos</th>
-                    <th className="py-2 pr-3">Age</th>
-                    <th className="py-2 pr-3">OVR</th>
-                    <th className="py-2 pr-3">POT</th>
-                    <th className="py-2 pr-3">Wage</th>
-                    <th className="py-2">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredPlayers.map((p) => {
-                    const isSelected = selectedPlayer?.id === p.id;
-                    const status: "FIT" | "INJ" = "FIT";
-                    return (
-                      <tr
-                        key={p.id}
-                        onClick={() => setSelectedPlayerId(p.id)}
-                        className={`cursor-pointer border-b border-hairline/50 transition ${
-                          isSelected ? "bg-elevated" : "hover:bg-elevated/60"
-                        }`}
-                      >
-                        <td className="py-2.5 pr-3 font-semibold text-ink">
-                          {p.name}
-                          <span className="ml-2 text-[10px] text-ink-muted">
-                            {p.nationality_iso}
-                          </span>
-                        </td>
-                        <td className="py-2.5 pr-3 text-ink-muted">{p.position}</td>
-                        <td className="tabular py-2.5 pr-3 text-ink-muted">{p.age}</td>
-                        <td className="tabular py-2.5 pr-3 font-extrabold text-accent-bright">
-                          {p.ovr}
-                        </td>
-                        <td className="tabular py-2.5 pr-3 text-ink">{p.pot}</td>
-                        <td className="tabular py-2.5 pr-3 text-ink">
-                          {formatWage(p.wage)}
-                        </td>
-                        <td className="py-2.5">
-                          <span className="rounded bg-accent/20 px-2 py-0.5 text-[10px] font-bold text-accent-bright">
-                            {status}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <OverviewTable
+              players={filteredPlayers}
+              selectedPlayerId={selectedPlayer?.id ?? ""}
+              formatWage={formatWage}
+              onSelect={setSelectedPlayerId}
+              onContextMenu={(e, p) =>
+                setContextMenu({ x: e.clientX, y: e.clientY, player: p })
+              }
+            />
           )}
 
           {subTab === "overview" && viewMode === "cards" && (
@@ -236,97 +216,38 @@ export function SquadTab({ players }: SquadTabProps) {
             </div>
           )}
 
-          {subTab === "contracts" && (
-            <div className="flex flex-col gap-2 text-xs">
-              {filteredPlayers.slice(0, 10).map((p, idx) => (
-                <div
-                  key={p.id}
-                  onClick={() => setSelectedPlayerId(p.id)}
-                  className="flex cursor-pointer items-center justify-between rounded-menu border border-hairline bg-elevated px-3.5 py-2.5"
-                >
-                  <div>
-                    <span className="font-bold text-ink">{p.name}</span>
-                    <span className="ml-2 text-[11px] text-ink-muted">
-                      Expires 2028 · {idx < 3 ? "Star Player" : "First Team"}
-                    </span>
-                  </div>
-                  <span className="tabular font-bold text-accent-bright">
-                    {formatWage(p.wage)}
-                  </span>
-                </div>
-              ))}
-            </div>
+          {subTab === "statistics" && (
+            <StatisticsTable
+              players={filteredPlayers}
+              selectedPlayerId={selectedPlayer?.id ?? ""}
+              onSelect={setSelectedPlayerId}
+              onContextMenu={(e, p) =>
+                setContextMenu({ x: e.clientX, y: e.clientY, player: p })
+              }
+            />
           )}
 
-          {subTab === "medical" && (
-            <div className="flex flex-col gap-3 text-xs">
-              <div className="rounded-menu border border-red-500/40 bg-red-950/20 p-3.5">
-                <span className="block font-bold text-red-300">
-                  Hamstring Strain · ETA: 12 Days
-                </span>
-                <span className="text-ink-muted">
-                  Workload: High · Physio Note: Avoid full-contact training.
-                </span>
-              </div>
-              <div className="rounded-menu border border-hairline bg-elevated p-3.5 text-ink-muted">
-                All other {Math.max(0, players.length - 1)} squad members are
-                cleared for full matchday selection.
-              </div>
-            </div>
+          {subTab === "attributes" && (
+            <AttributesTable
+              players={filteredPlayers}
+              selectedPlayerId={selectedPlayer?.id ?? ""}
+              onSelect={setSelectedPlayerId}
+              onContextMenu={(e, p) =>
+                setContextMenu({ x: e.clientX, y: e.clientY, player: p })
+              }
+            />
           )}
 
-          {subTab === "dynamics" && (
-            <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
-              <div className="rounded-menu border border-hairline bg-elevated p-3.5">
-                <span className="block text-[10px] text-ink-muted">
-                  Club Captain
-                </span>
-                <span className="font-bold text-ink">
-                  {players[0]?.name ?? "—"}
-                </span>
-              </div>
-              <div className="rounded-menu border border-hairline bg-elevated p-3.5">
-                <span className="block text-[10px] text-ink-muted">
-                  Dressing Room Atmosphere
-                </span>
-                <span className="font-bold text-accent-bright">
-                  Harmonious (84%)
-                </span>
-              </div>
-            </div>
-          )}
-
-          {subTab === "loans" && (
-            <div className="text-xs text-ink-muted">
-              No active loan-in or loan-out deals this window.
-            </div>
-          )}
-
-          {subTab === "development" && (
-            <div className="flex flex-col gap-2 text-xs">
-              {filteredPlayers
-                .filter((p) => p.age <= 22)
-                .slice(0, 6)
-                .map((p) => (
-                  <div
-                    key={p.id}
-                    className="flex items-center justify-between rounded-menu border border-hairline bg-elevated px-3.5 py-2.5"
-                  >
-                    <div>
-                      <span className="font-bold text-ink">{p.name}</span>
-                      <span className="ml-2 text-[11px] text-ink-muted">
-                        Age {p.age} · Focus: Ball Control
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      className="cursor-pointer rounded border border-hairline bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink hover:border-accent"
-                    >
-                      Promote / U-21
-                    </button>
-                  </div>
-                ))}
-            </div>
+          {subTab === "financial" && (
+            <FinancialTable
+              players={filteredPlayers}
+              selectedPlayerId={selectedPlayer?.id ?? ""}
+              formatWage={formatWage}
+              onSelect={setSelectedPlayerId}
+              onContextMenu={(e, p) =>
+                setContextMenu({ x: e.clientX, y: e.clientY, player: p })
+              }
+            />
           )}
         </div>
 
@@ -341,8 +262,14 @@ export function SquadTab({ players }: SquadTabProps) {
                 {selectedPlayer.name}
               </h3>
               <span className="text-xs text-ink-muted">
-                {selectedPlayer.position} · {selectedPlayer.age}y ·{" "}
-                {selectedPlayer.nationality_iso}
+                {[
+                  selectedPlayer.position,
+                  selectedPlayer.secondary_position,
+                  selectedPlayer.tertiary_position,
+                ]
+                  .filter(Boolean)
+                  .join(" / ")}{" "}
+                · {selectedPlayer.age}y · {selectedPlayer.nationality_iso}
               </span>
             </div>
 
@@ -384,6 +311,48 @@ export function SquadTab({ players }: SquadTabProps) {
           </aside>
         )}
       </div>
+
+      {contextMenu && (
+        <div
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          className="fixed z-50 w-48 rounded-menu border border-hairline bg-surface p-1.5 text-xs shadow-lg"
+        >
+          <div className="border-b border-hairline px-2.5 py-1.5 font-bold text-accent-bright">
+            {contextMenu.player.name}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setProfilePlayer(contextMenu.player);
+              setContextMenu(null);
+            }}
+            className="mt-1 w-full cursor-pointer rounded px-2.5 py-1.5 text-left font-semibold text-ink hover:bg-elevated"
+          >
+            Player Profile
+          </button>
+          <button
+            type="button"
+            onClick={() => setContextMenu(null)}
+            className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left text-ink-muted hover:bg-elevated hover:text-ink"
+          >
+            Offer Contract
+          </button>
+          <button
+            type="button"
+            onClick={() => setContextMenu(null)}
+            className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left text-ink-muted hover:bg-elevated hover:text-ink"
+          >
+            List for Transfer / Loan
+          </button>
+          <button
+            type="button"
+            onClick={() => setContextMenu(null)}
+            className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left text-ink-muted hover:bg-elevated hover:text-ink"
+          >
+            Move to U-21
+          </button>
+        </div>
+      )}
     </div>
   );
 }

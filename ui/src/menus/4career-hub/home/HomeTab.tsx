@@ -7,6 +7,9 @@ export interface PlayerRow {
   nationality: string;
   nationality_iso: string;
   position: string;
+  primary_position?: string;
+  secondary_position?: string | null;
+  tertiary_position?: string | null;
   age: number;
   ovr: number;
   pot: number;

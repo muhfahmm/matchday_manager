@@ -30,8 +30,8 @@ export interface TeamOption {
   owner_status?: string;
   finances?: string;
   stadium_capacity?: string;
-  training_facilities?: string;
-  youth_facilities?: string;
+  training_facilities?: number;
+  youth_facilities?: number;
   cup_competitions?: string;
   notable_rivals?: string;
   transfer_policy?: string;
@@ -75,10 +75,9 @@ function formatBudget(amount: number): string {
   return `€${amount.toLocaleString()}`;
 }
 
-function tierToLevel(tier?: string): number {
-  if (tier === "high") return 18;
-  if (tier === "med") return 14;
-  return 10;
+function renderStars(count: number): string {
+  const clamped = Math.max(1, Math.min(10, count));
+  return "★".repeat(clamped) + "☆".repeat(10 - clamped);
 }
 
 function JerseyIcon({ color }: { color: string }) {
@@ -582,32 +581,28 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
                     </div>
                   </div>
 
-                  {/* 3-Column Facility Tier Bars */}
+                  {/* 3-Column Facility Star Ratings */}
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div className="rounded-menu border border-hairline bg-surface p-3.5 text-xs">
+                      <span className="block text-[10px] text-ink-muted">
+                        {t.stadium}
+                      </span>
+                      <span className="block truncate font-bold text-ink">
+                        {selectedTeam.stadium_name}
+                      </span>
+                      <span className="block text-[10px] text-ink-muted">
+                        {selectedTeam.stadium_capacity ?? ""}
+                      </span>
+                    </div>
+
                     {[
                       {
-                        label: t.stadium,
-                        value: selectedTeam.stadium_name,
-                        sub: selectedTeam.stadium_capacity ?? "",
-                        lvl: 16,
-                      },
-                      {
                         label: t.trainingFacilities,
-                        value:
-                          (t.tiers.training_facilities as Record<string, string>)[
-                            selectedTeam.training_facilities ?? "med"
-                          ] ?? "Great",
-                        sub: "",
-                        lvl: tierToLevel(selectedTeam.training_facilities),
+                        stars: Number(selectedTeam.training_facilities ?? 7),
                       },
                       {
                         label: t.youthFacilities,
-                        value:
-                          (t.tiers.youth_facilities as Record<string, string>)[
-                            selectedTeam.youth_facilities ?? "med"
-                          ] ?? "Great",
-                        sub: "",
-                        lvl: tierToLevel(selectedTeam.youth_facilities),
+                        stars: Number(selectedTeam.youth_facilities ?? 7),
                       },
                     ].map((fac) => (
                       <div
@@ -617,23 +612,12 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
                         <div className="mb-1 flex justify-between">
                           <span className="text-[10px] text-ink-muted">{fac.label}</span>
                           <span className="tabular text-[10px] font-bold text-accent-bright">
-                            {fac.lvl}/20
+                            {fac.stars}/10
                           </span>
                         </div>
-                        <span className="block truncate font-bold text-ink">
-                          {fac.value}
+                        <span className="block text-sm tracking-tight text-amber-300">
+                          {renderStars(fac.stars)}
                         </span>
-                        {fac.sub && (
-                          <span className="block text-[10px] text-ink-muted">
-                            {fac.sub}
-                          </span>
-                        )}
-                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-elevated">
-                          <div
-                            className="h-full bg-accent"
-                            style={{ width: `${(fac.lvl / 20) * 100}%` }}
-                          />
-                        </div>
                       </div>
                     ))}
                   </div>
@@ -778,10 +762,8 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
                     <span className="block text-[10px] text-ink-muted">
                       {t.youthFacilities}
                     </span>
-                    <span className="font-bold text-ink">
-                      {(t.tiers.youth_facilities as Record<string, string>)[
-                        selectedTeam.youth_facilities ?? "med"
-                      ] ?? "Great"}
+                    <span className="text-sm text-amber-300">
+                      {renderStars(Number(selectedTeam.youth_facilities ?? 7))}
                     </span>
                   </div>
                   <div className="rounded-menu border border-hairline bg-surface p-4">

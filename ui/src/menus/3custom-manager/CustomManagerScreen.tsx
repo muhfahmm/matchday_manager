@@ -194,13 +194,17 @@ export function CustomManagerScreen({
     setAttributes((prev) => ({ ...prev, [key]: clamped }));
   };
 
-  const applyPreset = (mode: "balance" | "coaching" | "youth" | "reset") => {
+  const applyPreset = (
+    mode: "balance" | "coaching" | "youth" | "people" | "media" | "reset"
+  ) => {
     const next: Record<string, number> = {};
     const all = [...COACHING_KEYS, ...MANAGEMENT_KEYS, ...CLUB_MEDIA_KEYS];
     all.forEach((k) => {
       if (mode === "reset") next[k] = 8;
       else if (mode === "balance") next[k] = 10;
       else if (mode === "coaching") next[k] = COACHING_KEYS.includes(k) ? 13 : 7;
+      else if (mode === "people") next[k] = MANAGEMENT_KEYS.includes(k) ? 14 : 8;
+      else if (mode === "media") next[k] = CLUB_MEDIA_KEYS.includes(k) ? 15 : 8;
       else next[k] = k === "Youth" || k === "Working with Youngsters" ? 16 : 9;
     });
     setAttributes(next);
@@ -549,7 +553,10 @@ export function CustomManagerScreen({
                   </select>
                 </div>
 
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="tabular mr-2 rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-bold text-accent-bright">
+                    {t.attributes.pointsRemaining}: {remainingPoints}/{maxPoints}
+                  </span>
                   <button
                     type="button"
                     onClick={() => applyPreset("balance")}
@@ -570,6 +577,20 @@ export function CustomManagerScreen({
                     className="cursor-pointer rounded-menu border border-hairline bg-elevated px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:border-accent"
                   >
                     Focus Youth
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyPreset("people")}
+                    className="cursor-pointer rounded-menu border border-hairline bg-elevated px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:border-accent"
+                  >
+                    Focus People
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyPreset("media")}
+                    className="cursor-pointer rounded-menu border border-hairline bg-elevated px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:border-accent"
+                  >
+                    Focus Media
                   </button>
                   <button
                     type="button"
@@ -742,46 +763,72 @@ export function CustomManagerScreen({
             ))}
           </div>
 
-          {/* SVG Radar Chart */}
+          {/* SVG Pentagon Radar Chart */}
           <div className="flex flex-col items-center gap-2 rounded-menu border border-hairline bg-elevated p-3 text-xs">
             <div className="flex w-full items-center justify-between">
               <span className="font-bold text-ink">Manager Radar</span>
               <span className="text-[10px] text-ink-muted">vs League Avg</span>
             </div>
-            <svg viewBox="0 0 140 120" className="h-28 w-36" aria-hidden="true">
-              <polygon
-                points="70,12 124,102 16,102"
-                fill="none"
-                stroke="#2b3441"
-                strokeWidth="1"
-              />
-              <polygon
-                points="70,38 102,88 38,88"
-                fill="none"
-                stroke="#2b3441"
-                strokeDasharray="3 3"
-                strokeWidth="1"
-              />
-              <polygon
-                points={`70,${102 - (avgCoaching / 100) * 90} ${
-                  70 + (avgPeople / 100) * 54
-                },${65 + (avgPeople / 100) * 37} ${
-                  70 - (avgMedia / 100) * 54
-                },${65 + (avgMedia / 100) * 37}`}
-                fill="rgba(59, 130, 246, 0.25)"
-                stroke="#60a5fa"
-                strokeWidth="1.5"
-              />
-              <text x="70" y="9" textAnchor="middle" fill="#8b96a5" fontSize="8">
-                Coaching ({avgCoaching}%)
-              </text>
-              <text x="116" y="114" textAnchor="middle" fill="#8b96a5" fontSize="8">
-                People ({avgPeople}%)
-              </text>
-              <text x="24" y="114" textAnchor="middle" fill="#8b96a5" fontSize="8">
-                Media ({avgMedia}%)
-              </text>
-            </svg>
+            {(() => {
+              const tacticalVal = Math.min(
+                100,
+                Math.round((attributes["Tactical"] / 20) * 80 + (tempo === "High" || tempo === "Tinggi" ? 15 : 8))
+              );
+              const ambitionVal = Math.min(
+                100,
+                Math.round((personality["Ambition"] / 20) * 75 + (license.includes("Pro") ? 25 : license.includes("Continental") ? 15 : 5))
+              );
+              const amplify = (v: number) => Math.min(100, Math.max(15, (v - 25) * 1.6));
+              const axes = [
+                { label: "Coaching", val: amplify(avgCoaching) },
+                { label: "Tactical", val: tacticalVal },
+                { label: "People", val: amplify(avgPeople) },
+                { label: "Ambition", val: ambitionVal },
+                { label: "Media", val: amplify(avgMedia) },
+              ];
+              const cx = 85;
+              const cy = 72;
+              const r = 46;
+              const pt = (idx: number, scale: number) => {
+                const angle = (-Math.PI / 2) + (idx * 2 * Math.PI) / 5;
+                return `${(cx + r * scale * Math.cos(angle)).toFixed(1)},${(
+                  cy +
+                  r * scale * Math.sin(angle)
+                ).toFixed(1)}`;
+              };
+              const outerPts = axes.map((_, i) => pt(i, 1)).join(" ");
+              const midPts = axes.map((_, i) => pt(i, 0.55)).join(" ");
+              const dataPts = axes.map((a, i) => pt(i, Math.max(0.15, a.val / 100))).join(" ");
+              return (
+                <svg viewBox="0 0 170 144" className="h-32 w-44" aria-hidden="true">
+                  <polygon points={outerPts} fill="none" stroke="#2b3441" strokeWidth="1" />
+                  <polygon points={midPts} fill="none" stroke="#2b3441" strokeDasharray="3 3" strokeWidth="1" />
+                  <polygon
+                    points={dataPts}
+                    fill="rgba(59, 130, 246, 0.28)"
+                    stroke="#60a5fa"
+                    strokeWidth="1.5"
+                  />
+                  {axes.map((a, i) => {
+                    const angle = (-Math.PI / 2) + (i * 2 * Math.PI) / 5;
+                    const lx = cx + (r + 14) * Math.cos(angle);
+                    const ly = cy + (r + 12) * Math.sin(angle);
+                    return (
+                      <text
+                        key={a.label}
+                        x={lx}
+                        y={ly}
+                        textAnchor="middle"
+                        fill="#8b96a5"
+                        fontSize="7.5"
+                      >
+                        {a.label}
+                      </text>
+                    );
+                  })}
+                </svg>
+              );
+            })()}
           </div>
 
           {/* Board & Risk Pill */}
@@ -826,9 +873,6 @@ export function CustomManagerScreen({
         </div>
 
         <div className="flex items-center gap-3">
-          <span className="tabular rounded-menu border border-hairline bg-elevated px-4 py-2 text-sm font-semibold text-accent-bright">
-            {t.attributes.pointsRemaining}: {remainingPoints}/{maxPoints}
-          </span>
           <button
             type="button"
             onClick={() =>
