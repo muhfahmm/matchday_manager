@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "../../../i18n/useTranslation";
+import { CustomSelect } from "../../../components/CustomSelect";
 import type { PlayerRow } from "../home/HomeTab";
-import { PlayerProfileScreen } from "../squad/menu/PlayerProfileScreen";
+import { PlayerProfileScreen } from "../squad/squad_hub/menu/PlayerProfileScreen";
 
 interface TacticsTabProps {
   players: PlayerRow[];
   defaultFormation?: string;
+  onSaveToTeamSheet?: (formation: string) => void;
 }
 
 type TacticsSubTab =
@@ -97,6 +99,7 @@ const FORMATIONS: Record<
 export function TacticsTab({
   players,
   defaultFormation = "4-2-3-1",
+  onSaveToTeamSheet,
 }: TacticsTabProps) {
   const t = useTranslation("career-hub");
   const tt = t.tacticsTab;
@@ -227,12 +230,20 @@ export function TacticsTab({
   };
 
   const handleBenchSwap = (benchPlayerId: string) => {
-    const targetIdx = swapSourceIdx ?? selectedSlotIdx;
     const benchIdx = activeLineup.findIndex((p) => p.id === benchPlayerId);
-    if (benchIdx < 0 || targetIdx < 0 || targetIdx >= 11) return;
+    if (benchIdx < 0) return;
+    if (swapSourceIdx === null) {
+      setSwapSourceIdx(benchIdx);
+      setSelectedSlotIdx(-1);
+      return;
+    }
+    if (swapSourceIdx === benchIdx) {
+      setSwapSourceIdx(null);
+      return;
+    }
     const next = [...activeLineup];
-    const temp = next[targetIdx];
-    next[targetIdx] = next[benchIdx];
+    const temp = next[swapSourceIdx];
+    next[swapSourceIdx] = next[benchIdx];
     next[benchIdx] = temp;
     setCustomOrder(next);
     setSwapSourceIdx(null);
@@ -281,37 +292,43 @@ export function TacticsTab({
             <h2 className="text-base font-extrabold text-accent-bright">
               {t.tactics}
             </h2>
-            <select
+            <CustomSelect
               value={formation}
-              onChange={(e) => {
-                setFormation(e.target.value);
+              options={Object.keys(FORMATIONS).map((f) => ({
+                value: f,
+                label: f,
+              }))}
+              onChange={(val) => {
+                setFormation(val);
                 setCustomOrder(null);
                 setCustomCoords({});
                 setSwapSourceIdx(null);
                 setSelectedSlotIdx(-1);
               }}
-              className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-bold text-ink focus:border-accent focus:outline-none"
-            >
-              {Object.keys(FORMATIONS).map((f) => (
-                <option key={f} value={f}>
-                  {f}
-                </option>
-              ))}
-            </select>
-            <select
+              menuWidthClass="w-32"
+            />
+            <CustomSelect
               value={previewMode}
-              onChange={(e) =>
-                setPreviewMode(e.target.value as "position" | "number")
-              }
-              aria-label={tt.previewLabel}
-              className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink focus:border-accent focus:outline-none"
-            >
-              <option value="position">{tt.previewPosition}</option>
-              <option value="number">{tt.previewNumber}</option>
-            </select>
+              ariaLabel={tt.previewLabel}
+              options={[
+                { value: "position", label: tt.previewPosition },
+                { value: "number", label: tt.previewNumber },
+              ]}
+              onChange={(val) => setPreviewMode(val as "position" | "number")}
+              menuWidthClass="w-40"
+            />
           </div>
 
           <div className="flex flex-wrap gap-2 text-xs">
+            {onSaveToTeamSheet && (
+              <button
+                type="button"
+                onClick={() => onSaveToTeamSheet(formation)}
+                className="cursor-pointer rounded-menu border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 font-bold text-emerald-300 hover:bg-emerald-500/25"
+              >
+                {(t as unknown as Record<string, string>).saveToTeamSheet ?? "Save to Team Sheet"}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setPlayerOverrides({})}
@@ -355,8 +372,9 @@ export function TacticsTab({
       {/* Main Content */}
       {subTab === "pitch" && (
         <div className="grid flex-1 grid-cols-1 gap-4 xl:grid-cols-[1fr_340px]">
-          {/* Interactive 2D Pitch */}
-          <div className="relative flex min-h-[540px] h-full w-full flex-col justify-between overflow-hidden rounded-menu border border-hairline bg-surface p-5">
+          <div className="flex flex-col gap-3">
+            {/* Interactive 2D Pitch */}
+          <div className="relative flex min-h-[430px] w-full flex-col justify-between overflow-hidden rounded-menu border border-hairline bg-surface p-5">
             <div className="mx-auto h-14 w-44 border border-t-0 border-hairline" />
             <div className="border-t border-dashed border-hairline" />
             <div className="mx-auto h-20 w-20 rounded-full border border-hairline" />
@@ -462,6 +480,100 @@ export function TacticsTab({
             })}
           </div>
 
+          {/* Substitutes & Reserves di bawah lapangan */}
+          <div className="mt-1 flex max-h-[240px] flex-col gap-3 overflow-y-auto rounded-menu border border-hairline bg-surface p-3.5 text-xs">
+            <div>
+              <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                {tt.substitutes} ({pitchSubs.length})
+              </div>
+              <div className="grid grid-cols-6 gap-3">
+                {pitchSubs.map((p, sIdx) => {
+                  const shirtNo = p.id.split("-")[1] ?? "—";
+                  const badgeText = previewMode === "number" ? shirtNo : p.position;
+                  const isSwapActive = swapSourceIdx === 11 + sIdx;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => handleBenchSwap(p.id)}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setContextMenu({ x: e.clientX, y: e.clientY, player: p });
+                      }}
+                      className={`flex cursor-pointer flex-col items-center gap-1 rounded-menu p-1 transition hover:scale-105 ${
+                        isSwapActive ? "ring-2 ring-white bg-accent/20" : ""
+                      }`}
+                    >
+                      <div className="relative flex items-center justify-center">
+                        <svg viewBox="0 0 64 64" className="h-12 w-12 drop-shadow">
+                          <path
+                            d="M20 10 L26 14 C29 16 35 16 38 14 L44 10 L56 18 L51 30 L44 27 L44 54 L20 54 L20 27 L13 30 L8 18 Z"
+                            fill={isSwapActive ? "#60a5fa" : "#3b82f6"}
+                            stroke={isSwapActive ? "#ffffff" : "#1f2630"}
+                            strokeWidth="2.5"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                        <span className="tabular absolute text-[10px] font-extrabold text-white">
+                          {badgeText}
+                        </span>
+                      </div>
+                      <span className="whitespace-nowrap rounded bg-elevated/90 px-1.5 py-0.5 text-[10px] font-semibold text-ink">
+                        {p.name.split(" ").slice(-1)[0]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="border-t border-hairline pt-3">
+              <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                {tt.reserves} ({pitchReserves.length})
+              </div>
+              <div className="grid grid-cols-6 gap-3">
+                {pitchReserves.map((p, rIdx) => {
+                  const shirtNo = p.id.split("-")[1] ?? "—";
+                  const badgeText = previewMode === "number" ? shirtNo : p.position;
+                  const isSwapActive = swapSourceIdx === 20 + rIdx;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => handleBenchSwap(p.id)}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setContextMenu({ x: e.clientX, y: e.clientY, player: p });
+                      }}
+                      className={`flex cursor-pointer flex-col items-center gap-1 rounded-menu p-1 transition hover:scale-105 ${
+                        isSwapActive ? "ring-2 ring-white bg-accent/20" : ""
+                      }`}
+                    >
+                      <div className="relative flex items-center justify-center">
+                        <svg viewBox="0 0 64 64" className="h-12 w-12 drop-shadow">
+                          <path
+                            d="M20 10 L26 14 C29 16 35 16 38 14 L44 10 L56 18 L51 30 L44 27 L44 54 L20 54 L20 27 L13 30 L8 18 Z"
+                            fill={isSwapActive ? "#475569" : "#334155"}
+                            stroke={isSwapActive ? "#ffffff" : "#1f2630"}
+                            strokeWidth="2.5"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                        <span className="tabular absolute text-[10px] font-extrabold text-white">
+                          {badgeText}
+                        </span>
+                      </div>
+                      <span className="whitespace-nowrap rounded bg-elevated/90 px-1.5 py-0.5 text-[10px] font-semibold text-ink">
+                        {p.name.split(" ").slice(-1)[0]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+          </div>
+
           {/* Right Side: Selected Role + Balance Meter + Bench */}
           <aside className="flex flex-col gap-3">
             <div className="rounded-menu border border-hairline bg-surface p-4 text-xs">
@@ -496,57 +608,6 @@ export function TacticsTab({
                   </div>
                 </div>
               ))}
-            </div>
-
-            <div className="flex flex-1 flex-col rounded-menu border border-hairline bg-surface p-4 text-xs">
-              <div className="mb-2.5 flex gap-1">
-                {(
-                  [
-                    { key: "xi", label: `${tt.startingXI} (${pitchXI.length})` },
-                    { key: "subs", label: `${tt.substitutes} (${pitchSubs.length})` },
-                    { key: "reserves", label: `${tt.reserves} (${pitchReserves.length})` },
-                  ] as const
-                ).map((rt) => (
-                  <button
-                    key={rt.key}
-                    type="button"
-                    onClick={() => setRosterTab(rt.key)}
-                    className={`flex-1 cursor-pointer rounded-menu border px-2 py-1.5 text-[11px] font-bold transition ${
-                      rosterTab === rt.key
-                        ? "border-accent bg-accent text-white"
-                        : "border-hairline bg-elevated text-ink-muted hover:border-accent"
-                    }`}
-                  >
-                    {rt.label}
-                  </button>
-                ))}
-              </div>
-              <div className="flex max-h-64 flex-1 flex-col gap-1.5 overflow-y-auto">
-                {(rosterTab === "xi"
-                  ? pitchXI
-                  : rosterTab === "subs"
-                  ? pitchSubs
-                  : pitchReserves
-                ).map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => handleBenchSwap(p.id)}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      setContextMenu({ x: e.clientX, y: e.clientY, player: p });
-                    }}
-                    className="flex cursor-pointer items-center justify-between rounded border border-hairline bg-elevated px-2.5 py-1.5 text-left transition hover:border-accent"
-                  >
-                    <span className="truncate font-semibold text-ink">
-                      {p.name}
-                    </span>
-                    <span className="tabular text-[11px] font-bold text-accent-bright">
-                      {p.position} · {p.ovr}
-                    </span>
-                  </button>
-                ))}
-              </div>
             </div>
           </aside>
         </div>
@@ -659,6 +720,99 @@ export function TacticsTab({
                 </button>
               );
             })}
+          </div>
+
+          {/* Substitutes & Reserves di bawah lapangan */}
+          <div className="mt-1 flex max-h-[240px] flex-col gap-3 overflow-y-auto rounded-menu border border-hairline bg-surface p-3.5 text-xs">
+            <div>
+              <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                {tt.substitutes} ({pitchSubs.length})
+              </div>
+              <div className="grid grid-cols-6 gap-3">
+                {pitchSubs.map((p, sIdx) => {
+                  const shirtNo = p.id.split("-")[1] ?? "—";
+                  const badgeText = previewMode === "number" ? shirtNo : p.position;
+                  const isSwapActive = swapSourceIdx === 11 + sIdx;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => handleBenchSwap(p.id)}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setContextMenu({ x: e.clientX, y: e.clientY, player: p });
+                      }}
+                      className={`flex cursor-pointer flex-col items-center gap-1 rounded-menu p-1 transition hover:scale-105 ${
+                        isSwapActive ? "ring-2 ring-white bg-accent/20" : ""
+                      }`}
+                    >
+                      <div className="relative flex items-center justify-center">
+                        <svg viewBox="0 0 64 64" className="h-12 w-12 drop-shadow">
+                          <path
+                            d="M20 10 L26 14 C29 16 35 16 38 14 L44 10 L56 18 L51 30 L44 27 L44 54 L20 54 L20 27 L13 30 L8 18 Z"
+                            fill={isSwapActive ? "#60a5fa" : "#3b82f6"}
+                            stroke={isSwapActive ? "#ffffff" : "#1f2630"}
+                            strokeWidth="2.5"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                        <span className="tabular absolute text-[10px] font-extrabold text-white">
+                          {badgeText}
+                        </span>
+                      </div>
+                      <span className="whitespace-nowrap rounded bg-elevated/90 px-1.5 py-0.5 text-[10px] font-semibold text-ink">
+                        {p.name.split(" ").slice(-1)[0]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="border-t border-hairline pt-3">
+              <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                {tt.reserves} ({pitchReserves.length})
+              </div>
+              <div className="grid grid-cols-6 gap-3">
+                {pitchReserves.map((p, rIdx) => {
+                  const shirtNo = p.id.split("-")[1] ?? "—";
+                  const badgeText = previewMode === "number" ? shirtNo : p.position;
+                  const isSwapActive = swapSourceIdx === 20 + rIdx;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => handleBenchSwap(p.id)}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setContextMenu({ x: e.clientX, y: e.clientY, player: p });
+                      }}
+                      className={`flex cursor-pointer flex-col items-center gap-1 rounded-menu p-1 transition hover:scale-105 ${
+                        isSwapActive ? "ring-2 ring-white bg-accent/20" : ""
+                      }`}
+                    >
+                      <div className="relative flex items-center justify-center">
+                        <svg viewBox="0 0 64 64" className="h-12 w-12 drop-shadow">
+                          <path
+                            d="M20 10 L26 14 C29 16 35 16 38 14 L44 10 L56 18 L51 30 L44 27 L44 54 L20 54 L20 27 L13 30 L8 18 Z"
+                            fill={isSwapActive ? "#475569" : "#334155"}
+                            stroke={isSwapActive ? "#ffffff" : "#1f2630"}
+                            strokeWidth="2.5"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                        <span className="tabular absolute text-[10px] font-extrabold text-white">
+                          {badgeText}
+                        </span>
+                      </div>
+                      <span className="whitespace-nowrap rounded bg-elevated/90 px-1.5 py-0.5 text-[10px] font-semibold text-ink">
+                        {p.name.split(" ").slice(-1)[0]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
       )}

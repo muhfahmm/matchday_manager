@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "../../../i18n/useTranslation";
+import { CustomSelect } from "../../../components/CustomSelect";
 import type { CustomManagerProfile } from "../../3custom-manager/CustomManagerScreen";
 
 interface ProfileTabProps {
@@ -104,17 +105,15 @@ export function ProfileTab({ manager }: ProfileTabProps) {
             </button>
           </div>
 
-          <select
-            value={selectedTier}
-            onChange={(e) => setSelectedTier(Number(e.target.value))}
-            className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
-          >
-            {SEASON_REWARDS.map((r) => (
-              <option key={r.points} value={r.points}>
-                {r.label} (+{r.points} pts)
-              </option>
-            ))}
-          </select>
+          <CustomSelect
+            value={String(selectedTier)}
+            options={SEASON_REWARDS.map((r) => ({
+              value: String(r.points),
+              label: `${r.label} (+${r.points} pts)`,
+            }))}
+            onChange={(val) => setSelectedTier(Number(val))}
+            menuWidthClass="w-56"
+          />
 
           <button
             type="button"

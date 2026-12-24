@@ -2,5 +2,12 @@
   "office": "Office",
   "officeBoard": "Board & Expectations",
   "officeStaff": "Coaching Staff",
-  "officeFinances": "Club Finances"
+  "officeFinances": "Club Finances",
+  "offObjectives": "Objectives",
+  "offStandings": "Standings",
+  "offCalendar": "Calendar",
+  "offBudget": "Budget Overview",
+  "offCareer": "My Career",
+  "offMarket": "Manager Market",
+  "offStats": "Player Stats"
 }

@@ -1,3 +1,7 @@
 {
-  "transfers": "Transfers"
+  "transfers": "Transfers",
+  "trNegotiations": "Active Negotiations",
+  "trLists": "Lists",
+  "trContracts": "Contract & Clauses",
+  "trHistory": "Transfer History"
 }

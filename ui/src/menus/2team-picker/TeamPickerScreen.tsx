@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../i18n/useTranslation";
+import { CustomSelect } from "../../components/CustomSelect";
 
 export interface TeamOption {
   id: string;
@@ -256,17 +257,16 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
           </div>
 
           <div className="mb-3 grid grid-cols-[1fr_1fr] gap-2">
-            <select
+            <CustomSelect
               value={selectedLeague}
-              onChange={(e) => setSelectedLeague(e.target.value)}
-              className="cursor-pointer rounded-menu border border-hairline bg-elevated px-2.5 py-2 text-xs font-semibold text-ink focus:border-accent focus:outline-none"
-            >
-              {leagues.map((lg) => (
-                <option key={lg} value={lg}>
-                  {lg === "All" ? t.allLeagues : lg}
-                </option>
-              ))}
-            </select>
+              options={leagues.map((lg) => ({
+                value: lg,
+                label: lg === "All" ? t.allLeagues : lg,
+              }))}
+              onChange={setSelectedLeague}
+              className="w-full"
+              menuWidthClass="w-full"
+            />
             <input
               type="text"
               value={search}
@@ -793,36 +793,13 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2.5">
             <span className="text-xs font-medium text-ink-muted">{t.startDate}</span>
-            <div className="relative">
-              <select
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                aria-label="Game Start Date"
-                className="cursor-pointer appearance-none rounded-menu border border-hairline bg-elevated py-2 pr-9 pl-3.5 text-xs font-semibold text-ink transition hover:border-accent focus:border-accent-bright focus:outline-none"
-              >
-                {t.startDates.map((opt) => (
-                  <option
-                    key={opt.value}
-                    value={opt.value}
-                    className="bg-surface text-ink"
-                  >
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-              <svg
-                className="pointer-events-none absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 text-accent-bright"
-                viewBox="0 0 20 20"
-                fill="currentColor"
-                aria-hidden="true"
-              >
-                <path
-                  fillRule="evenodd"
-                  d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
-                  clipRule="evenodd"
-                />
-              </svg>
-            </div>
+            <CustomSelect
+              value={startDate}
+              ariaLabel="Game Start Date"
+              options={t.startDates}
+              onChange={setStartDate}
+              menuWidthClass="w-56"
+            />
           </div>
 
           <button

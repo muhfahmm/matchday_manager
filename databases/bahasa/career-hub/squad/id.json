@@ -121,5 +121,21 @@
   "colSaves": "Penyelamatan",
   "colSavePct": "Penyelamatan %",
   "colCleanSheets": "Nirbobol",
-  "colGoalsPrevented": "Gol Dicegah"
+  "colGoalsPrevented": "Gol Dicegah",
+  "squadHubTitle": "Pusat Skuad",
+  "teamMgmtTitle": "Manajemen Tim",
+  "teamSheetsTitle": "Daftar Susunan Tim",
+  "lineAttack": "Penyerang",
+  "lineMidfield": "Gelandang",
+  "lineDefence": "Bertahan",
+  "lineGoalkeeping": "Kiper",
+  "backToSquad": "Kembali ke Skuad",
+  "saveToTeamSheet": "Simpan ke Team Sheet",
+  "teamSheetsSlotsTitle": "Daftar Susunan Tim (5 Slot)",
+  "emptySlot": "Slot Kosong",
+  "savedLabel": "Disimpan",
+  "btnLoad": "Muat",
+  "btnDelete": "Hapus",
+  "btnOverwrite": "Timpa",
+  "btnSave": "Simpan"
 }

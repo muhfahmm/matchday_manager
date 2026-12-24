@@ -1,3 +1,7 @@
 {
-  "transfers": "Transfer"
+  "transfers": "Transfer",
+  "trNegotiations": "Negosiasi Aktif",
+  "trLists": "Daftar Pantauan",
+  "trContracts": "Kontrak & Klausul",
+  "trHistory": "Riwayat Transfer"
 }

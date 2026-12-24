@@ -121,5 +121,21 @@
   "colSaves": "Saves",
   "colSavePct": "Save %",
   "colCleanSheets": "Clean Sheets",
-  "colGoalsPrevented": "Goals Prev."
+  "colGoalsPrevented": "Goals Prev.",
+  "squadHubTitle": "Squad Hub",
+  "teamMgmtTitle": "Team Management",
+  "teamSheetsTitle": "Team Sheets",
+  "lineAttack": "Attack",
+  "lineMidfield": "Midfield",
+  "lineDefence": "Defence",
+  "lineGoalkeeping": "Goalkeeping",
+  "backToSquad": "Back to Squad",
+  "saveToTeamSheet": "Save to Team Sheet",
+  "teamSheetsSlotsTitle": "Team Sheets (5 Slots)",
+  "emptySlot": "Empty Slot",
+  "savedLabel": "Saved",
+  "btnLoad": "Load",
+  "btnDelete": "Delete",
+  "btnOverwrite": "Overwrite",
+  "btnSave": "Save"
 }

@@ -3,9 +3,6 @@ import { useTranslation } from "../../i18n/useTranslation";
 import type { TeamOption } from "../2team-picker/TeamPickerScreen";
 import { HomeTab, type PlayerRow } from "./home/HomeTab";
 import { SquadTab } from "./squad/SquadTab";
-import { TacticsTab } from "./tactics/TacticsTab";
-import { FixturesTab } from "./fixtures/FixturesTab";
-import { StandingsTab } from "./standings/StandingsTab";
 import { TransfersTab } from "./transfers/TransfersTab";
 import { ProfileTab } from "./profile/ProfileTab";
 import { NotificationTab } from "./notification/NotificationTab";
@@ -26,9 +23,6 @@ type HubTab =
   | "home"
   | "notification"
   | "squad"
-  | "tactics"
-  | "fixtures"
-  | "standings"
   | "scouting"
   | "academy"
   | "transfers"
@@ -81,9 +75,6 @@ export function CareerHubScreen({
     { key: "home", label: t.home, path: "M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9.5z" },
     { key: "notification", label: dict.notifications ?? "Notifications", path: "M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2a2 2 0 01-.6 1.4L4 17h5m6 0v1a3 3 0 11-6 0v-1" },
     { key: "squad", label: t.squad, path: "M16 11a4 4 0 10-8 0 4 4 0 008 0zm-11 9a7 7 0 0114 0H5z" },
-    { key: "tactics", label: t.tactics, path: "M4 5h16v14H4V5zm8 0v14m-4-7h8" },
-    { key: "fixtures", label: t.fixtures, path: "M7 3v2m10-2v2M4 8h16M5 5h14a1 1 0 011 1v13a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1z" },
-    { key: "standings", label: t.standings, path: "M4 19h16M7 16V9m5 7V5m5 11v-4" },
     { key: "scouting", label: dict.scouting ?? "Scouting", path: "M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z" },
     { key: "academy", label: dict.academy ?? "Academy", path: "M12 14l9-5-9-5-9 5 9 5zm0 0v6m-4-3l4 3 4-3" },
     { key: "transfers", label: t.transfers, path: "M7 7h11l-3-3m3 3l-3 3M17 17H6l3 3m-3-3l3-3" },
@@ -188,23 +179,24 @@ export function CareerHubScreen({
           {activeTab === "home" && (
             <HomeTab team={team} players={players} currentDate={currentDate} />
           )}
-          {activeTab === "squad" && <SquadTab players={players} />}
-          {activeTab === "tactics" && (
-            <TacticsTab players={players} defaultFormation={manager?.formation} />
+          {activeTab === "squad" && (
+            <SquadTab
+              players={players}
+              defaultFormation={manager?.formation}
+              clubName={team.club_name}
+            />
           )}
-          {activeTab === "fixtures" && (
-            <FixturesTab
+          {activeTab === "notification" && <NotificationTab />}
+          {activeTab === "scouting" && <ScoutingTab />}
+          {activeTab === "academy" && <AcademyTab />}
+          {activeTab === "transfers" && <TransfersTab />}
+          {activeTab === "office" && (
+            <OfficeTab
               team={team}
               currentDate={currentDate}
               onDateChange={setCurrentDate}
             />
           )}
-          {activeTab === "standings" && <StandingsTab team={team} />}
-          {activeTab === "notification" && <NotificationTab />}
-          {activeTab === "scouting" && <ScoutingTab />}
-          {activeTab === "academy" && <AcademyTab />}
-          {activeTab === "transfers" && <TransfersTab />}
-          {activeTab === "office" && <OfficeTab />}
           {activeTab === "profile" && <ProfileTab manager={manager} />}
         </main>
       </div>

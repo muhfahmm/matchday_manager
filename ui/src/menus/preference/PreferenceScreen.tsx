@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "../../i18n/useTranslation";
+import { CustomSelect } from "../../components/CustomSelect";
 
 interface PreferenceScreenProps {
   onBack: () => void;
@@ -77,58 +78,66 @@ export function PreferenceScreen({ onBack }: PreferenceScreenProps) {
             <label className="text-xs font-bold text-accent-bright">
               Language
             </label>
-            <select
+            <CustomSelect
               value={prefs.language}
-              onChange={(e) => setPrefs({ ...prefs, language: e.target.value })}
-              className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-2.5 text-xs font-semibold text-ink focus:border-accent focus:outline-none"
-            >
-              <option value="English">English</option>
-              <option value="Bahasa Indonesia">Bahasa Indonesia</option>
-            </select>
+              options={[
+                { value: "English", label: "English" },
+                { value: "Bahasa Indonesia", label: "Bahasa Indonesia" },
+              ]}
+              onChange={(val) => setPrefs({ ...prefs, language: val })}
+              className="w-full"
+              menuWidthClass="w-full"
+            />
           </div>
 
           <div className="flex flex-col gap-2 rounded-menu border border-hairline bg-surface p-4">
             <label className="text-xs font-bold text-accent-bright">
               Currency
             </label>
-            <select
+            <CustomSelect
               value={prefs.currency}
-              onChange={(e) => setPrefs({ ...prefs, currency: e.target.value })}
-              className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-2.5 text-xs font-semibold text-ink focus:border-accent focus:outline-none"
-            >
-              <option value="EUR (€)">EUR (€)</option>
-              <option value="GBP (£)">GBP (£)</option>
-              <option value="USD ($)">USD ($)</option>
-            </select>
+              options={[
+                { value: "EUR (€)", label: "EUR (€)" },
+                { value: "GBP (£)", label: "GBP (£)" },
+                { value: "USD ($)", label: "USD ($)" },
+              ]}
+              onChange={(val) => setPrefs({ ...prefs, currency: val })}
+              className="w-full"
+              menuWidthClass="w-full"
+            />
           </div>
 
           <div className="flex flex-col gap-2 rounded-menu border border-hairline bg-surface p-4">
             <label className="text-xs font-bold text-accent-bright">
               Display Mode
             </label>
-            <select
+            <CustomSelect
               value={prefs.displayMode}
-              onChange={(e) => setPrefs({ ...prefs, displayMode: e.target.value })}
-              className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-2.5 text-xs font-semibold text-ink focus:border-accent focus:outline-none"
-            >
-              <option value="Windowed (1280x720)">Windowed (1280x720)</option>
-              <option value="Borderless Fullscreen">Borderless Fullscreen</option>
-            </select>
+              options={[
+                { value: "Windowed (1280x720)", label: "Windowed (1280x720)" },
+                { value: "Borderless Fullscreen", label: "Borderless Fullscreen" },
+              ]}
+              onChange={(val) => setPrefs({ ...prefs, displayMode: val })}
+              className="w-full"
+              menuWidthClass="w-full"
+            />
           </div>
 
           <div className="flex flex-col gap-2 rounded-menu border border-hairline bg-surface p-4">
             <label className="text-xs font-bold text-accent-bright">
               Match Simulation Speed
             </label>
-            <select
+            <CustomSelect
               value={prefs.matchSpeed}
-              onChange={(e) => setPrefs({ ...prefs, matchSpeed: e.target.value })}
-              className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-2.5 text-xs font-semibold text-ink focus:border-accent focus:outline-none"
-            >
-              <option value="Normal (1x)">Normal (1x)</option>
-              <option value="Fast (2x)">Fast (2x)</option>
-              <option value="Instant">Instant</option>
-            </select>
+              options={[
+                { value: "Normal (1x)", label: "Normal (1x)" },
+                { value: "Fast (2x)", label: "Fast (2x)" },
+                { value: "Instant", label: "Instant" },
+              ]}
+              onChange={(val) => setPrefs({ ...prefs, matchSpeed: val })}
+              className="w-full"
+              menuWidthClass="w-full"
+            />
           </div>
 
           <div className="flex flex-col gap-2 rounded-menu border border-hairline bg-surface p-4">

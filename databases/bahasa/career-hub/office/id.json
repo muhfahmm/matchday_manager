@@ -2,5 +2,12 @@
   "office": "Kantor",
   "officeBoard": "Dewan & Ekspektasi",
   "officeStaff": "Staf Kepelatihan",
-  "officeFinances": "Keuangan Klub"
+  "officeFinances": "Keuangan Klub",
+  "offObjectives": "Target Klub",
+  "offStandings": "Klasemen",
+  "offCalendar": "Kalender",
+  "offBudget": "Ringkasan Anggaran",
+  "offCareer": "Karier Saya",
+  "offMarket": "Bursa Manajer",
+  "offStats": "Statistik Pemain"
 }

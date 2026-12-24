@@ -1,7 +1,7 @@
 import { useTranslation } from "../../../i18n/useTranslation";
 import type { TeamOption } from "../../2team-picker/TeamPickerScreen";
-import { generateLeagueFixtures } from "../fixtures/fixturesData";
-import { getLeagueStandings } from "../standings/standingsData";
+import { generateLeagueFixtures } from "../office/fixtures/fixturesData";
+import { getLeagueStandings } from "../office/standings/standingsData";
 
 export interface PlayerRow {
   id: string;
