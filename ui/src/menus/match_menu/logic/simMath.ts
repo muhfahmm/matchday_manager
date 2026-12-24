@@ -16,6 +16,11 @@ export const goalCenter = (team: TeamIndex): Vec2 => ({
   y: PITCH_WIDTH / 2,
 });
 
+export function isInsidePenaltyBox(pos: Vec2, team: TeamIndex): boolean {
+  const depth = toDepth(pos.x, team);
+  return depth >= 0 && depth <= 16.5 && pos.y >= 13.84 && pos.y <= 54.16;
+}
+
 export function distanceToSegment(point: Vec2, start: Vec2, end: Vec2): number {
   const dx = end.x - start.x;
   const dy = end.y - start.y;

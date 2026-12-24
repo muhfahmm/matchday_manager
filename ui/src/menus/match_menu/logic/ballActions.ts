@@ -1,7 +1,7 @@
 import type { MatchEventType, MatchSimState, PlayerSimState, TeamIndex, TeamTactics, Vec2 } from "./simTypes";
 import {
   CENTER, GOAL_BOTTOM_Y, GOAL_TOP_Y, PITCH_LENGTH, PITCH_WIDTH,
-  attackDirection, clamp, distance, distanceToSegment, goalCenter, nextRandom, toDepth,
+  attackDirection, clamp, distance, distanceToSegment, goalCenter, isInsidePenaltyBox, nextRandom, toDepth,
 } from "./simMath";
 import { offsideDepth } from "./teamShape";
 
@@ -153,7 +153,7 @@ function attemptSave(state: MatchSimState, previous: Vec2): boolean {
   const keeper = state.players.find(
     (p) => p.role === "GK" && p.teamIndex !== kickerTeam &&
       distanceToSegment(p.pos, previous, state.ball.pos) < KEEPER_REACH &&
-      toDepth(state.ball.pos.x, p.teamIndex) < 17
+      isInsidePenaltyBox(state.ball.pos, p.teamIndex)
   );
   if (!keeper) return false;
   if (nextRandom(state) >= SAVE_CHANCE) {
@@ -179,7 +179,12 @@ export function moveLooseBall(state: MatchSimState, dt: number, tactics: [TeamTa
 
   const isFastShot = Math.hypot(state.ball.vel.x, state.ball.vel.y) > 22;
   const receiver = state.players
-    .filter((p) => !(p.id === state.kickerId && state.kickerLockSeconds > 0) && !(isFastShot && p.role === "GK"))
+    .filter(
+      (p) =>
+        !(p.id === state.kickerId && state.kickerLockSeconds > 0) &&
+        !(isFastShot && p.role === "GK") &&
+        !(p.role === "GK" && !isInsidePenaltyBox(state.ball.pos, p.teamIndex))
+    )
     .map((p) => ({ player: p, gap: distanceToSegment(p.pos, previous, state.ball.pos) }))
     .filter((entry) => entry.gap < (isFastShot ? 0.6 : CONTROL_RADIUS))
     .sort((a, b) => a.gap - b.gap)[0]?.player;
