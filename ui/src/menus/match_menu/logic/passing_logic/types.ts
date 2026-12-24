@@ -2,8 +2,11 @@ export type TeamSide = "home" | "away";
 
 export type PassKind =
   | "short"
+  | "long"
   | "progressive"
   | "through_ball"
+  | "short_through"
+  | "long_through"
   | "switch"
   | "cross"
   | "cutback"

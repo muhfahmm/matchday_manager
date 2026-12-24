@@ -20,8 +20,8 @@ export function executePass(
   };
 
   const zPeak =
-    chosen.kind === "switch"
-      ? rng.range(6.5, 11.5)
+    chosen.kind === "switch" || chosen.kind === "long" || chosen.kind === "long_through"
+      ? rng.range(5.5, 10.5)
       : chosen.kind === "cross"
       ? rng.range(2.8, 6.0)
       : chosen.kind === "clearance"
@@ -29,16 +29,18 @@ export function executePass(
       : rng.range(0.1, 0.8);
 
   const curve =
-    chosen.kind === "switch" || chosen.kind === "cross"
+    chosen.kind === "switch" || chosen.kind === "cross" || chosen.kind === "long_through"
       ? rng.range(-0.65, 0.65) * (passer.attrs.technique / 100)
       : rng.range(-0.15, 0.15);
 
   const speed =
-    chosen.kind === "switch" || chosen.kind === "clearance"
-      ? rng.range(22, 30)
-      : chosen.kind === "through_ball"
-      ? rng.range(18, 25)
-      : rng.range(12, 20);
+    chosen.kind === "switch" || chosen.kind === "clearance" || chosen.kind === "long"
+      ? rng.range(21, 28)
+      : chosen.kind === "through_ball" || chosen.kind === "long_through"
+      ? rng.range(19, 26)
+      : chosen.kind === "short_through"
+      ? rng.range(15, 21)
+      : rng.range(12, 19);
 
   const offsideTriggered = Boolean(tactics.offsideEnabled && chosen.isOffsideSnapshot && chosen.receiverId);
 
@@ -55,6 +57,9 @@ export function executePass(
     curve,
     offsideTriggered,
     offsidePlayerId: offsideTriggered ? chosen.receiverId : null,
-    isThroughBall: chosen.kind === "through_ball",
+    isThroughBall:
+      chosen.kind === "through_ball" ||
+      chosen.kind === "short_through" ||
+      chosen.kind === "long_through",
   };
 }

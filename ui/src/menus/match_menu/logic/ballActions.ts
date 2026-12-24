@@ -3,7 +3,8 @@ import {
     CENTER, PITCH_LENGTH, PITCH_WIDTH,
     attackDirection, clamp, distance, distanceToSegment, goalCenter, nextRandom, toDepth,
 } from "./simMath";
-import { offsideDepth } from "./teamShape";
+import { isCounterAttack, notifyPass, offsideDepth } from "./teamShape";
+import { MAX_SHOT_DISTANCE } from "./goal_chances/shotDecision";
 import {
     createPassingMetrics,
     runPassingTick,
@@ -39,7 +40,7 @@ function emit(state: MatchSimState, type: MatchEventType, player: PlayerSimState
 
 function takeControl(state: MatchSimState, player: PlayerSimState, holdSeconds: number): void {
     state.ball = { pos: { ...player.pos }, vel: { x: 0, y: 0 }, ownerId: player.id };
-    state.holdSeconds = holdSeconds;
+    state.holdSeconds = player.role === "GK" ? Math.max(holdSeconds, 1.8) : holdSeconds;
     state.lastTouchTeam = player.teamIndex;
     state.passTargetId = null;
 }
@@ -103,8 +104,13 @@ const DEFAULT_PASSING_TACTICS: PassingTactics = {
 };
 
 const PASSING_METRICS = createPassingMetrics();
+const carrierHoldSince = new WeakMap<MatchSimState, { id: string; since: number }>();
 
-function toPassingPlayer(p: PlayerSimState, offsideLineX: number): PassingPlayer {
+function toPassingPlayer(p: PlayerSimState, offsideLineX: number, opponents: PlayerSimState[]): PassingPlayer {
+    const minOppDist = opponents.length > 0
+        ? Math.min(...opponents.map((o) => distance(p.pos, o.pos)))
+        : 20;
+    const pressure = clamp(1 - minOppDist / 7, 0, 1);
     return {
         id: p.id,
         team: p.teamIndex === 0 ? "home" : "away",
@@ -114,7 +120,7 @@ function toPassingPlayer(p: PlayerSimState, offsideLineX: number): PassingPlayer
         vel: p.vel,
         facingDeg: 0,
         stamina: 90,
-        pressure: 0.25,
+        pressure,
         offsideLineX,
         attrs: {
             passing: 75,
@@ -139,43 +145,63 @@ export function actWithBall(state: MatchSimState, carrier: PlayerSimState, dt: n
 
     const goal = goalCenter(carrier.teamIndex);
     const range = distance(carrier.pos, goal);
-    if (range < tactics.shootingRange && nextRandom(state) < dt * (range < 16 ? CLOSE_SHOT_RATE : LONG_SHOT_RATE)) {
+    const angleDeg = Math.abs(Math.atan2(carrier.pos.y - goal.y, Math.abs(goal.x - carrier.pos.x))) * (180 / Math.PI);
+    const blockersCount = state.players.filter(
+        (p) => p.teamIndex !== carrier.teamIndex && p.role !== "GK" && distanceToSegment(p.pos, carrier.pos, goal) < 2.4
+    ).length;
+    const isPressed = state.players.some(
+        (p) => p.teamIndex !== carrier.teamIndex && distance(p.pos, carrier.pos) < 4
+    );
+    // Hard shot gate: wajib di final third, batas jarak absolut (28m di flank, <=35m di tengah), tolak sudut sempit & koridor tertutup
+    const inFinalThird = toDepth(carrier.pos.x, carrier.teamIndex) >= 68;
+    const onFlank = Math.abs(carrier.pos.y - CENTER.y) > 20;
+    const maxShotDist = onFlank ? 28 : Math.min(tactics.shootingRange, MAX_SHOT_DISTANCE);
+    const tightAngle = angleDeg > 62 && range > 10;
+    const heavilyBlocked = blockersCount >= 2 || (blockersCount >= 1 && range > 18);
+    const isolatedLongShot = range > 28 && isPressed;
+    const canShoot = inFinalThird && range <= maxShotDist && !tightAngle && !heavilyBlocked && !isolatedLongShot;
+    const shotRate = canShoot ? (range < 16 ? CLOSE_SHOT_RATE : LONG_SHOT_RATE) * (blockersCount > 0 ? 0.35 : 1) : 0;
+    if (shotRate > 0 && nextRandom(state) < dt * shotRate) {
         const corner = { x: goal.x, y: CENTER.y + (nextRandom(state) - 0.5) * 7 };
         kick(state, carrier, corner, SHOT_SPEED, tactics.passError + range * 0.08);
         emit(state, "shot", carrier);
         return;
     }
 
-    const isPressed = state.players.some(
-        (p) => p.teamIndex !== carrier.teamIndex && distance(p.pos, carrier.pos) < 4
-    );
-    if (nextRandom(state) >= dt * (isPressed ? 3 : 0.8)) return;
-    if (isPressed && toDepth(carrier.pos.x, carrier.teamIndex) < 30 && nextRandom(state) < CLEARANCE_CHANCE) {
-        const side = carrier.pos.y < CENTER.y ? -6 : PITCH_WIDTH + 6;
-        const ahead = carrier.pos.x + attackDirection(carrier.teamIndex) * (10 + nextRandom(state) * 25);
-        kick(state, carrier, { x: ahead, y: side }, PASS_SPEED, 12);
-        return;
+    const tracked = carrierHoldSince.get(state);
+    if (!tracked || tracked.id !== carrier.id) {
+        carrierHoldSince.set(state, { id: carrier.id, since: state.elapsedSeconds });
     }
+    const heldFor = state.elapsedSeconds - (carrierHoldSince.get(state)?.since ?? state.elapsedSeconds);
+    const forcePass = heldFor >= (isPressed ? 1.4 : 2.2);
+
+    // Carry-to-pass timer: evaluasi operan lebih cepat agar tidak uncontested carry terlalu lama
+    if (!forcePass && nextRandom(state) >= dt * (isPressed ? 3 : 1.6)) return;
+
     const lineX = offsideDepth(state, carrier.teamIndex);
-    const passer = toPassingPlayer(carrier, lineX);
-    const mates = state.players
-        .filter((p) => p.teamIndex === carrier.teamIndex && p.id !== carrier.id)
-        .map((p) => toPassingPlayer(p, lineX));
-    const opps = state.players
-        .filter((p) => p.teamIndex !== carrier.teamIndex)
-        .map((p) => toPassingPlayer(p, lineX));
+    const rawOpps = state.players.filter((p) => p.teamIndex !== carrier.teamIndex);
+    const rawMates = state.players.filter((p) => p.teamIndex === carrier.teamIndex && p.id !== carrier.id);
+    const passer = toPassingPlayer(carrier, lineX, rawOpps);
+    const mates = rawMates.map((p) => toPassingPlayer(p, lineX, rawOpps));
+    const opps = rawOpps.map((p) => toPassingPlayer(p, lineX, rawMates));
 
     if (mates.length === 0) return;
+    const counterActive = isCounterAttack(state, carrier.teamIndex);
+    const passingTactics: PassingTactics = counterActive
+        ? { ...DEFAULT_PASSING_TACTICS, directness: "direct", tempo: "high", moreRiskyPasses: true }
+        : DEFAULT_PASSING_TACTICS;
+
     const { execution } = runPassingTick({
         matchSeed: state.randomSeed,
         tick: Math.round(state.elapsedSeconds * 10),
         passer,
         teammates: mates,
         opponents: opps,
-        tactics: DEFAULT_PASSING_TACTICS,
+        tactics: passingTactics,
         metrics: PASSING_METRICS,
     });
     snapshotOffside(state, carrier);
+    notifyPass(state, carrier.id);
     kick(state, carrier, execution.actualEndPos, execution.speed, 0.5);
     state.passTargetId = execution.receiverId;
     emit(state, "pass", carrier);

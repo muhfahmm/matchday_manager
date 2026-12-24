@@ -27,15 +27,25 @@ export function scorePassCandidates(
       let estimatedXa = 0.01;
       if (c.inBox) estimatedXa += 0.08;
       if (c.kind === "cutback") estimatedXa += 0.11;
-      if (c.kind === "through_ball") estimatedXa += 0.09;
+      if (c.kind === "through_ball" || c.kind === "short_through") estimatedXa += 0.09;
+      if (c.kind === "long_through") estimatedXa += 0.10;
       if (c.kind === "cross") estimatedXa += 0.05;
       estimatedXa = clamp01(estimatedXa * expectedCompletion);
 
       let tacticalBias = 0;
-      if (tactics.directness === "short" && c.distance > 28) tacticalBias -= 0.22;
-      if (tactics.directness === "direct" && c.progressionGain > 12) tacticalBias += 0.22;
+      if (tactics.directness === "short" && (c.kind === "long" || c.kind === "long_through" || c.distance > 28)) {
+        tacticalBias -= 0.24;
+      }
+      if (tactics.directness === "direct" && (c.kind === "long" || c.kind === "long_through" || c.progressionGain > 12)) {
+        tacticalBias += 0.22;
+      }
       if (tactics.playOutFromDefence && passer.pos.x < 35 && c.distance < 22) tacticalBias += 0.18;
-      if (tactics.moreRiskyPasses && (c.kind === "through_ball" || c.kind === "switch")) tacticalBias += 0.2;
+      if (
+        tactics.moreRiskyPasses &&
+        (c.kind === "through_ball" || c.kind === "short_through" || c.kind === "long_through" || c.kind === "switch")
+      ) {
+        tacticalBias += 0.2;
+      }
       if (tactics.takeFewerRisks && c.interceptRisk > 0.35) tacticalBias -= 0.28;
       if (tactics.workBallIntoBox && c.kind === "clearance") tacticalBias -= 0.25;
 
@@ -44,6 +54,16 @@ export function scorePassCandidates(
       if (tactics.focusArea === "right" && yNorm > 0.65) tacticalBias += 0.12;
       if (tactics.focusArea === "middle" && yNorm >= 0.35 && yNorm <= 0.65) tacticalBias += 0.12;
       if (tactics.focusArea === "wings" && (yNorm < 0.25 || yNorm > 0.75)) tacticalBias += 0.14;
+
+      // Side-shift bonus: dorong umpan menyamping (buka ruang) & hindari through-ball paksa dari area sendiri
+      const lateralShift = Math.abs(c.targetPos.y - passer.pos.y);
+      if (lateralShift >= 10 && (c.kind === "short" || c.kind === "switch") && c.interceptRisk < 0.35) {
+        tacticalBias += 0.18;
+      }
+      const inOwnHalf = passer.team === "home" ? passer.pos.x < 50 : passer.pos.x > 55;
+      if (inOwnHalf && (c.kind === "short_through" || c.kind === "long_through") && c.interceptRisk > 0.3) {
+        tacticalBias -= 0.15;
+      }
 
       if (c.isOffsideSnapshot) tacticalBias -= 0.9;
 

@@ -93,7 +93,7 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
       depth: e.slot.d,
       lateral: e.slot.y,
     }));
-  const { state, isFinished: finished, clockSeconds: seconds } =
+  const { state, restart, isFinished: finished, clockSeconds: seconds } =
     useMatchSimulation({
       lineups: [toSlots(home), toSlots(away)],
       userTeamIndex: away.name.toLowerCase() === userClubName.toLowerCase() ? 1 : 0,
@@ -175,6 +175,16 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
               {running ? t.smPause ?? "Pause" : t.smPlay ?? "Play"}
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => {
+              restart();
+              setRunning(true);
+            }}
+            className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink hover:border-amber-400 hover:text-amber-400"
+          >
+            Restart
+          </button>
           <button
             type="button"
             onClick={onExit}

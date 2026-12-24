@@ -28,6 +28,7 @@ export function useMatchSimulation({ lineups, userTeamIndex, mentality, shout, r
     return () => window.clearInterval(id);
   }, [running, isFinished, mentality, shout]);
 
+  const restart = () => setState(createMatchState(lineups, userTeamIndex, Date.now(), config));
   const clockSeconds = Math.round(matchMinute(state.rules) * SECONDS_PER_MINUTE);
-  return { state, setState, isFinished, clockSeconds };
+  return { state, setState, restart, isFinished, clockSeconds };
 }

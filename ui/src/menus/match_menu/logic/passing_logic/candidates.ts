@@ -51,25 +51,45 @@ function classifyPassKind(
   if (isInBox(targetPos, passer.team) && forwardGain > 4 && deltaY > 7) {
     return targetPos.x > (dir === 1 ? 94 : 11) ? "cutback" : "cross";
   }
-  if (isThrough) return "through_ball";
+  if (isThrough) {
+    return distance >= 22 ? "long_through" : "short_through";
+  }
   if (distance >= 34 && deltaY >= 24) return "switch";
+  if (distance >= 22) return "long";
   if (forwardGain >= 12) return "progressive";
   return "short";
 }
 
-function evaluateLane(passer: MatchPlayer, target: Vec2, opponents: MatchPlayer[]) {
-  let minDist = 999;
+function evaluateLane(
+  passer: MatchPlayer,
+  target: Vec2,
+  receiver: MatchPlayer | null,
+  opponents: MatchPlayer[]
+) {
+  let minLaneDist = 999;
+  let minTargetDist = 999;
   let occlusion = 0;
 
   for (const opp of opponents) {
-    const d = pointToSegmentDist(opp.pos, passer.pos, target);
-    if (d < minDist) minDist = d;
-    if (d < 4.5) occlusion += (4.5 - d) / 4.5;
+    const laneDist = pointToSegmentDist(opp.pos, passer.pos, target);
+    if (laneDist < minLaneDist) minLaneDist = laneDist;
+    if (laneDist < 4.5) occlusion += (4.5 - laneDist) / 4.5;
+
+    const targetDist = dist(opp.pos, target);
+    if (targetDist < minTargetDist) minTargetDist = targetDist;
   }
 
-  const clearance = Math.max(0, Math.min(1, 1 - occlusion * 0.42));
-  const interceptRisk = Math.max(0, Math.min(1, 1 - clearance * 0.85));
-  return { minDist, clearance, interceptRisk };
+  // Cek apakah lawan lebih dekat ke titik target daripada penerima
+  const receiverDist = receiver ? dist(receiver.pos, target) : 999;
+  const oppCloserPenalty = receiver && minTargetDist + 0.5 < receiverDist ? 0.35 : 0;
+  const crowdedTargetPenalty = minTargetDist < 2.2 ? (2.2 - minTargetDist) * 0.18 : 0;
+
+  const clearance = Math.max(0, Math.min(1, 1 - occlusion * 0.42 - crowdedTargetPenalty));
+  const interceptRisk = Math.max(
+    0,
+    Math.min(1, 1 - clearance * 0.85 + oppCloserPenalty)
+  );
+  return { minDist: Math.min(minLaneDist, minTargetDist), clearance, interceptRisk };
 }
 
 function checkWeakFoot(passer: MatchPlayer, target: Vec2): boolean {
@@ -92,7 +112,7 @@ export function generatePassCandidates(
 
     const directDistance = dist(passer.pos, mate.pos);
     if (directDistance >= 3 && directDistance <= 65) {
-      const lane = evaluateLane(passer, mate.pos, opponents);
+      const lane = evaluateLane(passer, mate.pos, mate, opponents);
       const offside = tactics.offsideEnabled && isOffsideAt(mate.pos, passer, opponents);
       const kind = classifyPassKind(passer, mate.pos, mate, directDistance, false);
 
@@ -115,21 +135,23 @@ export function generatePassCandidates(
     }
 
     if (!mate.isGk) {
+      const leadScale = directDistance >= 22 ? 12 : 6.5;
       const leadPos: Vec2 = {
-        x: Math.max(2, Math.min(PITCH_LENGTH - 2, mate.pos.x + dir * 7.5 + mate.vel.x * 0.8)),
-        y: Math.max(2, Math.min(PITCH_WIDTH - 2, mate.pos.y + mate.vel.y * 0.6)),
+        x: Math.max(2, Math.min(PITCH_LENGTH - 2, mate.pos.x + dir * leadScale + mate.vel.x * 0.85)),
+        y: Math.max(2, Math.min(PITCH_WIDTH - 2, mate.pos.y + mate.vel.y * 0.65)),
       };
       const leadDist = dist(passer.pos, leadPos);
       const forwardGain = (leadPos.x - passer.pos.x) * dir;
-      if (forwardGain >= 8 && leadDist <= 55) {
-        const lane = evaluateLane(passer, leadPos, opponents);
+      if (forwardGain >= 6 && leadDist <= 58) {
+        const lane = evaluateLane(passer, leadPos, mate, opponents);
         const offside = tactics.offsideEnabled && isOffsideAt(leadPos, passer, opponents);
+        const throughKind = classifyPassKind(passer, leadPos, mate, leadDist, true);
 
         candidates.push({
-          id: `${passer.id}->${mate.id}:through`,
+          id: `${passer.id}->${mate.id}:${throughKind}`,
           passerId: passer.id,
           receiverId: mate.id,
-          kind: "through_ball",
+          kind: throughKind,
           targetPos: leadPos,
           distance: leadDist,
           laneClearance: lane.clearance,
@@ -145,10 +167,11 @@ export function generatePassCandidates(
     }
   }
 
-  if (passer.pressure > 0.65 || candidates.length === 0) {
+  const hasSafePass = candidates.some((c) => !c.isOffsideSnapshot && c.interceptRisk < 0.55);
+  if ((passer.pressure > 0.8 && !hasSafePass) || candidates.length === 0) {
     const clearPos: Vec2 = {
-      x: Math.max(0, Math.min(PITCH_LENGTH, passer.pos.x + dir * 36)),
-      y: passer.pos.y < PITCH_WIDTH / 2 ? 8 : PITCH_WIDTH - 8,
+      x: Math.max(4, Math.min(PITCH_LENGTH - 4, passer.pos.x + dir * 28)),
+      y: passer.pos.y < PITCH_WIDTH / 2 ? 12 : PITCH_WIDTH - 12,
     };
     candidates.push({
       id: `${passer.id}:clearance`,
