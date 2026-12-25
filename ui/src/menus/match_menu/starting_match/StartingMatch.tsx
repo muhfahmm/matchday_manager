@@ -5,6 +5,7 @@ import { TacticsTab } from "../../4career-hub/tactics/TacticsTab";
 import { displayName, type TeamLineup } from "../matchLineup";
 import { PitchLines } from "./PitchLines";
 import { computeLivePlayerRatings, ratingColor } from "../logic/player_rating_logic/playerRating";
+import { computeLivePlayerStamina, staminaColor } from "../logic/player_stamina_logic/playerStamina";
 import { getCarrierPassDebugLines } from "../logic/debug/passDebug";
 import { getDefendDebugLines } from "../logic/debug/defendDebug";
 import { useMatchSimulation } from "../logic/useMatchSimulation";
@@ -39,13 +40,18 @@ function MiniFormation({
   sideIndex,
   color,
   liveRatings,
+  liveStamina,
 }: {
   side: MatchSide;
   sideIndex: 0 | 1;
   color: string;
   liveRatings: Map<string, number>;
+  liveStamina: Map<string, number>;
 }) {
-  const [infoMode, setInfoMode] = useState<"pos" | "rating">("pos");
+  const [infoMode, setInfoMode] = useState<"pos" | "rating" | "stamina">("pos");
+  const nextInfoMode = () =>
+    setInfoMode((m) => (m === "pos" ? "rating" : m === "rating" ? "stamina" : "pos"));
+  const infoLabel = infoMode === "pos" ? "Pos" : infoMode === "rating" ? "Rtg" : "Stm";
   return (
     <div className="flex min-h-0 flex-col overflow-hidden rounded-menu border border-hairline bg-surface p-3">
       <div className="mb-2 flex items-center justify-between border-b border-hairline pb-1.5">
@@ -55,10 +61,10 @@ function MiniFormation({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setInfoMode((m) => (m === "pos" ? "rating" : "pos"))}
+            onClick={nextInfoMode}
             className="cursor-pointer rounded border border-hairline bg-elevated px-1.5 py-0.5 text-[10px] font-bold text-ink hover:border-accent"
           >
-            {infoMode === "pos" ? "Pos" : "Rtg"}
+            {infoLabel}
           </button>
           <span className="text-[11px] font-bold text-ink-muted">
             ({side.lineup.formation})
@@ -91,12 +97,16 @@ function MiniFormation({
                 style={
                   infoMode === "rating"
                     ? { color: ratingColor(liveRatings.get(`${sideIndex}-${e.player.id}`) ?? 6.5) }
+                    : infoMode === "stamina"
+                    ? { color: staminaColor(liveStamina.get(`${sideIndex}-${e.player.id}`) ?? 100) }
                     : undefined
                 }
               >
                 {infoMode === "pos"
                   ? e.slot.slot
-                  : (liveRatings.get(`${sideIndex}-${e.player.id}`) ?? 6.5).toFixed(1)}
+                  : infoMode === "rating"
+                  ? (liveRatings.get(`${sideIndex}-${e.player.id}`) ?? 6.5).toFixed(1)
+                  : `${liveStamina.get(`${sideIndex}-${e.player.id}`) ?? 100}%`}
               </span>
             </div>
           ))}
@@ -119,6 +129,8 @@ function MiniFormation({
               <span className="ml-1 shrink-0 text-[10px] font-bold text-ink-muted">
                 {infoMode === "pos"
                   ? (e.player.primary_position ?? e.player.position)
+                  : infoMode === "stamina"
+                  ? "100%"
                   : "-"}
               </span>
             </div>
@@ -155,6 +167,7 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
   const height = ballHeight(state.memoryKey, state.elapsedSeconds);
   const ratingSecond = Math.floor(state.elapsedSeconds);
   const liveRatings = useMemo(() => computeLivePlayerRatings(state), [ratingSecond]);
+  const liveStamina = useMemo(() => computeLivePlayerStamina(state), [ratingSecond]);
 
   if (showInstructions) {
     return (
@@ -277,7 +290,7 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
 
       {/* Isi */}
       <div className="grid min-h-0 flex-1 grid-cols-[220px_1fr_220px] gap-4">
-        <MiniFormation side={home} sideIndex={0} color={HOME_COLOR} liveRatings={liveRatings} />
+        <MiniFormation side={home} sideIndex={0} color={HOME_COLOR} liveRatings={liveRatings} liveStamina={liveStamina} />
 
         <div className="flex min-h-0 items-center justify-center rounded-menu border border-hairline bg-surface p-3">
           <svg
@@ -376,7 +389,7 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
           </svg>
         </div>
 
-        <MiniFormation side={away} sideIndex={1} color={AWAY_COLOR} liveRatings={liveRatings} />
+        <MiniFormation side={away} sideIndex={1} color={AWAY_COLOR} liveRatings={liveRatings} liveStamina={liveStamina} />
       </div>
     </div>
   );

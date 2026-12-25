@@ -27,7 +27,8 @@ export function assignShadows(
   pressers: number,
   targets: Map<string, Vec2>
 ): void {
-  const free = new Set(defenders.filter((p) => p.role !== "DF"));
+  // Bek tengah tetap di garis belakang; bek sayap boleh membayangi winger di sisinya sendiri.
+  const free = new Set(defenders.filter((p) => p.role !== "DF" || isWide(p.basePos.y)));
   const openness = (opponent: PlayerSimState) =>
     Math.min(...defenders.map((p) => distance(targets.get(p.id) ?? p.pos, opponent.pos)));
 

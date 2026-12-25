@@ -5,6 +5,7 @@ import { applyTacticalShape } from "./tactical_shape";
 import { applyCounterRuns, limitCounterPressers } from "./transitionShape";
 import { receiverTarget } from "./ballPickup";
 import { flightLanding, goalKickPhase } from "./goalKick";
+import { isKeeperHoldingBall } from "./ballActions";
 import { applyKeeperDive } from "./penaltyKick";
 import { drainStamina, staminaOf, staminaSpeedFactor } from "./stamina";
 
@@ -28,6 +29,10 @@ const ARRIVE_RADIUS = 3;
 /** Batas perubahan kecepatan (m/s²). Mengerem lebih kuat daripada berakselerasi. */
 const ACCELERATION = 4.5;
 const DECELERATION = 7;
+/** Penerima operan sudah siap menyambut bola, jadi lebih sigap berbalik. */
+const RECEIVER_AGILITY = 2;
+/** Lawan sedekat ini di depan pembawa bola (di paruh sendiri) membuatnya melindungi bola. */
+const SHIELD_DISTANCE = 4;
 /** Tambahan pengurasan stamina saat menjalankan instruksi berintensitas tinggi. */
 const COUNTER_PRESS_DRAIN = 1.5;
 const COUNTER_ATTACK_DRAIN = 1.35;
@@ -134,6 +139,8 @@ export function beginKickoff(state: MatchSimState): void {
   const ctx = ctxOf(state);
   ctx.kickoffUntil = ctx.elapsed + KICKOFF_HOLD;
   ctx.intents.clear();
+  // Pemain baru dipindahkan ke posisi kickoff, jadi target halus yang lama dibuang.
+  ctx.smoothed.clear();
 }
 
 /** Panggil saat operan dieksekusi, agar pengirim bisa melakukan third-man run. */
@@ -605,6 +612,11 @@ function buildTargets(
       y: clamp(state.ball.pos.y + state.ball.vel.y * 0.35, 1, PITCH_WIDTH - 1),
     };
     for (const team of [0, 1] as TeamIndex[]) {
+      // Selama jeda kickoff hanya tim pemilik kickoff yang mengejar bola.
+      if (kickoff && team !== state.lastTouchTeam) {
+        ctx.teams[team].pressers = [];
+        continue;
+      }
       const chaserId = choosePressers(state, team, 1, ctx)[0];
       if (chaserId) targets.set(chaserId, intercept);
     }
@@ -620,11 +632,19 @@ function buildTargets(
   const defending: TeamIndex = owner.teamIndex === 0 ? 1 : 0;
   const lostFor = ctx.elapsed - ctx.lostAt[defending];
   const isCounterPressing = lostFor < (inst?.[defending].movement.counterPressSeconds ?? 0);
-  addPressing(state, defending, tactics[defending].pressers + (isCounterPressing ? 1 : 0), ctx, targets, pressFactor, isCounterPressing);
-  ctx.teams[defending].committed = isCounterPressing ? ctx.teams[defending].pressers.length : 1;
-  const movement = inst?.[defending].movement;
-  const leash = { mf: movement?.maxLeashMf ?? 8, df: movement?.maxLeashDf ?? 4.5 };
-  addPassingLaneShade(leash, state, defending, owner, ctx.teams[defending].pressers, targets, pressFactor);
+  if (isKeeperHoldingBall(state.memoryKey, owner.id)) {
+    // Kiper memegang bola dengan tangan: lawan tidak boleh menekan/pressing kiper
+    ctx.teams[defending].pressers = [];
+    ctx.teams[defending].committed = 0;
+  } else {
+    addPressing(state, defending, tactics[defending].pressers + (isCounterPressing ? 1 : 0), ctx, targets, pressFactor, isCounterPressing);
+    ctx.teams[defending].committed = isCounterPressing
+      ? ctx.teams[defending].pressers.length
+      : tactics[defending].pressers >= 3 ? 2 : 1;
+    const movement = inst?.[defending].movement;
+    const leash = { mf: movement?.maxLeashMf ?? 8, df: movement?.maxLeashDf ?? 4.5 };
+    addPassingLaneShade(leash, state, defending, owner, ctx.teams[defending].pressers, targets, pressFactor);
+  }
 
   // Pembawa bola menghindar ke ruang kosong jika ada lawan di depan,
   // atau melakukan shield/hold-up jika terisolasi dan ditekan.
@@ -637,7 +657,12 @@ function buildTargets(
   const isIsolated = !nearestMate || distance(nearestMate.pos, owner.pos) > 16;
   const oppDist = nearestOpp ? distance(nearestOpp.pos, owner.pos) : 99;
 
-  if (isIsolated && oppDist < 3.5) {
+  const ownerDepth = toDepth(owner.pos.x, owner.teamIndex);
+  const isBlockedInOwnHalf =
+    nearestOpp !== undefined && oppDist < SHIELD_DISTANCE && ownerDepth < CENTER.x &&
+    toDepth(nearestOpp.pos.x, owner.teamIndex) > ownerDepth;
+
+  if (isBlockedInOwnHalf || (isIsolated && oppDist < 3.5)) {
     // Shield & hold-up: tahan posisi sambil membelakangi lawan, tunggu support naik
     targets.set(owner.id, {
       x: clamp(owner.pos.x - attackDirection(owner.teamIndex) * 1.5, 3, PITCH_LENGTH - 3),
@@ -745,18 +770,44 @@ export function movePlayers(
     targets.set(id, s);
   }
 
-  // Stamina: gaya bermain (tempo & pressing) ditambah beban counter-press / counter-attack yang aktif.
+  // Stamina: gaya bermain, konteks laga (babak kedua/tertinggal), duel fisik, pressing, overlap, dan sweeper-keeper.
   drainStamina(state.memoryKey, now, state.players, (player) => {
     const team = player.teamIndex;
     const movement = inst?.[team].movement;
     let scale = movement?.fatigueDrainScale ?? 1;
-    if (player.role === "GK") return scale;
+    if (state.rules.period >= 2) scale *= 1.18;
+    const myScore = team === 0 ? state.homeScore : state.awayScore;
+    const oppScore = team === 0 ? state.awayScore : state.homeScore;
+    if (myScore < oppScore) scale *= 1.12;
+
+    const depth = toDepth(player.pos.x, team);
+    if (player.role === "GK") {
+      // Sweeper-keeper keluar jauh dari kotak penalti menguras lebih banyak
+      return depth > 16.5 ? scale * 1.5 : scale;
+    }
+
+    const isPresser = ctx.teams[team].pressers.includes(player.id);
     const isCounterPressing =
       ctx.lastPossession !== null && ctx.lastPossession !== team &&
       now - ctx.lostAt[team] < (movement?.counterPressSeconds ?? 0) &&
-      ctx.teams[team].pressers.includes(player.id);
+      isPresser;
     if (isCounterPressing) scale *= COUNTER_PRESS_DRAIN;
+    else if (isPresser) scale *= 1.15;
+
     if (ctx.lastPossession === team && isCounterAttack(state, team)) scale *= COUNTER_ATTACK_DRAIN;
+
+    // Duel fisik berulang / dribble progresif di bawah tekanan
+    const isCarrier = player.id === state.ball.ownerId;
+    const duelRadius = isCarrier ? 4.5 : 2.8;
+    const inPhysicalDuel = state.players.some(
+      (o) => o.teamIndex !== team && distance(o.pos, player.pos) <= duelRadius
+    );
+    if (inPhysicalDuel) scale *= 1.25;
+
+    // Bek sayap naik tinggi (overlap/underlap) & penyerang lari decoy di sepertiga akhir
+    if (player.role === "DF" && depth > 65) scale *= 1.2;
+    if (player.role === "FW" && depth > 75 && Math.hypot(player.vel.x, player.vel.y) > 5) scale *= 1.15;
+
     return scale;
   });
 
@@ -781,7 +832,8 @@ export function movePlayers(
     const deltaY = desiredY - player.vel.y;
     const delta = Math.hypot(deltaX, deltaY);
     const isBraking = deltaX * player.vel.x + deltaY * player.vel.y < 0;
-    const maxChange = (isBraking ? DECELERATION : ACCELERATION * freshness) * dt;
+    const agility = player.id === state.passTargetId ? RECEIVER_AGILITY : 1;
+    const maxChange = (isBraking ? DECELERATION : ACCELERATION * freshness) * agility * dt;
     const blend = delta > maxChange ? maxChange / delta : 1;
     const vel = { x: player.vel.x + deltaX * blend, y: player.vel.y + deltaY * blend };
     const pos = {

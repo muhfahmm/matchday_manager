@@ -1,6 +1,6 @@
 import type { PlayerSimState, TeamIndex, Vec2 } from "../simTypes";
 
-export type SetPieceKind = "KickOff" | "ThrowIn" | "GoalKick" | "CornerKick" | "FreeKick" | "IndirectFreeKick" | "Penalty";
+export type SetPieceKind = "KickOff" | "ThrowIn" | "GoalKick" | "CornerKick" | "FreeKick" | "IndirectFreeKick" | "Penalty" | "DroppedBall";
 export type MatchPhase = "Playing" | "SetPiece" | "VarReview" | "HalfTime" | "PenaltyShootout" | "FullTime";
 export type CardKind = "Yellow" | "SecondYellow" | "DirectRed";
 export type CornerRoutine = "NearPost" | "FarPost" | "Short" | "EdgeOfBox";

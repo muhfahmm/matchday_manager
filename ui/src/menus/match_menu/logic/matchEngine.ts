@@ -12,7 +12,7 @@ import { actWithBall, moveLooseBall, takeRestart } from "./ballActions";
 import { recordMatchTick } from "./ratingMemory";
 import { advanceRules } from "./rules_logic/rulesEngine";
 import { updateAdvantage } from "./rules_logic/fouls";
-import { startRestart } from "./rules_logic/restarts";
+import { clearRestartSetup, startRestart, stepGoalCelebration, stepRestartSetup } from "./rules_logic/restarts";
 import { createRulesState, LEAGUE_CONFIG, type CompetitionConfig } from "./rules_logic/ruleTypes";
 import {
   DEFAULT_TEAM_INSTRUCTIONS,
@@ -145,6 +145,7 @@ function advanceTick(
     state.userTeamIndex === 0 ? [userTactics, opponentTactics] : [opponentTactics, userTactics];
 
   if (!advanceRules(next, step)) return next;
+  if (stepGoalCelebration(next, step)) return next;
 
   const inst: [ResolvedInstructionEffects, ResolvedInstructionEffects] = [
     resolveTeamInstructions(instructions?.[0] ?? DEFAULT_TEAM_INSTRUCTIONS),
@@ -152,9 +153,17 @@ function advanceTick(
   ];
   const restart = next.rules.restart;
   if (restart) {
-    const timer = restart.timer - step;
+    const setupReady = stepRestartSetup(next, step);
+    const isQuickFk =
+      restart.kind === "FreeKick" &&
+      (inst[restart.teamIndex].decision.passingTactics.tempo === "high" ||
+        inst[restart.teamIndex].movement.transitionWin === "Counter-Attack");
+    const timer = restart.timer - (isQuickFk ? step * 2 : step);
     next.rules.restart = { ...restart, timer };
-    if (timer <= 0) takeRestart(next, tactics, inst);
+    if (timer <= 0 || (setupReady && timer <= 0.4) || (isQuickFk && timer <= 0.6)) {
+      clearRestartSetup(next.memoryKey);
+      takeRestart(next, tactics, inst);
+    }
     return next;
   }
   const blockTactics = tactics.map((teamTactics, index) => ({

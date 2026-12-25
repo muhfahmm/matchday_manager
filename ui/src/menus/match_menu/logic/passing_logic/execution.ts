@@ -25,10 +25,16 @@ export function executePass(
   const kind: string = chosen.kind;
   const spreadMeters =
     kind === "short" || kind === "backpass" ? Math.min(rawSpread, SHORT_MAX_SPREAD) : rawSpread;
-  const actualEndPos = {
-    x: chosen.targetPos.x + rng.normalApprox() * spreadMeters * 0.65,
-    y: chosen.targetPos.y + rng.normalApprox() * spreadMeters,
-  };
+  const rawEndX = chosen.targetPos.x + rng.normalApprox() * spreadMeters * 0.65;
+  const rawEndY = chosen.targetPos.y + rng.normalApprox() * spreadMeters;
+  // Jaga sasaran umpan tetap di dalam garis tepi agar rekan di pinggir lapangan bisa mengontrol bola.
+  const actualEndPos =
+    kind === "clearance"
+      ? { x: rawEndX, y: rawEndY }
+      : {
+          x: Math.max(1.5, Math.min(103.5, rawEndX)),
+          y: Math.max(1.5, Math.min(66.5, rawEndY)),
+        };
 
   const zPeak =
     chosen.kind === "switch" || chosen.kind === "long" || chosen.kind === "long_through"

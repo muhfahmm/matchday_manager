@@ -2,10 +2,10 @@
 import type { PlayerSimState } from "./simTypes";
 
 /**
- * Durasi satu laga dalam detik SIMULASI (state.elapsedSeconds).
- * Sesuaikan bila jam laga dipercepat, mis. 90 menit dimainkan dalam 600 detik simulasi.
+ * Durasi satu laga penuh dalam detik SIMULASI (state.elapsedSeconds).
+ * Di matchClock.ts, 1 detik simulasi = 1 menit laga, jadi 90 menit = 90 detik simulasi.
  */
-export const MATCH_SIM_SECONDS = 5400;
+export const MATCH_SIM_SECONDS = 90;
 /** Pengurasan per laga penuh: diam, dan tambahan bila terus berlari sekencang mungkin. */
 const BASE_DRAIN = 10;
 const EFFORT_DRAIN = 40;
@@ -14,6 +14,7 @@ const MIN_STAMINA = 35;
 
 interface Memory {
   values: Map<string, number>;
+  prevVel: Map<string, { x: number; y: number }>;
   updatedAt: number;
 }
 
@@ -22,7 +23,7 @@ const memories = new WeakMap<object, Memory>();
 function memoryOf(matchKey: object): Memory {
   let memory = memories.get(matchKey);
   if (!memory) {
-    memory = { values: new Map(), updatedAt: 0 };
+    memory = { values: new Map(), prevVel: new Map(), updatedAt: 0 };
     memories.set(matchKey, memory);
   }
   return memory;
@@ -52,10 +53,19 @@ export function drainStamina(
   if (elapsed <= 0) return;
   memory.updatedAt = now;
   for (const player of players) {
-    const effort = Math.min(1.2, Math.hypot(player.vel.x, player.vel.y) / REFERENCE_SPEED) ** 2;
+    const speed = Math.hypot(player.vel.x, player.vel.y);
+    const effort = Math.min(1.2, speed / REFERENCE_SPEED) ** 2;
+    const sprintBoost = speed > 6.5 ? 1.35 : 1;
+    const prev = memory.prevVel.get(player.id);
+    const accel = prev ? Math.hypot(player.vel.x - prev.x, player.vel.y - prev.y) / Math.max(elapsed, 0.05) : 0;
+    const accelBoost = accel > 8 ? 1.2 : 1;
+    memory.prevVel.set(player.id, { x: player.vel.x, y: player.vel.y });
     const keeperScale = player.role === "GK" ? 0.35 : 1;
     const drain =
-      (elapsed / MATCH_SIM_SECONDS) * (BASE_DRAIN + EFFORT_DRAIN * effort) * intensityScale(player) * keeperScale;
+      (elapsed / MATCH_SIM_SECONDS) *
+      (BASE_DRAIN + EFFORT_DRAIN * effort * sprintBoost * accelBoost) *
+      intensityScale(player) *
+      keeperScale;
     const current = memory.values.get(player.id) ?? 100;
     memory.values.set(player.id, Math.max(MIN_STAMINA, current - drain));
   }

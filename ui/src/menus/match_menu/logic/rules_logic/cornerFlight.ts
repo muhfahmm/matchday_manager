@@ -28,7 +28,7 @@ export interface BallActions {
   emit(state: MatchSimState, type: MatchEventType, player: PlayerSimState): void;
 }
 
-const flights = new WeakMap<MatchSimState, Flight>();
+const flights = new WeakMap<object, Flight>();
 
 /** Kecepatan awal agar bola dengan gesekan linear menempuh jarak itu dalam waktu yang diminta. */
 export function deliverySpeed(length: number, seconds: number, friction: number): number {
@@ -44,14 +44,14 @@ export function startCornerFlight(
   target: Vec2,
   friction: number
 ): number {
-  flights.set(state, { routine, spot, target, team, stoppageId: state.rules.stoppageId });
+  flights.set(state.memoryKey, { routine, spot, target, team, stoppageId: state.rules.stoppageId });
   return deliverySpeed(distance(spot, target), FLIGHT_SECONDS[routine], friction);
 }
 
 function activeFlight(state: MatchSimState): Flight | undefined {
-  const flight = flights.get(state);
+  const flight = flights.get(state.memoryKey);
   if (flight && flight.stoppageId !== state.rules.stoppageId) {
-    flights.delete(state);
+    flights.delete(state.memoryKey);
     return undefined;
   }
   return flight;
@@ -103,7 +103,7 @@ export function resolveCornerFlight(state: MatchSimState, actions: BallActions):
   if (!flight) return false;
   const hasArrived = distance(state.ball.pos, flight.spot) >= distance(flight.target, flight.spot) - 1;
   if (!hasArrived && Math.hypot(state.ball.vel.x, state.ball.vel.y) > 3) return true;
-  flights.delete(state);
+  flights.delete(state.memoryKey);
   if (contest(state, flight, actions)) return true;
   state.ball.vel = { x: state.ball.vel.x * 0.3, y: state.ball.vel.y * 0.3 };
   return false;

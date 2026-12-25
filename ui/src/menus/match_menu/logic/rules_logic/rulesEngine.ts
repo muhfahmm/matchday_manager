@@ -2,13 +2,21 @@
 import type { MatchSimState, TeamIndex } from "../simTypes";
 import { CENTER, GOAL_BOTTOM_Y, GOAL_TOP_Y, PITCH_LENGTH, PITCH_WIDTH } from "../simMath";
 import { updateClock } from "./matchClock";
-import { opponentOf, startRestart } from "./restarts";
+import { opponentOf, startGoalCelebration, startRestart } from "./restarts";
 import { updateShootout } from "./shootout";
 import { startVarCheck, updateVar } from "./varReview";
 
 const GOAL_STOPPAGE_MINUTES = 1;
 
 /** Gol, sepak pojok, tendangan gawang, atau lemparan ke dalam. */
+const directRestartKinds = new WeakMap<object, "ThrowIn" | "IndirectFreeKick">();
+export const markDirectRestart = (matchKey: object, kind: "ThrowIn" | "IndirectFreeKick"): void => {
+  directRestartKinds.set(matchKey, kind);
+};
+export const clearDirectRestart = (matchKey: object): void => {
+  directRestartKinds.delete(matchKey);
+};
+
 export function handleBoundary(state: MatchSimState): boolean {
   const { x, y } = state.ball.pos;
   if (x > 0 && x < PITCH_LENGTH && y > 0 && y < PITCH_WIDTH) return false;
@@ -20,14 +28,27 @@ export function handleBoundary(state: MatchSimState): boolean {
     return true;
   }
   const attackingTeam: TeamIndex = x >= PITCH_LENGTH ? 0 : 1;
+  const directKind = directRestartKinds.get(state.memoryKey);
+  clearDirectRestart(state.memoryKey);
   if (y >= GOAL_TOP_Y && y <= GOAL_BOTTOM_Y) {
+    // IFAB: tidak boleh gol langsung dari Throw-In atau Indirect Free Kick tanpa sentuhan pemain lain
+    if (directKind === "ThrowIn" || directKind === "IndirectFreeKick") {
+      if (lastTeam === attackingTeam) {
+        const goalX = attackingTeam === 0 ? PITCH_LENGTH - 5.5 : 5.5;
+        startRestart(state, "GoalKick", opponentOf(attackingTeam), { x: goalX, y: CENTER.y });
+      } else {
+        const cornerX = attackingTeam === 0 ? PITCH_LENGTH : 0;
+        startRestart(state, "CornerKick", attackingTeam, { x: cornerX, y: y < CENTER.y ? 0 : PITCH_WIDTH });
+      }
+      return true;
+    }
     if (attackingTeam === 0) state.homeScore += 1;
     else state.awayScore += 1;
     state.rules.stoppage += GOAL_STOPPAGE_MINUTES;
     const scorer = kicker ?? state.players.find((p) => p.teamIndex === attackingTeam);
     if (!scorer) return true;
     state.events.push({ type: "goal", teamIndex: attackingTeam, playerId: scorer.id, at: { x, y } });
-    startRestart(state, "KickOff", opponentOf(attackingTeam), CENTER);
+    startGoalCelebration(state, attackingTeam, scorer.id, { x, y });
     startVarCheck(state, "goal", { ...scorer, teamIndex: attackingTeam }, scorer.pos);
     return true;
   }
