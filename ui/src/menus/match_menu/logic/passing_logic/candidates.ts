@@ -137,7 +137,7 @@ export function generatePassCandidates(
       });
     }
 
-    if (!mate.isGk) {
+    if (!mate.isGk && mate.vel.x * dir > 1.0) {
       const leadScale = directDistance >= 22 ? 12 : 6.5;
       const leadPos: Vec2 = {
         x: clampLeadX(mate.pos.x + dir * leadScale + mate.vel.x * 0.85, dir),

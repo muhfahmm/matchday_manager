@@ -3,6 +3,10 @@ import type { MatchSimState, PlayerSimState, TeamIndex, TeamTactics, Vec2 } from
 import type { ResolvedInstructionEffects } from "./team_instructions";
 import { applyTacticalShape } from "./tactical_shape";
 import { applyCounterRuns, limitCounterPressers } from "./transitionShape";
+import { receiverTarget } from "./ballPickup";
+import { flightLanding, goalKickPhase } from "./goalKick";
+import { applyKeeperDive } from "./penaltyKick";
+import { drainStamina, staminaOf, staminaSpeedFactor } from "./stamina";
 
 const DEEP_COUNTER = { ballDepth: 72, opponentsAhead: 6 };
 const NORMAL_COUNTER = { ballDepth: 62, opponentsAhead: 4 };
@@ -21,6 +25,12 @@ const OPPONENT_SPACING = 2.2;
 const RUN_SPEED = 6.5;
 const SPRINT_SPEED = 8;
 const ARRIVE_RADIUS = 3;
+/** Batas perubahan kecepatan (m/s²). Mengerem lebih kuat daripada berakselerasi. */
+const ACCELERATION = 4.5;
+const DECELERATION = 7;
+/** Tambahan pengurasan stamina saat menjalankan instruksi berintensitas tinggi. */
+const COUNTER_PRESS_DRAIN = 1.5;
+const COUNTER_ATTACK_DRAIN = 1.35;
 
 /** Durasi (detik) satu rencana off-ball run dipertahankan sebelum boleh direncanakan ulang. */
 const PLAN_HOLD = 1.0;
@@ -587,7 +597,10 @@ function buildTargets(
 
   if (!owner) {
     // Loose ball: 1 pemain terdekat tiap tim langsung mengejar bola (bukan shadowing)
-    const intercept = {
+    // Saat bola melayang, pengejar dan penerima menuju titik jatuh.
+    const landing =
+      goalKickPhase(state.memoryKey, state.elapsedSeconds) === "airborne" ? flightLanding(state.memoryKey) : undefined;
+    const intercept = landing ?? {
       x: clamp(state.ball.pos.x + state.ball.vel.x * 0.35, 1, PITCH_LENGTH - 1),
       y: clamp(state.ball.pos.y + state.ball.vel.y * 0.35, 1, PITCH_WIDTH - 1),
     };
@@ -596,10 +609,10 @@ function buildTargets(
       if (chaserId) targets.set(chaserId, intercept);
     }
     if (state.passTargetId) {
-      targets.set(state.passTargetId, {
-        x: clamp(state.ball.pos.x + state.ball.vel.x * 0.5, 1, PITCH_LENGTH - 1),
-        y: clamp(state.ball.pos.y + state.ball.vel.y * 0.5, 1, PITCH_WIDTH - 1),
-      });
+      const receiver = state.players.find((p) => p.id === state.passTargetId);
+      if (receiver) {
+        targets.set(receiver.id, landing ?? receiverTarget(state.ball.pos, state.ball.vel, receiver.pos));
+      }
     }
     return targets;
   }
@@ -718,15 +731,34 @@ export function movePlayers(
     : instructed;
   const raw = applyCornerTargets(state, countered);
 
+  // Pengejar bola liar bergerak tegas: tanpa penghalusan, perlambatan, atau dorongan pemisah.
+  const seekers = new Set<string>(owner ? [] : ctx.teams.flatMap((team) => team.pressers));
+  if (!owner && state.passTargetId) seekers.add(state.passTargetId);
+
   // Penghalusan target: mencegah target berloncatan karena perubahan kecil antar tick.
   const smoothBlend = Math.min(1, dt * TARGET_SMOOTHING);
   const targets = new Map<string, Vec2>();
   for (const [id, t] of raw) {
     const prev = ctx.smoothed.get(id) ?? t;
-    const s = lerpV(prev, t, smoothBlend);
+    const s = seekers.has(id) ? t : lerpV(prev, t, smoothBlend);
     ctx.smoothed.set(id, s);
     targets.set(id, s);
   }
+
+  // Stamina: gaya bermain (tempo & pressing) ditambah beban counter-press / counter-attack yang aktif.
+  drainStamina(state.memoryKey, now, state.players, (player) => {
+    const team = player.teamIndex;
+    const movement = inst?.[team].movement;
+    let scale = movement?.fatigueDrainScale ?? 1;
+    if (player.role === "GK") return scale;
+    const isCounterPressing =
+      ctx.lastPossession !== null && ctx.lastPossession !== team &&
+      now - ctx.lostAt[team] < (movement?.counterPressSeconds ?? 0) &&
+      ctx.teams[team].pressers.includes(player.id);
+    if (isCounterPressing) scale *= COUNTER_PRESS_DRAIN;
+    if (ctx.lastPossession === team && isCounterAttack(state, team)) scale *= COUNTER_ATTACK_DRAIN;
+    return scale;
+  });
 
   const snapshot = state.players;
   state.players = snapshot.map((player) => {
@@ -736,21 +768,28 @@ export function movePlayers(
     const sprintMult = inst ? inst[player.teamIndex].movement.sprintBlend : 1;
     const isRecovering = inst && ctx.lastPossession !== null && player.teamIndex !== ctx.lastPossession;
     const recoveryMult = isRecovering ? inst[player.teamIndex].movement.recoveryBlend : 1;
-    const topSpeed = (isCarrier ? RUN_SPEED * 1.3 : gap > 10 ? SPRINT_SPEED : RUN_SPEED) * sprintMult * recoveryMult;
-    const speed = topSpeed * Math.min(1, gap / ARRIVE_RADIUS);
-    const push = separation(player, snapshot);
+    const freshness = staminaSpeedFactor(staminaOf(state.memoryKey, player.id));
+    const topSpeed =
+      (isCarrier ? RUN_SPEED * 1.3 : gap > 10 ? SPRINT_SPEED : RUN_SPEED) * sprintMult * recoveryMult * freshness;
+    const isSeeker = seekers.has(player.id);
+    const speed = isSeeker ? topSpeed : topSpeed * Math.min(1, gap / ARRIVE_RADIUS);
+    const push = isSeeker ? { x: 0, y: 0 } : separation(player, snapshot);
     const desiredX = gap > 0 ? ((target.x - player.pos.x) / gap) * speed + push.x : push.x;
     const desiredY = gap > 0 ? ((target.y - player.pos.y) / gap) * speed + push.y : push.y;
-    // Perubahan arah bertahap agar gerakan punya momentum
-    const blend = Math.min(1, dt * 5);
-    const vel = {
-      x: player.vel.x + (desiredX - player.vel.x) * blend,
-      y: player.vel.y + (desiredY - player.vel.y) * blend,
-    };
+    // Inersia: perubahan kecepatan dibatasi, sehingga berbalik arah harus mengerem dulu.
+    const deltaX = desiredX - player.vel.x;
+    const deltaY = desiredY - player.vel.y;
+    const delta = Math.hypot(deltaX, deltaY);
+    const isBraking = deltaX * player.vel.x + deltaY * player.vel.y < 0;
+    const maxChange = (isBraking ? DECELERATION : ACCELERATION * freshness) * dt;
+    const blend = delta > maxChange ? maxChange / delta : 1;
+    const vel = { x: player.vel.x + deltaX * blend, y: player.vel.y + deltaY * blend };
     const pos = {
       x: clamp(player.pos.x + vel.x * dt, 0.5, PITCH_LENGTH - 0.5),
       y: clamp(player.pos.y + vel.y * dt, 0.5, PITCH_WIDTH - 0.5),
     };
     return { ...player, pos, vel };
   });
+  // Lompatan kiper saat penalti mengalahkan gerakan posisi biasa
+  state.players = applyKeeperDive(state.memoryKey, now, state.players);
 }

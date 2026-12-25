@@ -93,28 +93,65 @@ export function planGoalKick(
     return { receiver, speed, error: SHORT_ERROR, airSeconds: 0 };
   }
   const speed = length * BALL_FRICTION + LONG_BASE_SPEED;
-  const travelSeconds = -Math.log(1 - (BALL_FRICTION * length) / speed) / BALL_FRICTION;
-  return { receiver, speed, error: LONG_ERROR, airSeconds: travelSeconds - LANDING_MARGIN_SECONDS };
+  const seconds = travelSeconds(length, speed);
+  return { receiver, speed, error: LONG_ERROR, airSeconds: seconds - LANDING_MARGIN_SECONDS };
 }
 
 const AERIAL_RADIUS = 6;
 const AERIAL_LUCK_METERS = 3;
 
-// Disimpan per laga dengan memoryKey, sama seperti memori simulasi lainnya.
-const flights = new WeakMap<object, number>();
+const FRICTION_EPSILON = 0.95;
+const GOAL_KICK_PEAK = 9;
 
-export const startGoalKickFlight = (matchKey: object, landsAt: number): void => {
-  flights.set(matchKey, landsAt);
+export interface BallFlight {
+  startedAt: number;
+  landsAt: number;
+  /** Tinggi puncak dalam meter. */
+  peak: number;
+  landing: Vec2;
+}
+
+/** Lama bola menempuh `length` meter dengan kecepatan awal `speed`. */
+export function travelSeconds(length: number, speed: number): number {
+  return -Math.log(1 - Math.min(FRICTION_EPSILON, (BALL_FRICTION * length) / speed)) / BALL_FRICTION;
+}
+
+/** Titik bola setelah `seconds` detik, dengan gesekan yang sama seperti simulasi. */
+export function predictPosition(pos: Vec2, vel: Vec2, seconds: number): Vec2 {
+  const factor = (1 - Math.exp(-BALL_FRICTION * seconds)) / BALL_FRICTION;
+  return { x: pos.x + vel.x * factor, y: pos.y + vel.y * factor };
+}
+
+// Disimpan per laga dengan memoryKey, sama seperti memori simulasi lainnya.
+// Dipakai untuk goal kick maupun umpan lambung open play.
+const flights = new WeakMap<object, BallFlight>();
+
+export const startBallFlight = (matchKey: object, flight: BallFlight): void => {
+  flights.set(matchKey, flight);
 };
+
+export const startGoalKickFlight = (
+  matchKey: object, startedAt: number, landsAt: number, landing: Vec2
+): void => startBallFlight(matchKey, { startedAt, landsAt, landing, peak: GOAL_KICK_PEAK });
 
 export const endGoalKickFlight = (matchKey: object): void => {
   flights.delete(matchKey);
 };
 
 export function goalKickPhase(matchKey: object, now: number): "none" | "airborne" | "landing" {
-  const landsAt = flights.get(matchKey);
-  if (landsAt === undefined) return "none";
-  return now < landsAt ? "airborne" : "landing";
+  const flight = flights.get(matchKey);
+  if (!flight) return "none";
+  return now < flight.landsAt ? "airborne" : "landing";
+}
+
+export const flightLanding = (matchKey: object): Vec2 | undefined => flights.get(matchKey)?.landing;
+
+/** Tinggi bola (meter) untuk tampilan: parabola dari tendangan sampai mendarat. */
+export function ballHeight(matchKey: object, now: number): number {
+  const flight = flights.get(matchKey);
+  if (!flight) return 0;
+  const progress = (now - flight.startedAt) / Math.max(0.1, flight.landsAt - flight.startedAt);
+  return progress <= 0 || progress >= 1 ? 0 : 4 * flight.peak * progress * (1 - progress);
 }
 
 /** Duel udara: yang terdekat ke titik jatuh menang, dengan sedikit faktor acak. */

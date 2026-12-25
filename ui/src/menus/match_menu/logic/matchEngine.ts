@@ -9,6 +9,7 @@ import type {
 import { CENTER, PITCH_LENGTH, PITCH_WIDTH, clamp, toDepth } from "./simMath";
 import { movePlayers } from "./teamShape";
 import { actWithBall, moveLooseBall, takeRestart } from "./ballActions";
+import { recordMatchTick } from "./ratingMemory";
 import { advanceRules } from "./rules_logic/rulesEngine";
 import { updateAdvantage } from "./rules_logic/fouls";
 import { startRestart } from "./rules_logic/restarts";
@@ -112,6 +113,19 @@ export function stepMatchSimulation(
   dt: number,
   mentality: Mentality = "balanced",
   shout: Shout = "encourage",
+  instructions?: [TeamInstructions, TeamInstructions]
+): MatchSimState {
+  const next = advanceTick(state, dt, mentality, shout, instructions);
+  // Dicatat di sini agar event dari semua jalur keluar (termasuk bola mati) ikut terhitung.
+  if (next !== state) recordMatchTick(next);
+  return next;
+}
+
+function advanceTick(
+  state: MatchSimState,
+  dt: number,
+  mentality: Mentality,
+  shout: Shout,
   instructions?: [TeamInstructions, TeamInstructions]
 ): MatchSimState {
   if (!Number.isFinite(dt) || dt <= 0) return state;

@@ -22,7 +22,9 @@ export function runPassingTick(params: {
   const rng = createSeededRng(params.matchSeed ^ Math.imul(params.tick + 1, 2654435761));
   const candidates = generatePassCandidates(params.passer, params.teammates, params.opponents, params.tactics);
   const scored = scorePassCandidates(params.passer, candidates, params.tactics);
-  const chosen = scored[0];
+  const topScore = scored[0].score;
+  const nearTop = scored.filter((c) => c.kind !== "clearance" && topScore - c.score <= 0.08).slice(0, 3);
+  const chosen = nearTop.length > 1 ? nearTop[Math.floor(rng.next() * nearTop.length)] : scored[0];
 
   const execution = executePass(params.tick, params.passer, chosen, params.tactics, rng);
   const receiver = params.teammates.find((p) => p.id === execution.receiverId) ?? null;

@@ -18,14 +18,18 @@ import { resolveOffside, snapshotOffside } from "./rules_logic/offside";
 import { handleBoundary } from "./rules_logic/rulesEngine";
 import { cornerTarget, penaltySpot, startRestart } from "./rules_logic/restarts";
 import { resolveCornerFlight, startCornerFlight } from "./rules_logic/cornerFlight";
-import { penaltyConversionChance } from "./rules_logic/shootout";
 import { blockDeflection, isClearanceAllowed } from "./ballSafety";
-import { endGoalKickFlight, goalKickPhase, pickAerialWinner, planGoalKick, startGoalKickFlight } from "./goalKick";
+import {
+    endGoalKickFlight, goalKickPhase, pickAerialWinner, planGoalKick, predictPosition,
+    startBallFlight, startGoalKickFlight, travelSeconds,
+} from "./goalKick";
+import { staminaOf } from "./stamina";
+import { activePenalty, applyKeeperDive, endPenalty, planPenalty, startPenalty } from "./penaltyKick";
+import { controlRadius } from "./ballPickup";
 
 const PASS_SPEED = 20;
 const SHOT_SPEED = 28;
 const BALL_FRICTION = 0.6;
-const CONTROL_RADIUS = 0.7;
 // Bola baru ditendang belum bisa dikuasai, agar tidak dipotong lawan yang menempel
 const LAUNCH_SECONDS = 0.25;
 const KICKER_LOCK_SECONDS = 0.6;
@@ -37,12 +41,22 @@ const DEFLECTION_CHANCE = 0.5;
 const CLOSE_SHOT_RATE = 16;
 const LONG_SHOT_RATE = 9;
 const KEEPER_REACH = 2.8;
+// Umpan dianggap lambung bila cukup tinggi dan cukup jauh
+const LOFT_MIN_PEAK = 2;
+const LOFT_MIN_DISTANCE = 18;
+const LANDING_MARGIN_SECONDS = 0.2;
+// Umpan keras tidak boleh membuat radius kontrol menyusut seperti tembakan
+const MAX_PASS_CONTROL_SPEED = 18;
+
+// Menandai bola liar yang berasal dari operan (bukan tembakan/sundulan/pantulan)
+const passBalls = new WeakMap<object, boolean>();
 
 function emit(state: MatchSimState, type: MatchEventType, player: PlayerSimState): void {
     state.events.push({ type, teamIndex: player.teamIndex, playerId: player.id, at: { ...state.ball.pos } });
 }
 
 function takeControl(state: MatchSimState, player: PlayerSimState, holdSeconds: number): void {
+    endPenalty(state.memoryKey);
     endGoalKickFlight(state.memoryKey);
     state.ball = { pos: { ...player.pos }, vel: { x: 0, y: 0 }, ownerId: player.id };
     state.holdSeconds = player.role === "GK" ? Math.max(holdSeconds, 1.8) : holdSeconds;
@@ -50,8 +64,12 @@ function takeControl(state: MatchSimState, player: PlayerSimState, holdSeconds: 
     state.passTargetId = null;
 }
 
-function kick(state: MatchSimState, kicker: PlayerSimState, target: Vec2, speed: number, error: number): void {
+function kick(
+    state: MatchSimState, kicker: PlayerSimState, target: Vec2, speed: number, error: number, isPass = false
+): void {
     endGoalKickFlight(state.memoryKey);
+    passBalls.set(state.memoryKey, isPass);
+    endPenalty(state.memoryKey);
     const aimX = target.x + (nextRandom(state) - 0.5) * error;
     const aimY = target.y + (nextRandom(state) - 0.5) * error;
     const length = Math.max(0.1, Math.hypot(aimX - kicker.pos.x, aimY - kicker.pos.y));
@@ -67,11 +85,11 @@ function kick(state: MatchSimState, kicker: PlayerSimState, target: Vec2, speed:
 }
 
 /** Nilai operan: ruang penerima, keamanan jalur, dan kemajuan ke depan. */
-function findPassTarget(state: MatchSimState, carrier: PlayerSimState): { player: PlayerSimState; score: number } | null {
+function findPassTarget(state: MatchSimState, carrier: PlayerSimState, randomize = false): { player: PlayerSimState; score: number } | null {
     const opponents = state.players.filter((p) => p.teamIndex !== carrier.teamIndex);
     // Toleransi acak: pengumpan kadang salah membaca garis offside
     const offsideLimit = offsideDepth(state, carrier.teamIndex) + nextRandom(state) * 4;
-    let best: { player: PlayerSimState; score: number } | null = null;
+    const options: { player: PlayerSimState; score: number }[] = [];
     for (const mate of state.players) {
         if (mate.teamIndex !== carrier.teamIndex || mate.id === carrier.id) continue;
         const length = distance(carrier.pos, mate.pos);
@@ -80,9 +98,13 @@ function findPassTarget(state: MatchSimState, carrier: PlayerSimState): { player
         const lane = Math.min(...opponents.map((o) => distanceToSegment(o.pos, carrier.pos, mate.pos)));
         const progress = (mate.pos.x - carrier.pos.x) * attackDirection(carrier.teamIndex);
         const score = Math.min(space, 10) + Math.min(lane, 6) * 1.5 + progress * 0.8 - length * 0.1;
-        if (!best || score > best.score) best = { player: mate, score };
+        options.push({ player: mate, score });
     }
-    return best;
+    if (options.length === 0) return null;
+    options.sort((a, b) => b.score - a.score);
+    if (!randomize) return options[0];
+    const nearTop = options.filter((o) => options[0].score - o.score <= 3).slice(0, 3);
+    return nearTop[Math.floor(nextRandom(state) * nearTop.length)] ?? options[0];
 }
 
 function attemptTackle(state: MatchSimState, carrier: PlayerSimState, dt: number, hold: number): boolean {
@@ -113,7 +135,9 @@ const PASSING_METRICS = createPassingMetrics();
 const HOLD_SHAPE_SECONDS = 4;
 const carrierHoldSince = new WeakMap<object, { id: string; since: number }>();
 
-function toPassingPlayer(p: PlayerSimState, offsideLineX: number, opponents: PlayerSimState[]): PassingPlayer {
+function toPassingPlayer(
+    p: PlayerSimState, offsideLineX: number, opponents: PlayerSimState[], stamina: number
+): PassingPlayer {
     const minOppDist = opponents.length > 0
         ? Math.min(...opponents.map((o) => distance(p.pos, o.pos)))
         : 20;
@@ -126,7 +150,7 @@ function toPassingPlayer(p: PlayerSimState, offsideLineX: number, opponents: Pla
         pos: p.pos,
         vel: p.vel,
         facingDeg: 0,
-        stamina: 90,
+        stamina,
         pressure,
         offsideLineX,
         attrs: {
@@ -198,17 +222,24 @@ export function actWithBall(
         carrierHoldSince.set(state.memoryKey, { id: carrier.id, since: state.elapsedSeconds });
     }
     const heldFor = state.elapsedSeconds - (carrierHoldSince.get(state.memoryKey)?.since ?? state.elapsedSeconds);
-    const forcePass = heldFor >= (touchlineTrap ? 1.0 : isPressed ? 1.4 : 2.2);
+    // Kreativitas: pemain ekspresif lebih lama menggiring, pemain disiplin lebih cepat melepas bola
+    const dribble = inst?.decision.dribbleBias ?? 1;
+    const tempo = inst?.decision.passingTactics.tempo ?? "standard";
+    const tempoRate = tempo === "high" ? 1.3 : tempo === "low" ? 0.75 : 1;
+    const forcePass = heldFor >= (touchlineTrap ? 1.0 : ((isPressed ? 1.4 : 2.2) * dribble) / tempoRate);
 
     // Carry-to-pass timer: evaluasi operan lebih cepat agar tidak terjebak di touchline
-    if (!forcePass && nextRandom(state) >= dt * (touchlineTrap ? 3.5 : isPressed ? 3 : 1.6)) return;
+    const passRate = touchlineTrap ? 3.5 : ((isPressed ? 3 : 1.6) * tempoRate) / dribble;
+    if (!forcePass && nextRandom(state) >= dt * passRate) return;
 
     const lineX = offsideDepth(state, carrier.teamIndex);
     const rawOpps = state.players.filter((p) => p.teamIndex !== carrier.teamIndex);
     const rawMates = state.players.filter((p) => p.teamIndex === carrier.teamIndex && p.id !== carrier.id);
-    const passer = toPassingPlayer(carrier, lineX, rawOpps);
-    const mates = rawMates.map((p) => toPassingPlayer(p, lineX, rawOpps));
-    const opps = rawOpps.map((p) => toPassingPlayer(p, lineX, rawMates));
+    const convert = (p: PlayerSimState, others: PlayerSimState[]) =>
+        toPassingPlayer(p, lineX, others, staminaOf(state.memoryKey, p.id));
+    const passer = convert(carrier, rawOpps);
+    const mates = rawMates.map((p) => convert(p, rawOpps));
+    const opps = rawOpps.map((p) => convert(p, rawMates));
 
     if (mates.length === 0) return;
     const counterActive = isCounterAttack(state, carrier.teamIndex);
@@ -248,14 +279,43 @@ export function actWithBall(
     }
     snapshotOffside(state, carrier);
     notifyPass(state, carrier.id);
-    kick(state, carrier, execution.actualEndPos, execution.speed, 0.5);
+    const errorScale = inst?.decision.passErrorScale ?? 1;
+    // Serangan balik bermain terburu-buru, minimal seakurat tempo tinggi
+    const rawSpread = counterActive ? Math.max(errorScale, 1.12) : errorScale;
+    // Umpan pendek tidak diperlebar lagi melewati batas sebaran di executePass
+    const kind: string = chosen.kind;
+    const spread = kind === "short" || kind === "backpass" ? Math.min(rawSpread, 1) : rawSpread;
+    const { aimPos } = execution;
+    const target = {
+        x: aimPos.x + (execution.actualEndPos.x - aimPos.x) * spread,
+        y: aimPos.y + (execution.actualEndPos.y - aimPos.y) * spread,
+    };
+    const loft = inst?.decision.loftScale ?? 1;
+    const peak = execution.zPeak * loft;
+    const length = distance(carrier.pos, target);
+    const isLofted = peak >= LOFT_MIN_PEAK && length >= LOFT_MIN_DISTANCE;
+    // Umpan yang lebih melambung bergerak lebih lambat, jadi lebih lama di udara
+    const speed = isLofted
+        ? BALL_FRICTION * length + (execution.speed - BALL_FRICTION * length) / Math.sqrt(loft)
+        : execution.speed;
+    // Sebaran sudah ada di execution.actualEndPos, jadi tidak diacak lagi
+    kick(state, carrier, target, speed, 0, true);
     state.passTargetId = execution.receiverId;
+    if (isLofted) {
+        const airSeconds = travelSeconds(length, speed) - LANDING_MARGIN_SECONDS;
+        startBallFlight(state.memoryKey, {
+            startedAt: state.elapsedSeconds,
+            landsAt: state.elapsedSeconds + airSeconds,
+            peak,
+            landing: predictPosition(state.ball.pos, state.ball.vel, airSeconds),
+        });
+    }
     emit(state, "pass", carrier);
 }
 
 /** Kiper hanya punya satu kesempatan menepis tiap tembakan. */
 function attemptSave(state: MatchSimState, previous: Vec2): boolean {
-    if (Math.hypot(state.ball.vel.x, state.ball.vel.y) < 18) return false;
+    if (passBalls.get(state.memoryKey) || Math.hypot(state.ball.vel.x, state.ball.vel.y) < 18) return false;
     const kickerTeam = state.players.find((p) => p.id === state.kickerId)?.teamIndex;
     const keeper = state.players.find(
         (p) => p.role === "GK" && p.teamIndex !== kickerTeam &&
@@ -278,6 +338,41 @@ function attemptSave(state: MatchSimState, previous: Vec2): boolean {
     return true;
 }
 
+/** Penalti: tunggu bola fisik mencapai kiper atau garis gawang; pemain lain tidak bisa memotong. */
+function resolvePenaltyFlight(state: MatchSimState): void {
+    const penalty = activePenalty(state.memoryKey);
+    if (!penalty) return;
+    const { plan, team, keeperId } = penalty;
+    const goalX = goalCenter(team).x;
+    const planeX = plan.outcome === "saved" ? plan.divePos.x : goalX;
+    const direction = attackDirection(team);
+    const arrived = (state.ball.pos.x - planeX) * direction >= 0;
+    state.players = applyKeeperDive(state.memoryKey, state.elapsedSeconds, state.players, arrived);
+    if (!arrived) return;
+    endPenalty(state.memoryKey);
+
+    // Kunci bola di titik potong agar langkah tick yang besar tidak menggeser hasil di dekat tiang
+    const spot = penaltySpot(team);
+    const ratio = (planeX - spot.x) / (goalX - spot.x);
+    state.ball.pos = { x: planeX, y: spot.y + (plan.target.y - spot.y) * ratio };
+
+    const keeper = state.players.find((p) => p.id === keeperId);
+    if (plan.outcome === "saved" && keeper) {
+        state.rules.pendingOffside = null;
+        emit(state, "save", keeper);
+        if (nextRandom(state) < PARRY_CHANCE) {
+            const y = state.ball.pos.y < CENTER.y ? 0 : PITCH_WIDTH;
+            startRestart(state, "CornerKick", team, { x: toDepth(0, keeper.teamIndex), y });
+        } else {
+            takeControl(state, keeper, 1.5);
+        }
+        return;
+    }
+    // Sedikit melewati garis agar mesin aturan menilai gol atau bola keluar
+    state.ball.pos.x = goalX + direction * 0.1;
+    handleBoundary(state);
+}
+
 export function moveLooseBall(state: MatchSimState, dt: number, tactics: [TeamTactics, TeamTactics]): void {
     const previous = state.ball.pos;
     const decay = Math.max(0, 1 - BALL_FRICTION * dt);
@@ -286,8 +381,16 @@ export function moveLooseBall(state: MatchSimState, dt: number, tactics: [TeamTa
         pos: { x: previous.x + state.ball.vel.x * dt, y: previous.y + state.ball.vel.y * dt },
         vel: { x: state.ball.vel.x * decay, y: state.ball.vel.y * decay },
     };
+    if (activePenalty(state.memoryKey)) {
+        resolvePenaltyFlight(state);
+        return;
+    }
     const lastTeam = state.lastTouchTeam;
-    if (attemptSave(state, previous) || handleBoundary(state)) return;
+    if (attemptSave(state, previous)) return;
+    if (handleBoundary(state)) {
+        endGoalKickFlight(state.memoryKey);
+        return;
+    }
     const flight = goalKickPhase(state.memoryKey, state.elapsedSeconds);
     if (flight === "airborne") return;
     if (flight === "landing") {
@@ -295,6 +398,8 @@ export function moveLooseBall(state: MatchSimState, dt: number, tactics: [TeamTa
         const winner = pickAerialWinner(state.players, state.ball.pos, () => nextRandom(state));
         // Tanpa peserta duel, bola diteruskan sebagai bola liar.
         if (winner) {
+            // Offside tetap berlaku untuk umpan lambung open play
+            if (resolveOffside(state, winner)) return;
             takeControl(state, winner, tactics[winner.teamIndex].holdSeconds);
             if (winner.teamIndex !== lastTeam) emit(state, "interception", winner);
             return;
@@ -303,21 +408,25 @@ export function moveLooseBall(state: MatchSimState, dt: number, tactics: [TeamTa
     if (resolveCornerFlight(state, { kick, takeControl, emit })) return;
     if (state.kickerLockSeconds > KICKER_LOCK_SECONDS - LAUNCH_SECONDS) return;
 
-    const isFastShot = Math.hypot(state.ball.vel.x, state.ball.vel.y) > 22;
+    const ballSpeed = Math.hypot(state.ball.vel.x, state.ball.vel.y);
+    const isPass = passBalls.get(state.memoryKey) === true;
+    const isFastShot = !isPass && ballSpeed > 22;
+    const controlSpeed = isPass ? Math.min(ballSpeed, MAX_PASS_CONTROL_SPEED) : ballSpeed;
     const receiver = state.players
         .filter((p) => !(p.id === state.kickerId && state.kickerLockSeconds > 0) && !(isFastShot && p.role === "GK"))
         .map((p) => ({ player: p, gap: distanceToSegment(p.pos, previous, state.ball.pos) }))
-        .filter((entry) => entry.gap < (isFastShot ? 0.6 : CONTROL_RADIUS))
+        .filter((entry) => entry.gap < controlRadius(controlSpeed, entry.player.id === state.passTargetId, isFastShot))
         .sort((a, b) => a.gap - b.gap)[0]?.player;
     if (!receiver) return;
     if (isFastShot && receiver.teamIndex !== lastTeam && judgeHandball(state, receiver)) return;
     // Hanya tembakan keras yang memantul; bola biasa dikuasai bek lewat alur di bawah.
-    const isShotSpeed = Math.hypot(state.ball.vel.x, state.ball.vel.y) >= 18;
+    const isShotSpeed = !isPass && ballSpeed >= 18;
     const isBlock =
         isShotSpeed && receiver.teamIndex !== lastTeam && receiver.role !== "GK" &&
         toDepth(receiver.pos.x, receiver.teamIndex) < 25;
     if (isBlock && nextRandom(state) < DEFLECTION_CHANCE) {
         // Sentuhan terakhir berpindah, catatan offside tetap berlaku
+        passBalls.set(state.memoryKey, false);
         state.ball.vel = blockDeflection(attackDirection(receiver.teamIndex), nextRandom(state), nextRandom(state));
         state.lastTouchTeam = receiver.teamIndex;
         state.kickerId = receiver.id;
@@ -349,18 +458,26 @@ export function takeRestart(
     if (restart.kind === "Penalty") {
         const keeper = state.players.find((p) => p.teamIndex !== team && p.role === "GK");
         const fallback = { composure: 10, penaltyTaking: 10, gkDiving: 10, fatigue: 0 };
-        const scored = nextRandom(state) < penaltyConversionChance(
+        const plan = planPenalty(
+            team,
             state.rules.attributes[taker.id] ?? fallback,
-            (keeper && state.rules.attributes[keeper.id]) || fallback
+            (keeper && state.rules.attributes[keeper.id]) || fallback,
+            staminaOf(state.memoryKey, taker.id),
+            () => nextRandom(state)
         );
+        const spot = penaltySpot(team);
+        // Kesalahan sudah ada di plan.target, jadi tendangan tidak diberi acak tambahan
+        kick(state, { ...taker, pos: spot }, plan.target, SHOT_SPEED, 0);
         emit(state, "shot", taker);
-        if (scored || !keeper) {
-            kick(state, taker, { x: penaltySpot(team).x + attackDirection(team) * 14, y: CENTER.y + 2 }, SHOT_SPEED, 0);
-            state.ball.pos = { x: goalCenter(team).x, y: CENTER.y + 2 };
-            handleBoundary(state);
-        } else {
-            takeControl(state, keeper, 1.5);
-            emit(state, "save", keeper);
+        if (keeper) {
+            startPenalty(state.memoryKey, {
+                plan,
+                team,
+                keeperId: keeper.id,
+                startedAt: state.elapsedSeconds,
+                diveSeconds: travelSeconds(distance(spot, plan.divePos), SHOT_SPEED),
+            });
+            state.players = applyKeeperDive(state.memoryKey, state.elapsedSeconds, state.players);
         }
         return;
     }
@@ -388,15 +505,20 @@ export function takeRestart(
             state.holdSeconds = tactics[team].holdSeconds;
             return;
         }
-        kick(state, taker, plan.receiver.pos, plan.speed, plan.error);
+        kick(state, taker, plan.receiver.pos, plan.speed, plan.error, true);
         state.passTargetId = plan.receiver.id;
         if (plan.airSeconds > 0) {
-            startGoalKickFlight(state.memoryKey, state.elapsedSeconds + plan.airSeconds);
+            startGoalKickFlight(
+                state.memoryKey,
+                state.elapsedSeconds,
+                state.elapsedSeconds + plan.airSeconds,
+                predictPosition(state.ball.pos, state.ball.vel, plan.airSeconds)
+            );
         }
         emit(state, "pass", taker);
         return;
     }
-    const option = findPassTarget(state, taker);
+    const option = findPassTarget(state, taker, restart.kind === "KickOff");
     if (!option) {
         state.holdSeconds = tactics[team].holdSeconds;
         return;
@@ -404,7 +526,7 @@ export function takeRestart(
     const speed = clamp(distance(taker.pos, option.player.pos) * BALL_FRICTION + 8, 9, PASS_SPEED);
     // Tidak ada offside langsung dari lemparan ke dalam, tendangan gawang, atau sepak pojok
     if (restart.kind !== "ThrowIn") snapshotOffside(state, taker);
-    kick(state, taker, option.player.pos, speed, tactics[team].passError);
+    kick(state, taker, option.player.pos, speed, tactics[team].passError, true);
     state.passTargetId = option.player.id;
     emit(state, "pass", taker);
 }

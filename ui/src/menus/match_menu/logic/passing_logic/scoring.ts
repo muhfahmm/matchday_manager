@@ -50,6 +50,15 @@ export function scorePassCandidates(
       if (tactics.takeFewerRisks && c.interceptRisk > 0.35) tacticalBias -= 0.28;
       if (tactics.workBallIntoBox && c.kind === "clearance") tacticalBias -= 0.25;
 
+      // Tempo tinggi mencari umpan maju; tempo sabar menjaga penguasaan dengan umpan aman.
+      if (tactics.tempo === "high") {
+        if (c.progressionGain > 5) tacticalBias += 0.1;
+        else if (c.progressionGain < 0) tacticalBias -= 0.06;
+      } else if (tactics.tempo === "low") {
+        if (c.distance <= 20 && c.interceptRisk < 0.3) tacticalBias += 0.1;
+        if (c.interceptRisk > 0.4) tacticalBias -= 0.12;
+      }
+
       // Dihitung dari sudut pandang penyerang agar kiri dan kanan tidak terbalik untuk tim tamu.
       const yNorm = passer.team === "home" ? c.targetPos.y / 68 : 1 - c.targetPos.y / 68;
       const focusWeight = tactics.focusWeight ?? 1;
@@ -68,6 +77,11 @@ export function scorePassCandidates(
       const inFinalThird = passer.team === "home" ? passer.pos.x >= 70 : passer.pos.x <= 35;
       if (inOwnHalf && (c.kind === "short_through" || c.kind === "long_through") && c.interceptRisk > 0.3) {
         tacticalBias -= 0.15;
+      }
+      // Ditekan di paruh sendiri: hindari memaksakan bola, utamakan opsi aman ke samping/belakang.
+      if (inOwnHalf && passer.pressure > 0.6) {
+        if (c.interceptRisk > 0.45) tacticalBias -= 0.35;
+        else if (c.interceptRisk < 0.35 && c.progressionGain <= 2) tacticalBias += 0.15;
       }
       if (inFinalThird) {
         if (c.kind !== "cutback" && c.progressionGain < -6 && passer.pressure < 0.75) tacticalBias -= 0.35;
