@@ -19,7 +19,7 @@ const MIDFIELD_GAP = 10;
 
 type Line = "CB" | "FB" | "CM" | "W" | "FW";
 
-const possessionMemory = new WeakMap<MatchSimState, TeamIndex>();
+const possessionMemory = new WeakMap<object, TeamIndex>();
 
 const flankOf = (y: number): number => Math.sign(y - CENTER.y) || 1;
 const wideness = (y: number): number => Math.abs(y - CENTER.y);
@@ -47,8 +47,8 @@ function readBallPoint(state: MatchSimState, carrier: PlayerSimState | undefined
 /** Saat operan masih melayang, penguasaan tidak dianggap hilang. */
 function readPossession(state: MatchSimState, carrier: PlayerSimState | undefined): TeamIndex | undefined {
   const receiver = state.players.find((p) => p.id === state.passTargetId);
-  const team = carrier?.teamIndex ?? receiver?.teamIndex ?? possessionMemory.get(state);
-  if (team !== undefined) possessionMemory.set(state, team);
+  const team = carrier?.teamIndex ?? receiver?.teamIndex ?? possessionMemory.get(state.memoryKey);
+  if (team !== undefined) possessionMemory.set(state.memoryKey, team);
   return team;
 }
 

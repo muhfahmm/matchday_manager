@@ -107,7 +107,7 @@ const DEFAULT_PASSING_TACTICS: PassingTactics = {
 };
 
 const PASSING_METRICS = createPassingMetrics();
-const carrierHoldSince = new WeakMap<MatchSimState, { id: string; since: number }>();
+const carrierHoldSince = new WeakMap<object, { id: string; since: number }>();
 
 function toPassingPlayer(p: PlayerSimState, offsideLineX: number, opponents: PlayerSimState[]): PassingPlayer {
     const minOppDist = opponents.length > 0
@@ -187,11 +187,11 @@ export function actWithBall(
     ).length;
     const touchlineTrap = nearTouchline && pressersNearby >= 2;
 
-    const tracked = carrierHoldSince.get(state);
+    const tracked = carrierHoldSince.get(state.memoryKey);
     if (!tracked || tracked.id !== carrier.id) {
-        carrierHoldSince.set(state, { id: carrier.id, since: state.elapsedSeconds });
+        carrierHoldSince.set(state.memoryKey, { id: carrier.id, since: state.elapsedSeconds });
     }
-    const heldFor = state.elapsedSeconds - (carrierHoldSince.get(state)?.since ?? state.elapsedSeconds);
+    const heldFor = state.elapsedSeconds - (carrierHoldSince.get(state.memoryKey)?.since ?? state.elapsedSeconds);
     const forcePass = heldFor >= (touchlineTrap ? 1.0 : isPressed ? 1.4 : 2.2);
 
     // Carry-to-pass timer: evaluasi operan lebih cepat agar tidak terjebak di touchline
@@ -222,7 +222,7 @@ export function actWithBall(
     });
     // Jangan paksa umpan jika risiko intersepsi sangat tinggi (> 0.72), lebih baik tahan/dribble
     if (chosen.kind !== "clearance" && chosen.interceptRisk > 0.72) {
-        carrierHoldSince.set(state, { id: carrier.id, since: state.elapsedSeconds - 0.8 });
+        carrierHoldSince.set(state.memoryKey, { id: carrier.id, since: state.elapsedSeconds - 0.8 });
         return;
     }
     snapshotOffside(state, carrier);

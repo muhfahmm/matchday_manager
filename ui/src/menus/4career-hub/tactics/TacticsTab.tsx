@@ -3,6 +3,8 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "../../../i18n/useTranslation";
 import { CustomSelect } from "../../../components/CustomSelect";
 import type { PlayerRow } from "../home/HomeTab";
+import { INSTRUCTION_OPTIONS, type TeamInstructions } from "../../match_menu/logic/team_instructions";
+import { updateTeamInstructions, useTeamInstructions } from "../../match_menu/logic/team_instructions/instructionStore";
 import { PlayerProfileScreen } from "../squad/squad_hub/menu/PlayerProfileScreen";
 
 interface TacticsTabProps {
@@ -25,20 +27,7 @@ interface TacticalPreset {
   label: string;
   familiarityDelta: string;
   tradeOffs: [string, string];
-  settings: {
-    width: string;
-    tempo: string;
-    passing: string;
-    pressing: string;
-    defLine: string;
-    buildUp: string;
-    workBallIntoBox: boolean;
-    shootOnSight: boolean;
-    creativity: string;
-    attackingArea: string;
-    flankRun: string;
-    finalThirdDelivery: string;
-  };
+  settings: TeamInstructions;
 }
 
 const TACTICAL_PRESETS: TacticalPreset[] = [
@@ -132,14 +121,14 @@ const TACTICAL_PRESETS: TacticalPreset[] = [
       tempo: "High",
       passing: "Direct",
       pressing: "Regroup",
-      defLine: "Low Block",
-      buildUp: "GK Long Kick / Territorial",
+      defLine: "Low",
+      buildUp: "Mixed",
       workBallIntoBox: false,
       shootOnSight: true,
       creativity: "Be More Disciplined",
       attackingArea: "Balanced",
-      flankRun: "None",
-      finalThirdDelivery: "Early Crosses",
+      flankRun: "Underlap",
+      finalThirdDelivery: "Whipped/Byline Crosses",
     },
   },
   {
@@ -152,14 +141,14 @@ const TACTICAL_PRESETS: TacticalPreset[] = [
       tempo: "Patient",
       passing: "Direct",
       pressing: "Regroup",
-      defLine: "Low Block",
-      buildUp: "GK Long Kick / Territorial",
+      defLine: "Low",
+      buildUp: "Mixed",
       workBallIntoBox: false,
       shootOnSight: false,
       creativity: "Be More Disciplined",
       attackingArea: "Balanced",
-      flankRun: "None",
-      finalThirdDelivery: "Early Crosses",
+      flankRun: "Underlap",
+      finalThirdDelivery: "Whipped/Byline Crosses",
     },
   },
 ];
@@ -296,20 +285,26 @@ export function TacticsTab({
   } | null>(null);
 
   // Team instructions
-  const [activeStylePreset, setActiveStylePreset] = useState<string>("Custom / Modified");
+  
   const [pendingStylePreset, setPendingStylePreset] = useState<TacticalPreset | null>(null);
-  const [width, setWidth] = useState("Standard");
-  const [tempo, setTempo] = useState("High");
-  const [passing, setPassing] = useState("Shorter");
-  const [pressing, setPressing] = useState("Counter-Press");
-  const [defLine, setDefLine] = useState("High");
-  const [buildUp, setBuildUp] = useState("Play Out From Defence");
-  const [workBallIntoBox, setWorkBallIntoBox] = useState(false);
-  const [shootOnSight, setShootOnSight] = useState(false);
-  const [creativity, setCreativity] = useState("Be More Expressive");
-  const [attackingArea, setAttackingArea] = useState("Balanced");
-  const [flankRun, setFlankRun] = useState("Overlap");
-  const [finalThirdDelivery, setFinalThirdDelivery] = useState("Whipped/Byline Crosses");
+  const instructions = useTeamInstructions();
+  const { width, tempo, passing, pressing, defLine, buildUp, workBallIntoBox, shootOnSight, creativity, attackingArea, flankRun, finalThirdDelivery } = instructions;
+  const setWidth = (value: string | boolean) => updateTeamInstructions({ width: value });
+  const setTempo = (value: string | boolean) => updateTeamInstructions({ tempo: value });
+  const setPassing = (value: string | boolean) => updateTeamInstructions({ passing: value });
+  const setPressing = (value: string | boolean) => updateTeamInstructions({ pressing: value });
+  const setDefLine = (value: string | boolean) => updateTeamInstructions({ defLine: value });
+  const setBuildUp = (value: string | boolean) => updateTeamInstructions({ buildUp: value });
+  const setWorkBallIntoBox = (value: string | boolean) => updateTeamInstructions({ workBallIntoBox: value });
+  const setShootOnSight = (value: string | boolean) => updateTeamInstructions({ shootOnSight: value });
+  const setCreativity = (value: string | boolean) => updateTeamInstructions({ creativity: value });
+  const setAttackingArea = (value: string | boolean) => updateTeamInstructions({ attackingArea: value });
+  const setFlankRun = (value: string | boolean) => updateTeamInstructions({ flankRun: value });
+  const setFinalThirdDelivery = (value: string | boolean) => updateTeamInstructions({ finalThirdDelivery: value });
+  const activeStylePreset =
+    TACTICAL_PRESETS.find((preset) =>
+      (Object.keys(preset.settings) as (keyof TeamInstructions)[]).every((key) => preset.settings[key] === instructions[key])
+    )?.id ?? "Custom / Modified";
 
   const applyPreset = (preset: TacticalPreset) => {
     const s = preset.settings;
@@ -325,15 +320,11 @@ export function TacticsTab({
     setAttackingArea(s.attackingArea);
     setFlankRun(s.flankRun);
     setFinalThirdDelivery(s.finalThirdDelivery);
-    setActiveStylePreset(preset.id);
+    
     setPendingStylePreset(null);
   };
 
-  const markCustom = () => {
-    if (activeStylePreset !== "Custom / Modified") {
-      setActiveStylePreset("Custom / Modified");
-    }
-  };
+  
 
   // Player instruction overrides
   const [playerOverrides, setPlayerOverrides] = useState<Record<number, string[]>>({});
@@ -906,48 +897,48 @@ export function TacticsTab({
                 <span className="mb-1 block text-ink-muted">Attacking Width</span>
                 <select
                   value={width}
-                  onChange={(e) => { setWidth(e.target.value); markCustom(); }}
+                  onChange={(e) => { setWidth(e.target.value); }}
                   className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
                 >
-                  <option>Narrow</option>
-                  <option>Standard</option>
-                  <option>Wide</option>
+                  {INSTRUCTION_OPTIONS.width.map((option) => (
+                    <option key={option}>{option}</option>
+                  ))}
                 </select>
               </div>
               <div>
                 <span className="mb-1 block text-ink-muted">Tempo</span>
                 <select
                   value={tempo}
-                  onChange={(e) => { setTempo(e.target.value); markCustom(); }}
+                  onChange={(e) => { setTempo(e.target.value); }}
                   className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
                 >
-                  <option>Patient</option>
-                  <option>Normal</option>
-                  <option>High</option>
+                  {INSTRUCTION_OPTIONS.tempo.map((option) => (
+                    <option key={option}>{option}</option>
+                  ))}
                 </select>
               </div>
               <div>
                 <span className="mb-1 block text-ink-muted">Passing Directness</span>
                 <select
                   value={passing}
-                  onChange={(e) => { setPassing(e.target.value); markCustom(); }}
+                  onChange={(e) => { setPassing(e.target.value); }}
                   className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
                 >
-                  <option>Shorter</option>
-                  <option>Mixed</option>
-                  <option>Direct</option>
+                  {INSTRUCTION_OPTIONS.passing.map((option) => (
+                    <option key={option}>{option}</option>
+                  ))}
                 </select>
               </div>
               <div>
                 <span className="mb-1 block text-ink-muted">Build-Up / Distribution</span>
                 <select
                   value={buildUp}
-                  onChange={(e) => { setBuildUp(e.target.value); markCustom(); }}
+                  onChange={(e) => { setBuildUp(e.target.value); }}
                   className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
                 >
-                  <option>Play Out From Defence</option>
-                  <option>Mixed</option>
-                  <option>GK Long Kick / Territorial</option>
+                  {INSTRUCTION_OPTIONS.buildUp.map((option) => (
+                    <option key={option}>{option}</option>
+                  ))}
                 </select>
               </div>
               <div>
@@ -955,7 +946,7 @@ export function TacticsTab({
                 <div className="mb-2 flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => { setWorkBallIntoBox((v) => !v); markCustom(); }}
+                    onClick={() => { setWorkBallIntoBox(!workBallIntoBox); }}
                     className={`cursor-pointer rounded-menu border px-2.5 py-1.5 font-semibold ${
                       workBallIntoBox
                         ? "border-accent bg-accent text-white"
@@ -966,7 +957,7 @@ export function TacticsTab({
                   </button>
                   <button
                     type="button"
-                    onClick={() => { setShootOnSight((v) => !v); markCustom(); }}
+                    onClick={() => { setShootOnSight(!shootOnSight); }}
                     className={`cursor-pointer rounded-menu border px-2.5 py-1.5 font-semibold ${
                       shootOnSight
                         ? "border-accent bg-accent text-white"
@@ -978,11 +969,12 @@ export function TacticsTab({
                 </div>
                 <select
                   value={creativity}
-                  onChange={(e) => { setCreativity(e.target.value); markCustom(); }}
+                  onChange={(e) => { setCreativity(e.target.value); }}
                   className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
                 >
-                  <option>Be More Expressive</option>
-                  <option>Be More Disciplined</option>
+                  {INSTRUCTION_OPTIONS.creativity.map((option) => (
+                    <option key={option}>{option}</option>
+                  ))}
                 </select>
               </div>
               <div>
@@ -990,22 +982,21 @@ export function TacticsTab({
                 <div className="grid grid-cols-2 gap-2">
                   <select
                     value={attackingArea}
-                    onChange={(e) => { setAttackingArea(e.target.value); markCustom(); }}
+                    onChange={(e) => { setAttackingArea(e.target.value); }}
                     className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
                   >
-                    <option>Balanced</option>
-                    <option>Focus Left</option>
-                    <option>Focus Right</option>
-                    <option>Focus Middle</option>
+                    {INSTRUCTION_OPTIONS.attackingArea.map((option) => (
+                    <option key={option}>{option}</option>
+                  ))}
                   </select>
                   <select
                     value={flankRun}
-                    onChange={(e) => { setFlankRun(e.target.value); markCustom(); }}
+                    onChange={(e) => { setFlankRun(e.target.value); }}
                     className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
                   >
-                    <option>None</option>
-                    <option>Overlap</option>
-                    <option>Underlap</option>
+                    {INSTRUCTION_OPTIONS.flankRun.map((option) => (
+                    <option key={option}>{option}</option>
+                  ))}
                   </select>
                 </div>
               </div>
@@ -1013,12 +1004,12 @@ export function TacticsTab({
                 <span className="mb-1 block text-ink-muted">Final Third Delivery</span>
                 <select
                   value={finalThirdDelivery}
-                  onChange={(e) => { setFinalThirdDelivery(e.target.value); markCustom(); }}
+                  onChange={(e) => { setFinalThirdDelivery(e.target.value); }}
                   className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
                 >
-                  <option>Early Crosses</option>
-                  <option>Whipped/Byline Crosses</option>
-                  <option>Low Cutbacks</option>
+                  {INSTRUCTION_OPTIONS.finalThirdDelivery.map((option) => (
+                    <option key={option}>{option}</option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -1030,11 +1021,12 @@ export function TacticsTab({
               <span className="mb-1 block text-ink-muted">When Possession Lost</span>
               <select
                 value={pressing}
-                onChange={(e) => { setPressing(e.target.value); markCustom(); }}
+                onChange={(e) => { setPressing(e.target.value); }}
                 className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
               >
-                <option>Counter-Press</option>
-                <option>Regroup</option>
+                {INSTRUCTION_OPTIONS.pressing.map((option) => (
+                    <option key={option}>{option}</option>
+                  ))}
               </select>
             </div>
           </div>
@@ -1045,12 +1037,12 @@ export function TacticsTab({
               <span className="mb-1 block text-ink-muted">Defensive Line</span>
               <select
                 value={defLine}
-                onChange={(e) => { setDefLine(e.target.value); markCustom(); }}
+                onChange={(e) => { setDefLine(e.target.value); }}
                 className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
               >
-                <option>Low Block</option>
-                <option>Standard</option>
-                <option>High</option>
+                {INSTRUCTION_OPTIONS.defLine.map((option) => (
+                    <option key={option}>{option}</option>
+                  ))}
               </select>
             </div>
           </div>

@@ -33,6 +33,8 @@ export type MatchEvent =
   | RuleEvent;
 
 export interface MatchSimState {
+  /** Identitas stabil satu laga untuk memori simulasi antar tick. */
+  memoryKey: object;
   ball: BallState;
   players: PlayerSimState[];
   homeScore: number;

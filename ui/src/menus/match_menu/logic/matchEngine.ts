@@ -85,6 +85,7 @@ export function createMatchState(
     });
   });
   const state: MatchSimState = {
+    memoryKey: {},
     ball: { pos: { x: PITCH_LENGTH / 2, y: PITCH_WIDTH / 2 }, vel: { x: 0, y: 0 }, ownerId: null },
     players,
     homeScore: 0,

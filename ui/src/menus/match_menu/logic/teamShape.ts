@@ -2,6 +2,7 @@
 import type { MatchSimState, PlayerSimState, TeamIndex, TeamTactics, Vec2 } from "./simTypes";
 import type { ResolvedInstructionEffects } from "./team_instructions";
 import { applyTacticalShape } from "./tactical_shape";
+import { applyInstructionShape } from "./instructionShape";
 import { applyCornerTargets } from "./rules_logic/cornerFlight";
 import { CENTER, PITCH_LENGTH, PITCH_WIDTH, attackDirection, clamp, distance, goalCenter, toDepth } from "./simMath";
 
@@ -45,6 +46,8 @@ interface Ctx {
   passFrom: string | null;
   passAt: number;
   smoothed: Map<string, Vec2>;
+  lostAt: [number, number];
+  lastPossession: TeamIndex | null;
 }
 
 /** Bentuk tiap peran saat tim menyerang: offset kedalaman dan lebar lateral. */
@@ -73,10 +76,10 @@ const RUN_OFFSET: Record<RunKind, (side: number, index: number) => Offset> = {
   SUPPORT: (_s, i) => ({ dd: 7, dy: (i === 0 ? -1 : 1) * 11 }), // segitiga dukungan
 };
 
-const contexts = new WeakMap<MatchSimState, Ctx>();
+const contexts = new WeakMap<object, Ctx>();
 
 function ctxOf(state: MatchSimState): Ctx {
-  let ctx = contexts.get(state);
+  let ctx = contexts.get(state.memoryKey);
   if (!ctx) {
     ctx = {
       elapsed: 0,
@@ -90,9 +93,13 @@ function ctxOf(state: MatchSimState): Ctx {
       passFrom: null,
       passAt: -Infinity,
       smoothed: new Map(),
+      lostAt: [-Infinity, -Infinity],
+      lastPossession: null,
     };
-    contexts.set(state, ctx);
+    contexts.set(state.memoryKey, ctx);
   }
+  // Waktu diambil dari state agar tick yang dieksekusi ulang tidak memajukan jam dua kali.
+  ctx.elapsed = state.elapsedSeconds;
   return ctx;
 }
 
@@ -421,6 +428,7 @@ function addPressing(
 
 /** Bounded lane shading 1-to-1: tiap koridor umpan hanya diklaim 1 pemain, CB dikunci di garis belakang. */
 function addPassingLaneShade(
+  leash: { mf: number; df: number },
   state: MatchSimState,
   defending: TeamIndex,
   owner: PlayerSimState,
@@ -455,7 +463,7 @@ function addPassingLaneShade(
     }
     if (!best) continue;
     claimed.add(best.p.id);
-    const maxLeash = best.p.role === "DF" ? 4.5 : 8;
+    const maxLeash = best.p.role === "DF" ? leash.df : leash.mf;
     const step = Math.min(best.d * 0.4, maxLeash);
     const shaded = lerpV(best.base, pt, step / Math.max(0.1, best.d));
     targets.set(best.p.id, lerpV(best.base, shaded, pressFactor));
@@ -470,7 +478,8 @@ function buildTargets(
   ctx: Ctx,
   owner: PlayerSimState | undefined,
   kickoff: boolean,
-  pressFactor: number
+  pressFactor: number,
+  inst?: [ResolvedInstructionEffects, ResolvedInstructionEffects]
 ): Map<string, Vec2> {
   const targets = new Map<string, Vec2>();
   const attackingTeam = owner?.teamIndex ?? null;
@@ -572,8 +581,12 @@ function buildTargets(
   }
 
   const defending: TeamIndex = owner.teamIndex === 0 ? 1 : 0;
-  addPressing(state, defending, tactics[defending].pressers, ctx, targets, pressFactor);
-  addPassingLaneShade(state, defending, owner, ctx.teams[defending].pressers, targets, pressFactor);
+  const lostFor = ctx.elapsed - ctx.lostAt[defending];
+  const isCounterPressing = lostFor < (inst?.[defending].movement.counterPressSeconds ?? 0);
+  addPressing(state, defending, tactics[defending].pressers + (isCounterPressing ? 1 : 0), ctx, targets, pressFactor);
+  const movement = inst?.[defending].movement;
+  const leash = { mf: movement?.maxLeashMf ?? 8, df: movement?.maxLeashDf ?? 4.5 };
+  addPassingLaneShade(leash, state, defending, owner, ctx.teams[defending].pressers, targets, pressFactor);
 
   // Pembawa bola menghindar ke ruang kosong jika ada lawan di depan,
   // atau melakukan shield/hold-up jika terisolasi dan ditekan.
@@ -627,7 +640,6 @@ export function movePlayers(
   inst?: [ResolvedInstructionEffects, ResolvedInstructionEffects]
 ): void {
   const ctx = ctxOf(state);
-  ctx.elapsed += dt;
   const now = ctx.elapsed;
 
   const kickoff = now < ctx.kickoffUntil;
@@ -638,11 +650,29 @@ export function movePlayers(
   if (kickoff) ctx.intents.clear();
   else planRuns(state, ctx, owner);
 
-  const baseTargets = buildTargets(state, tactics, ctx, owner, kickoff, pressFactor);
+  if (owner && ctx.lastPossession !== owner.teamIndex) {
+    if (ctx.lastPossession !== null) ctx.lostAt[ctx.lastPossession] = now;
+    ctx.lastPossession = owner.teamIndex;
+  }
+
+  const baseTargets = buildTargets(state, tactics, ctx, owner, kickoff, pressFactor, inst);
   const shaped = kickoff
     ? baseTargets
     : applyTacticalShape(state, baseTargets, tactics, [ctx.teams[0].pressers, ctx.teams[1].pressers], offsideDepth);
-  const raw = applyCornerTargets(state, shaped);
+  const lockedIds = new Set<string>([...ctx.teams[0].pressers, ...ctx.teams[1].pressers]);
+  for (const id of [state.ball.ownerId, state.passTargetId]) if (id) lockedIds.add(id);
+  const instructed =
+    kickoff || !inst
+      ? shaped
+      : applyInstructionShape({
+          state,
+          targets: shaped,
+          effects: inst,
+          possession: ctx.lastPossession,
+          lockedIds,
+          offsideLimit: ctx.lastPossession === null ? PITCH_LENGTH : offsideDepth(state, ctx.lastPossession) - 0.5,
+        });
+  const raw = applyCornerTargets(state, instructed);
 
   // Penghalusan target: mencegah target berloncatan karena perubahan kecil antar tick.
   const smoothBlend = Math.min(1, dt * TARGET_SMOOTHING);
@@ -660,7 +690,9 @@ export function movePlayers(
     const gap = distance(player.pos, target);
     const isCarrier = player.id === state.ball.ownerId;
     const sprintMult = inst ? inst[player.teamIndex].movement.sprintBlend : 1;
-    const topSpeed = (isCarrier ? RUN_SPEED * 1.3 : gap > 10 ? SPRINT_SPEED : RUN_SPEED) * sprintMult;
+    const isRecovering = inst && ctx.lastPossession !== null && player.teamIndex !== ctx.lastPossession;
+    const recoveryMult = isRecovering ? inst[player.teamIndex].movement.recoveryBlend : 1;
+    const topSpeed = (isCarrier ? RUN_SPEED * 1.3 : gap > 10 ? SPRINT_SPEED : RUN_SPEED) * sprintMult * recoveryMult;
     const speed = topSpeed * Math.min(1, gap / ARRIVE_RADIUS);
     const push = separation(player, snapshot);
     const desiredX = gap > 0 ? ((target.x - player.pos.x) / gap) * speed + push.x : push.x;
