@@ -1,3 +1,4 @@
+// /match_menu/logic/tactical_shape.ts
 import type { MatchSimState, PlayerSimState, TeamIndex, TeamTactics, Vec2 } from "./simTypes";
 import { CENTER, PITCH_LENGTH, PITCH_WIDTH, clamp, distance, toDepth } from "./simMath";
 

@@ -1,3 +1,4 @@
+// /match_menu/logic/teamShape.ts
 import type { MatchSimState, PlayerSimState, TeamIndex, TeamTactics, Vec2 } from "./simTypes";
 import type { ResolvedInstructionEffects } from "./team_instructions";
 import { applyTacticalShape } from "./tactical_shape";

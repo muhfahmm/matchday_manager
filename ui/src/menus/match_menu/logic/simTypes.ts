@@ -1,3 +1,4 @@
+// /match_menu/logic/simTypes.ts
 import type { RuleEvent, RulesState } from "./rules_logic/ruleTypes";
 
 export interface Vec2 {

@@ -1,3 +1,4 @@
+// /match_menu/logic/team_instructions/types.ts
 import type { TeamTactics as PassingTactics } from "../passing_logic/types";
 
 // Daftar nilai menjadi sumber tunggal untuk tipe dan validasi

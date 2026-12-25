@@ -1,3 +1,4 @@
+// /match_menu/logic/matchEngine.ts
 /**
  * Match Simulation Engine (lapangan 2D 105m x 68m).
  * Murni dan deterministik: state + seed yang sama selalu memberi hasil yang sama.
@@ -44,9 +45,11 @@ export function resolveTactics(mentality: Mentality, shout: Shout): TeamTactics 
 
 export interface LineupSlotInput {
   id: string;
-  /** 0..100 dari gawang sendiri */
+  // /match_menu/logic/matchEngine.ts
+/** 0..100 dari gawang sendiri */
   depth: number;
-  /** 0..100 dari sisi kiri */
+  // /match_menu/logic/matchEngine.ts
+/** 0..100 dari sisi kiri */
   lateral: number;
 }
 
@@ -101,6 +104,7 @@ export function createMatchState(
   return state;
 }
 
+// /match_menu/logic/matchEngine.ts
 /** Satu tick simulasi (`dt` dalam detik). State masukan tidak dimutasi. */
 export function stepMatchSimulation(
   state: MatchSimState,
