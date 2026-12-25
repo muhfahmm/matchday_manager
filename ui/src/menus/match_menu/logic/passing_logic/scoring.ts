@@ -61,13 +61,32 @@ export function scorePassCandidates(
         tacticalBias += 0.18;
       }
       const inOwnHalf = passer.team === "home" ? passer.pos.x < 50 : passer.pos.x > 55;
+      const inFinalThird = passer.team === "home" ? passer.pos.x >= 70 : passer.pos.x <= 35;
       if (inOwnHalf && (c.kind === "short_through" || c.kind === "long_through") && c.interceptRisk > 0.3) {
         tacticalBias -= 0.15;
       }
+      if (inFinalThird) {
+        if (c.progressionGain < -6 && passer.pressure < 0.75) tacticalBias -= 0.35;
+        if (c.inBox || c.progressionGain > 2) tacticalBias += 0.22;
+      }
+
+      // Scanning ruang kosong: bonus besar untuk penerima bebas, penalti keras jika penerima dijaga ketat (< 3.5m)
+      const openSpaceBonus = Math.min(0.32, Math.max(0, c.closestDefenderDist - 2) * 0.045);
+      const markedReceiverPenalty =
+        c.closestDefenderDist < 3.5 ? (3.5 - c.closestDefenderDist) * 0.22 + 0.18 : 0;
+      const sameClusterPenalty =
+        passer.pressure > 0.45 && c.distance < 10 && c.closestDefenderDist < 4 ? 0.25 : 0;
 
       if (c.isOffsideSnapshot) tacticalBias -= 0.9;
 
-      const score = safety * 0.38 + progression * 0.28 + estimatedXa * 1.4 + tacticalBias;
+      const score =
+        safety * 0.38 +
+        progression * 0.28 +
+        estimatedXa * 1.4 +
+        openSpaceBonus -
+        markedReceiverPenalty -
+        sameClusterPenalty +
+        tacticalBias;
 
       return {
         ...c,

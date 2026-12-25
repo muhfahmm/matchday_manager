@@ -12,6 +12,12 @@ import { advanceRules } from "./rules_logic/rulesEngine";
 import { updateAdvantage } from "./rules_logic/fouls";
 import { startRestart } from "./rules_logic/restarts";
 import { createRulesState, LEAGUE_CONFIG, type CompetitionConfig } from "./rules_logic/ruleTypes";
+import {
+  DEFAULT_TEAM_INSTRUCTIONS,
+  resolveTeamInstructions,
+  type ResolvedInstructionEffects,
+  type TeamInstructions,
+} from "./team_instructions";
 
 export * from "./simTypes";
 export * from "./rules_logic/ruleTypes";
@@ -100,7 +106,8 @@ export function stepMatchSimulation(
   state: MatchSimState,
   dt: number,
   mentality: Mentality = "balanced",
-  shout: Shout = "encourage"
+  shout: Shout = "encourage",
+  instructions?: [TeamInstructions, TeamInstructions]
 ): MatchSimState {
   if (!Number.isFinite(dt) || dt <= 0) return state;
   const step = Math.min(dt, MAX_STEP_SECONDS);
@@ -127,9 +134,13 @@ export function stepMatchSimulation(
     if (timer <= 0) takeRestart(next, tactics);
     return next;
   }
-  movePlayers(next, step, tactics);
+  const inst: [ResolvedInstructionEffects, ResolvedInstructionEffects] = [
+    resolveTeamInstructions(instructions?.[0] ?? DEFAULT_TEAM_INSTRUCTIONS),
+    resolveTeamInstructions(instructions?.[1] ?? DEFAULT_TEAM_INSTRUCTIONS),
+  ];
+  movePlayers(next, step, tactics, inst);
   const carrier = next.players.find((p) => p.id === next.ball.ownerId);
-  if (carrier) actWithBall(next, carrier, step, tactics[carrier.teamIndex]);
+  if (carrier) actWithBall(next, carrier, step, tactics[carrier.teamIndex], inst[carrier.teamIndex]);
   else moveLooseBall(next, step, tactics);
   updateAdvantage(next, step);
   return next;

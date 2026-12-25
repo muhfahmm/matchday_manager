@@ -1,4 +1,5 @@
 import type { MatchEventType, MatchSimState, PlayerSimState, TeamTactics, Vec2 } from "./simTypes";
+import type { ResolvedInstructionEffects } from "./team_instructions";
 import {
     CENTER, PITCH_LENGTH, PITCH_WIDTH,
     attackDirection, clamp, distance, distanceToSegment, goalCenter, nextRandom, toDepth,
@@ -15,6 +16,7 @@ import { judgeHandball, judgeTackle } from "./rules_logic/fouls";
 import { resolveOffside, snapshotOffside } from "./rules_logic/offside";
 import { handleBoundary } from "./rules_logic/rulesEngine";
 import { cornerTarget, penaltySpot, startRestart } from "./rules_logic/restarts";
+import { resolveCornerFlight, startCornerFlight } from "./rules_logic/cornerFlight";
 import { penaltyConversionChance } from "./rules_logic/shootout";
 
 const PASS_SPEED = 20;
@@ -136,7 +138,13 @@ function toPassingPlayer(p: PlayerSimState, offsideLineX: number, opponents: Pla
     };
 }
 
-export function actWithBall(state: MatchSimState, carrier: PlayerSimState, dt: number, tactics: TeamTactics): void {
+export function actWithBall(
+    state: MatchSimState,
+    carrier: PlayerSimState,
+    dt: number,
+    tactics: TeamTactics,
+    inst?: ResolvedInstructionEffects
+): void {
     state.ball.pos = {
         x: clamp(carrier.pos.x + attackDirection(carrier.teamIndex) * 0.8, 0, PITCH_LENGTH),
         y: carrier.pos.y,
@@ -155,12 +163,16 @@ export function actWithBall(state: MatchSimState, carrier: PlayerSimState, dt: n
     // Hard shot gate: wajib di final third, batas jarak absolut (28m di flank, <=35m di tengah), tolak sudut sempit & koridor tertutup
     const inFinalThird = toDepth(carrier.pos.x, carrier.teamIndex) >= 68;
     const onFlank = Math.abs(carrier.pos.y - CENTER.y) > 20;
-    const maxShotDist = onFlank ? 28 : Math.min(tactics.shootingRange, MAX_SHOT_DISTANCE);
+    const maxDistBonus = inst?.decision.maxShotDistBonus ?? 0;
+    const maxShotDist = (onFlank ? 28 : Math.min(tactics.shootingRange, MAX_SHOT_DISTANCE)) + maxDistBonus;
     const tightAngle = angleDeg > 62 && range > 10;
     const heavilyBlocked = blockersCount >= 2 || (blockersCount >= 1 && range > 18);
     const isolatedLongShot = range > 28 && isPressed;
     const canShoot = inFinalThird && range <= maxShotDist && !tightAngle && !heavilyBlocked && !isolatedLongShot;
-    const shotRate = canShoot ? (range < 16 ? CLOSE_SHOT_RATE : LONG_SHOT_RATE) * (blockersCount > 0 ? 0.35 : 1) : 0;
+    const xgMult = inst?.decision.minXgMultiplier ?? 1;
+    const shotRate = canShoot
+        ? ((range < 16 ? CLOSE_SHOT_RATE : LONG_SHOT_RATE) * (blockersCount > 0 ? 0.35 : 1)) / xgMult
+        : 0;
     if (shotRate > 0 && nextRandom(state) < dt * shotRate) {
         const corner = { x: goal.x, y: CENTER.y + (nextRandom(state) - 0.5) * 7 };
         kick(state, carrier, corner, SHOT_SPEED, tactics.passError + range * 0.08);
@@ -168,15 +180,21 @@ export function actWithBall(state: MatchSimState, carrier: PlayerSimState, dt: n
         return;
     }
 
+    const nearTouchline = Math.min(carrier.pos.y, PITCH_WIDTH - carrier.pos.y) < 10;
+    const pressersNearby = state.players.filter(
+        (p) => p.teamIndex !== carrier.teamIndex && distance(p.pos, carrier.pos) < 6
+    ).length;
+    const touchlineTrap = nearTouchline && pressersNearby >= 2;
+
     const tracked = carrierHoldSince.get(state);
     if (!tracked || tracked.id !== carrier.id) {
         carrierHoldSince.set(state, { id: carrier.id, since: state.elapsedSeconds });
     }
     const heldFor = state.elapsedSeconds - (carrierHoldSince.get(state)?.since ?? state.elapsedSeconds);
-    const forcePass = heldFor >= (isPressed ? 1.4 : 2.2);
+    const forcePass = heldFor >= (touchlineTrap ? 1.0 : isPressed ? 1.4 : 2.2);
 
-    // Carry-to-pass timer: evaluasi operan lebih cepat agar tidak uncontested carry terlalu lama
-    if (!forcePass && nextRandom(state) >= dt * (isPressed ? 3 : 1.6)) return;
+    // Carry-to-pass timer: evaluasi operan lebih cepat agar tidak terjebak di touchline
+    if (!forcePass && nextRandom(state) >= dt * (touchlineTrap ? 3.5 : isPressed ? 3 : 1.6)) return;
 
     const lineX = offsideDepth(state, carrier.teamIndex);
     const rawOpps = state.players.filter((p) => p.teamIndex !== carrier.teamIndex);
@@ -187,11 +205,12 @@ export function actWithBall(state: MatchSimState, carrier: PlayerSimState, dt: n
 
     if (mates.length === 0) return;
     const counterActive = isCounterAttack(state, carrier.teamIndex);
+    const basePassing = inst?.decision.passingTactics ?? DEFAULT_PASSING_TACTICS;
     const passingTactics: PassingTactics = counterActive
-        ? { ...DEFAULT_PASSING_TACTICS, directness: "direct", tempo: "high", moreRiskyPasses: true }
-        : DEFAULT_PASSING_TACTICS;
+        ? { ...basePassing, directness: "direct", tempo: "high", moreRiskyPasses: true }
+        : basePassing;
 
-    const { execution } = runPassingTick({
+    const { chosen, execution } = runPassingTick({
         matchSeed: state.randomSeed,
         tick: Math.round(state.elapsedSeconds * 10),
         passer,
@@ -200,6 +219,11 @@ export function actWithBall(state: MatchSimState, carrier: PlayerSimState, dt: n
         tactics: passingTactics,
         metrics: PASSING_METRICS,
     });
+    // Jangan paksa umpan jika risiko intersepsi sangat tinggi (> 0.72), lebih baik tahan/dribble
+    if (chosen.kind !== "clearance" && chosen.interceptRisk > 0.72) {
+        carrierHoldSince.set(state, { id: carrier.id, since: state.elapsedSeconds - 0.8 });
+        return;
+    }
     snapshotOffside(state, carrier);
     notifyPass(state, carrier.id);
     kick(state, carrier, execution.actualEndPos, execution.speed, 0.5);
@@ -242,6 +266,7 @@ export function moveLooseBall(state: MatchSimState, dt: number, tactics: [TeamTa
     };
     const lastTeam = state.lastTouchTeam;
     if (attemptSave(state, previous) || handleBoundary(state)) return;
+    if (resolveCornerFlight(state, { kick, takeControl, emit })) return;
     if (state.kickerLockSeconds > KICKER_LOCK_SECONDS - LAUNCH_SECONDS) return;
 
     const isFastShot = Math.hypot(state.ball.vel.x, state.ball.vel.y) > 22;
@@ -302,7 +327,11 @@ export function takeRestart(state: MatchSimState, tactics: [TeamTactics, TeamTac
     takeControl(state, taker, 0);
     if (restart.kind === "CornerKick" && restart.routine) {
         const target = cornerTarget(team, restart.routine, restart.spot);
-        kick(state, taker, target, clamp(distance(taker.pos, target) * BALL_FRICTION + 9, 10, PASS_SPEED), 4);
+        const speed =
+            restart.routine === "Short"
+                ? clamp(distance(taker.pos, target) * BALL_FRICTION + 9, 10, PASS_SPEED)
+                : startCornerFlight(state, team, restart.routine, restart.spot, target, BALL_FRICTION);
+        kick(state, taker, target, speed, restart.routine === "Short" ? 4 : 2);
         emit(state, "pass", taker);
         return;
     }

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "../../../i18n/useTranslation";
 import { CustomSelect } from "../../../components/CustomSelect";
+import { TacticsTab } from "../../4career-hub/tactics/TacticsTab";
 import { displayName, type TeamLineup } from "../matchLineup";
 import { PitchLines } from "./PitchLines";
 import { useMatchSimulation } from "../logic/useMatchSimulation";
@@ -85,6 +86,7 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
   const [running, setRunning] = useState(true);
   const [mentality, setMentality] = useState("balanced");
   const [shout, setShout] = useState("encourage");
+  const [showInstructions, setShowInstructions] = useState(false);
   const [home, away] = teams;
 
   const toSlots = (side: MatchSide) =>
@@ -102,6 +104,28 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
       running,
     });
 
+  if (showInstructions) {
+    return (
+      <div className="flex h-screen w-screen flex-col gap-3 bg-canvas p-4 text-ink">
+        <div className="flex items-center justify-between rounded-menu border border-hairline bg-surface px-4 py-2">
+          <button
+            type="button"
+            onClick={() => setShowInstructions(false)}
+            className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent"
+          >
+            &larr; Back to Match
+          </button>
+          <span className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+            {t.smInstructions ?? "Team Instructions"}
+          </span>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <TacticsTab players={[]} onlyTeamInstructions />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-full w-full flex-col gap-4 overflow-hidden bg-canvas p-5">
       {/* Bar atas */}
@@ -115,6 +139,10 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
           </button>
           <button
             type="button"
+            onClick={() => {
+              setRunning(false);
+              setShowInstructions(true);
+            }}
             className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-accent-bright hover:border-accent"
           >
             {t.smInstructions ?? "Instructions"}
@@ -215,7 +243,29 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
                 const color = sIdx === 0 ? HOME_COLOR : AWAY_COLOR;
                 const isUser =
                   side.name.toLowerCase() === userClubName.toLowerCase();
-                return (
+                if (showInstructions) {
+    return (
+      <div className="flex h-screen w-screen flex-col gap-3 bg-canvas p-4 text-ink">
+        <div className="flex items-center justify-between rounded-menu border border-hairline bg-surface px-4 py-2">
+          <button
+            type="button"
+            onClick={() => setShowInstructions(false)}
+            className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent"
+          >
+            &larr; Back to Match
+          </button>
+          <span className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+            {t.smInstructions ?? "Team Instructions"}
+          </span>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <TacticsTab players={[]} onlyTeamInstructions />
+        </div>
+      </div>
+    );
+  }
+
+  return (
                   <g
                     key={`${sIdx}-${entry.player.id}`}
                     transform={`translate(${pos.x}, ${pos.y})`}

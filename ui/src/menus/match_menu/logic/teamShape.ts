@@ -1,4 +1,7 @@
 import type { MatchSimState, PlayerSimState, TeamIndex, TeamTactics, Vec2 } from "./simTypes";
+import type { ResolvedInstructionEffects } from "./team_instructions";
+import { applyTacticalShape } from "./tactical_shape";
+import { applyCornerTargets } from "./rules_logic/cornerFlight";
 import { CENTER, PITCH_LENGTH, PITCH_WIDTH, attackDirection, clamp, distance, goalCenter, toDepth } from "./simMath";
 
 const TEAMMATE_SPACING = 3.5;
@@ -21,7 +24,7 @@ const HANDOFF_MARGIN = 3;
 const LOW_BLOCK_ENTER = 0.6;
 const LOW_BLOCK_EXIT = 0.66;
 /** Kecepatan penghalusan target per detik. Makin besar makin responsif, makin kecil makin stabil. */
-const TARGET_SMOOTHING = 3;
+const TARGET_SMOOTHING = 5;
 
 type Duty = "GK" | "CB" | "BPCB" | "FB" | "IFB" | "DM" | "CM" | "MEZ" | "W" | "FW" | "FALSE9" | "TM";
 type RunKind = "OVERLAP" | "UNDERLAP" | "DECOY" | "THIRD_MAN" | "BLIND_SIDE" | "SUPPORT";
@@ -61,11 +64,11 @@ const DUTY_SHAPE: Record<Duty, { depth: number; width: number }> = {
 
 /** Offset run relatif terhadap pembawa bola, sehingga run ikut bergerak bersama bola. */
 const RUN_OFFSET: Record<RunKind, (side: number, index: number) => Offset> = {
-  OVERLAP: (s) => ({ dd: 9, dy: s * 12 }),        // overlap di luar sayap
-  UNDERLAP: (s) => ({ dd: 7, dy: -s * 6 }),       // underlap di dalam sayap
-  DECOY: (s) => ({ dd: 14, dy: -s * 4 }),         // umpan palsu untuk menarik bek tengah
-  THIRD_MAN: (s) => ({ dd: 11, dy: -s * 10 }),    // third-man run setelah operan
-  BLIND_SIDE: (s) => ({ dd: 16, dy: -s * 18 }),   // drift ke tiang jauh
+  OVERLAP: (s) => ({ dd: 12, dy: s * 16 }),        // overlap di luar sayap
+  UNDERLAP: (s) => ({ dd: 11, dy: -s * 12 }),      // underlap di half-space terbuka
+  DECOY: (s) => ({ dd: 16, dy: -s * 4 }),          // umpan palsu untuk menarik bek tengah
+  THIRD_MAN: (s) => ({ dd: 13, dy: -s * 10 }),     // third-man run setelah operan
+  BLIND_SIDE: (s) => ({ dd: 16, dy: -s * 18 }),    // drift ke tiang jauh
   SUPPORT: (_s, i) => ({ dd: 7, dy: (i === 0 ? -1 : 1) * 11 }), // segitiga dukungan
 };
 
@@ -185,7 +188,10 @@ function formationTarget(
 
   // Menyerang: seluruh lini naik ke depan dan memakai offset peran.
   // Bertahan: blok rendah menurunkan garis, blok menengah memakai posisi dasar.
-  const lineShift = attacking ? 19 + shape.depth : block === "low" ? -4 : 0;
+  const isBallSideFb =
+    attacking && player.role === "DF" && lateralWidth(player.basePos.y) > 12 && sideOf(player.basePos.y) === sideOf(state.ball.pos.y);
+  const fbAttackBoost = isBallSideFb && ballDepth > CENTER.x ? 10 : 0;
+  const lineShift = (attacking ? 19 + shape.depth : block === "low" ? -4 : 0) + fbAttackBoost;
   const rawDepth = baseDepth + (ballDepth - CENTER.x) * 0.42 + lineShift + tactics.lineShift;
 
   // Batas minimum kedalaman per peran agar bek & gelandang tidak menumpuk di kotak penalti
@@ -198,12 +204,12 @@ function formationTarget(
         : 16
       : player.role === "MF"
       ? attacking
-        ? Math.max(34, ballDepth - 10)
+        ? Math.max(ballDepth > 55 ? ballDepth - 6 : 34, ballDepth - 10)
         : block === "low" && ballDepth < 18
         ? 19
         : 24
       : attacking
-      ? 48
+      ? Math.max(48, ballDepth > 55 ? ballDepth + 4 : 48)
       : 32;
 
   // Bertahan dengan blok rendah lebih rapat secara lateral (kompaktness antar lini).
@@ -239,7 +245,6 @@ function updateBlocks(state: MatchSimState, ctx: Ctx, owner: PlayerSimState | un
 function planRuns(state: MatchSimState, ctx: Ctx, owner: PlayerSimState | undefined): void {
   if (!owner) {
     ctx.intents.clear();
-    ctx.ownerTeam = null;
     return;
   }
   const team = owner.teamIndex;
@@ -614,7 +619,12 @@ function separation(player: PlayerSimState, players: PlayerSimState[]): Vec2 {
   return push;
 }
 
-export function movePlayers(state: MatchSimState, dt: number, tactics: [TeamTactics, TeamTactics]): void {
+export function movePlayers(
+  state: MatchSimState,
+  dt: number,
+  tactics: [TeamTactics, TeamTactics],
+  inst?: [ResolvedInstructionEffects, ResolvedInstructionEffects]
+): void {
   const ctx = ctxOf(state);
   ctx.elapsed += dt;
   const now = ctx.elapsed;
@@ -627,7 +637,11 @@ export function movePlayers(state: MatchSimState, dt: number, tactics: [TeamTact
   if (kickoff) ctx.intents.clear();
   else planRuns(state, ctx, owner);
 
-  const raw = buildTargets(state, tactics, ctx, owner, kickoff, pressFactor);
+  const baseTargets = buildTargets(state, tactics, ctx, owner, kickoff, pressFactor);
+  const shaped = kickoff
+    ? baseTargets
+    : applyTacticalShape(state, baseTargets, tactics, [ctx.teams[0].pressers, ctx.teams[1].pressers], offsideDepth);
+  const raw = applyCornerTargets(state, shaped);
 
   // Penghalusan target: mencegah target berloncatan karena perubahan kecil antar tick.
   const smoothBlend = Math.min(1, dt * TARGET_SMOOTHING);
@@ -644,7 +658,8 @@ export function movePlayers(state: MatchSimState, dt: number, tactics: [TeamTact
     const target = targets.get(player.id) ?? player.basePos;
     const gap = distance(player.pos, target);
     const isCarrier = player.id === state.ball.ownerId;
-    const topSpeed = isCarrier ? RUN_SPEED * 1.3 : gap > 10 ? SPRINT_SPEED : RUN_SPEED;
+    const sprintMult = inst ? inst[player.teamIndex].movement.sprintBlend : 1;
+    const topSpeed = (isCarrier ? RUN_SPEED * 1.3 : gap > 10 ? SPRINT_SPEED : RUN_SPEED) * sprintMult;
     const speed = topSpeed * Math.min(1, gap / ARRIVE_RADIUS);
     const push = separation(player, snapshot);
     const desiredX = gap > 0 ? ((target.x - player.pos.x) / gap) * speed + push.x : push.x;

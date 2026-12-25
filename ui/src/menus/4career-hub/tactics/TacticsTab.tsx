@@ -8,6 +8,7 @@ interface TacticsTabProps {
   players: PlayerRow[];
   defaultFormation?: string;
   onSaveToTeamSheet?: (formation: string) => void;
+  onlyTeamInstructions?: boolean;
 }
 
 type TacticsSubTab =
@@ -269,10 +270,11 @@ export function TacticsTab({
   players,
   defaultFormation = "4-2-3-1",
   onSaveToTeamSheet,
+  onlyTeamInstructions = false,
 }: TacticsTabProps) {
   const t = useTranslation("career-hub");
   const tt = t.tacticsTab;
-  const [subTab, setSubTab] = useState<TacticsSubTab>("pitch");
+  const [subTab, setSubTab] = useState<TacticsSubTab>(onlyTeamInstructions ? "team" : "pitch");
   const [formation, setFormation] = useState(
     FORMATIONS[defaultFormation] ? defaultFormation : "4-2-3-1"
   );
@@ -492,6 +494,7 @@ export function TacticsTab({
     >
       {/* Header + Sub-Tabs */}
       <section className="rounded-menu border border-hairline bg-surface p-4">
+      {!onlyTeamInstructions && (<>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <h2 className="text-base font-extrabold text-accent-bright">
@@ -572,6 +575,7 @@ export function TacticsTab({
             </button>
           ))}
         </div>
+      </>)}
       </section>
 
       {/* Main Content */}
@@ -838,7 +842,7 @@ export function TacticsTab({
                   <button
                     key={preset.id}
                     type="button"
-                    onClick={() => setPendingStylePreset(isPending ? null : preset)}
+                    onClick={() => applyPreset(preset)}
                     className={`cursor-pointer rounded-menu border px-3 py-1.5 font-semibold transition ${
                       isActive
                         ? "border-accent bg-accent text-white"
