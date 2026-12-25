@@ -288,7 +288,7 @@ export function TacticsTab({
   
   const [pendingStylePreset, setPendingStylePreset] = useState<TacticalPreset | null>(null);
   const instructions = useTeamInstructions();
-  const { width, tempo, passing, pressing, defLine, defendingBlock = "Medium", buildUp, workBallIntoBox, shootOnSight, creativity, attackingArea, flankRun, finalThirdDelivery } = instructions;
+  const { width, tempo, passing, pressing, transitionWin = "Balanced", defLine, defendingBlock = "Medium", buildUp, workBallIntoBox, shootOnSight, creativity, attackingArea, flankRun, finalThirdDelivery } = instructions;
   const setWidth = (value: string | boolean) => updateTeamInstructions({ width: value });
   const setTempo = (value: string | boolean) => updateTeamInstructions({ tempo: value });
   const setPassing = (value: string | boolean) => updateTeamInstructions({ passing: value });
@@ -1028,6 +1028,18 @@ export function TacticsTab({
                 {INSTRUCTION_OPTIONS.pressing.map((option) => (
                     <option key={option}>{option}</option>
                   ))}
+              </select>
+            </div>
+            <div className="mt-3">
+              <span className="mb-1 block text-ink-muted">When Possession Won</span>
+              <select
+                value={transitionWin}
+                onChange={(e) => updateTeamInstructions({ transitionWin: e.target.value })}
+                className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
+              >
+                {INSTRUCTION_OPTIONS.transitionWin.map((option) => (
+                  <option key={option}>{option}</option>
+                ))}
               </select>
             </div>
           </div>

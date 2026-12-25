@@ -7,6 +7,7 @@ export const INSTRUCTION_OPTIONS = {
   tempo: ["Patient", "Standard", "High"],
   passing: ["Shorter", "Mixed", "Direct"],
   pressing: ["Counter-Press", "Regroup"],
+  transitionWin: ["Counter-Attack", "Balanced", "Hold Shape"],
   defLine: ["Low", "Standard", "High"],
   defendingBlock: ["Low", "Medium", "High"],
   buildUp: ["Play Out From Defence", "Mixed"],
@@ -35,6 +36,7 @@ export interface TeamInstructions {
   tempo: TempoOption;
   passing: PassingOption;
   pressing: PressingOption;
+  transitionWin?: OptionOf<"transitionWin">;
   defLine: DefLineOption;
   defendingBlock?: DefendingBlockOption;
   buildUp: BuildUpOption;
@@ -51,6 +53,7 @@ export const DEFAULT_TEAM_INSTRUCTIONS: Readonly<TeamInstructions> = Object.free
   tempo: "Standard",
   passing: "Mixed",
   pressing: "Regroup",
+  transitionWin: "Balanced",
   defLine: "Standard",
   defendingBlock: "Medium",
   buildUp: "Mixed",
@@ -98,6 +101,7 @@ export interface ResolvedInstructionEffects {
     counterPressSeconds: number;
     pressers: number;
     pressersDelta: number;
+    transitionWin: OptionOf<"transitionWin">;
     shadowCovers: number;
     recoveryBlend: number;
     fatigueDrainScale: number;

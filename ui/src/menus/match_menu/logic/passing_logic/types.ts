@@ -57,6 +57,9 @@ export interface TeamTactics {
   moreRiskyPasses: boolean;
   takeFewerRisks: boolean;
   offsideEnabled: boolean;
+  focusWeight?: number;
+  crossBias?: number;
+  cutbackBias?: number;
 }
 
 export interface PassCandidate {

@@ -2,6 +2,16 @@
 import type { MatchSimState, PlayerSimState, TeamIndex, TeamTactics, Vec2 } from "./simTypes";
 import type { ResolvedInstructionEffects } from "./team_instructions";
 import { applyTacticalShape } from "./tactical_shape";
+import { applyCounterRuns, limitCounterPressers } from "./transitionShape";
+
+const DEEP_COUNTER = { ballDepth: 72, opponentsAhead: 6 };
+const NORMAL_COUNTER = { ballDepth: 62, opponentsAhead: 4 };
+
+// Detik sejak tim merebut bola.
+export function secondsSinceGain(state: MatchSimState, team: TeamIndex): number {
+  const ctx = ctxOf(state);
+  return ctx.elapsed - ctx.lostAt[team === 0 ? 1 : 0];
+}
 import { applyInstructionShape } from "./instructionShape";
 import { applyCornerTargets } from "./rules_logic/cornerFlight";
 import { CENTER, PITCH_LENGTH, PITCH_WIDTH, attackDirection, clamp, distance, goalCenter, toDepth } from "./simMath";
@@ -33,7 +43,7 @@ type RunKind = "OVERLAP" | "UNDERLAP" | "DECOY" | "THIRD_MAN" | "BLIND_SIDE" | "
 type Block = "mid" | "low";
 interface Offset { dd: number; dy: number }
 interface Intent extends Offset { kind: RunKind }
-interface TeamCtx { block: Block; pressers: string[] }
+interface TeamCtx { block: Block; pressers: string[]; committed: number }
 interface Ctx {
   elapsed: number;
   kickoffUntil: number;
@@ -89,7 +99,7 @@ function ctxOf(state: MatchSimState): Ctx {
       counterUntil: 0,
       nextPlanAt: 0,
       intents: new Map(),
-      teams: [{ block: "mid", pressers: [] }, { block: "mid", pressers: [] }],
+      teams: [{ block: "mid", pressers: [], committed: 1 }, { block: "mid", pressers: [], committed: 1 }],
       passFrom: null,
       passAt: -Infinity,
       smoothed: new Map(),
@@ -250,7 +260,12 @@ function updateBlocks(state: MatchSimState, ctx: Ctx, owner: PlayerSimState | un
 
 // ---------- off-ball runs ----------
 
-function planRuns(state: MatchSimState, ctx: Ctx, owner: PlayerSimState | undefined): void {
+function planRuns(
+  state: MatchSimState,
+  ctx: Ctx,
+  owner: PlayerSimState | undefined,
+  inst?: [ResolvedInstructionEffects, ResolvedInstructionEffects]
+): void {
   if (!owner) {
     ctx.intents.clear();
     return;
@@ -273,7 +288,9 @@ function planRuns(state: MatchSimState, ctx: Ctx, owner: PlayerSimState | undefi
     const oppsBehind = state.players.filter(
       (p) => p.teamIndex !== team && p.role !== "GK" && toDepth(p.pos.x, team) > ballDepth
     ).length;
-    if (ballDepth < 62 && oppsBehind <= 4) {
+    const style = inst?.[team].movement.transitionWin ?? "Balanced";
+    const limit = style === "Counter-Attack" ? DEEP_COUNTER : NORMAL_COUNTER;
+    if (style !== "Hold Shape" && ballDepth < limit.ballDepth && oppsBehind <= limit.opponentsAhead) {
       ctx.counterTeam = team;
       ctx.counterUntil = now + 5.0;
     } else {
@@ -390,7 +407,8 @@ function addPressing(
   count: number,
   ctx: Ctx,
   targets: Map<string, Vec2>,
-  pressFactor: number
+  pressFactor: number,
+  isCounterPressing = false
 ): void {
   const ownGoal = goalCenter(team === 0 ? 1 : 0);
   const ball = state.ball.pos;
@@ -398,13 +416,18 @@ function addPressing(
   const distToGoal = Math.max(0.1, distance(ball, ownGoal));
   const windowBucket = Math.floor(ctx.elapsed / 1.5);
 
-  choosePressers(state, team, count, ctx).forEach((id, index) => {
+  let presserIds = choosePressers(state, team, count, ctx);
+  if (isCounterPressing) {
+    presserIds = limitCounterPressers(presserIds, state.players, ball);
+    ctx.teams[team].pressers = presserIds;
+  }
+  presserIds.forEach((id, index) => {
     const base = targets.get(id);
     if (!base) return;
 
     // Keputusan deterministik stabil per 1.5 detik: pressing vs membayangi
     const hash = ((windowBucket * 31 + team * 17 + index * 13) % 100) / 100;
-    const shouldPress = hash < pressProbability(ballDepth, index, count);
+    const shouldPress = isCounterPressing || hash < pressProbability(ballDepth, index, count);
 
     let target: Vec2;
     if (shouldPress) {
@@ -434,7 +457,8 @@ function addPassingLaneShade(
   owner: PlayerSimState,
   pressers: string[],
   targets: Map<string, Vec2>,
-  pressFactor: number
+  pressFactor: number,
+  isCounterPressing = false
 ): void {
   const openMates = state.players
     .filter((p) => p.teamIndex === owner.teamIndex && p.id !== owner.id && p.role !== "GK")
@@ -583,7 +607,8 @@ function buildTargets(
   const defending: TeamIndex = owner.teamIndex === 0 ? 1 : 0;
   const lostFor = ctx.elapsed - ctx.lostAt[defending];
   const isCounterPressing = lostFor < (inst?.[defending].movement.counterPressSeconds ?? 0);
-  addPressing(state, defending, tactics[defending].pressers + (isCounterPressing ? 1 : 0), ctx, targets, pressFactor);
+  addPressing(state, defending, tactics[defending].pressers + (isCounterPressing ? 1 : 0), ctx, targets, pressFactor, isCounterPressing);
+  ctx.teams[defending].committed = isCounterPressing ? ctx.teams[defending].pressers.length : 1;
   const movement = inst?.[defending].movement;
   const leash = { mf: movement?.maxLeashMf ?? 8, df: movement?.maxLeashDf ?? 4.5 };
   addPassingLaneShade(leash, state, defending, owner, ctx.teams[defending].pressers, targets, pressFactor);
@@ -648,7 +673,7 @@ export function movePlayers(
 
   updateBlocks(state, ctx, owner);
   if (kickoff) ctx.intents.clear();
-  else planRuns(state, ctx, owner);
+  else planRuns(state, ctx, owner, inst);
 
   if (owner && ctx.lastPossession !== owner.teamIndex) {
     if (ctx.lastPossession !== null) ctx.lostAt[ctx.lastPossession] = now;
@@ -658,8 +683,20 @@ export function movePlayers(
   const baseTargets = buildTargets(state, tactics, ctx, owner, kickoff, pressFactor, inst);
   const shaped = kickoff
     ? baseTargets
-    : applyTacticalShape(state, baseTargets, tactics, [ctx.teams[0].pressers, ctx.teams[1].pressers], offsideDepth);
-  const lockedIds = new Set<string>([...ctx.teams[0].pressers, ...ctx.teams[1].pressers]);
+    : applyTacticalShape(
+        state,
+        baseTargets,
+        tactics,
+        [ctx.teams[0].pressers, ctx.teams[1].pressers],
+        offsideDepth,
+        [0, 1].map((team) => ({
+          committed: ctx.teams[team].committed,
+          isRegroup: inst?.[team].movement.counterPressSeconds === 0,
+        }))
+      );
+  const lockedIds = new Set<string>(
+    ctx.lastPossession === null ? [] : ctx.teams[ctx.lastPossession === 0 ? 1 : 0].pressers
+  );
   for (const id of [state.ball.ownerId, state.passTargetId]) if (id) lockedIds.add(id);
   const instructed =
     kickoff || !inst
@@ -672,7 +709,14 @@ export function movePlayers(
           lockedIds,
           offsideLimit: ctx.lastPossession === null ? PITCH_LENGTH : offsideDepth(state, ctx.lastPossession) - 0.5,
         });
-  const raw = applyCornerTargets(state, instructed);
+  const attacker = ctx.lastPossession;
+  const isBreaking =
+    !kickoff && attacker !== null && isCounterAttack(state, attacker) &&
+    inst?.[attacker].movement.transitionWin === "Counter-Attack";
+  const countered = isBreaking
+    ? applyCounterRuns(state.players, attacker, state.ball.pos, offsideDepth(state, attacker) - 0.5, lockedIds, instructed)
+    : instructed;
+  const raw = applyCornerTargets(state, countered);
 
   // Penghalusan target: mencegah target berloncatan karena perubahan kecil antar tick.
   const smoothBlend = Math.min(1, dt * TARGET_SMOOTHING);

@@ -5,7 +5,7 @@ import {
     CENTER, PITCH_LENGTH, PITCH_WIDTH,
     attackDirection, clamp, distance, distanceToSegment, goalCenter, nextRandom, toDepth,
 } from "./simMath";
-import { isCounterAttack, notifyPass, offsideDepth } from "./teamShape";
+import { isCounterAttack, notifyPass, offsideDepth, secondsSinceGain } from "./teamShape";
 import { MAX_SHOT_DISTANCE } from "./goal_chances/shotDecision";
 import {
     createPassingMetrics,
@@ -20,6 +20,7 @@ import { cornerTarget, penaltySpot, startRestart } from "./rules_logic/restarts"
 import { resolveCornerFlight, startCornerFlight } from "./rules_logic/cornerFlight";
 import { penaltyConversionChance } from "./rules_logic/shootout";
 import { blockDeflection, isClearanceAllowed } from "./ballSafety";
+import { endGoalKickFlight, goalKickPhase, pickAerialWinner, planGoalKick, startGoalKickFlight } from "./goalKick";
 
 const PASS_SPEED = 20;
 const SHOT_SPEED = 28;
@@ -42,6 +43,7 @@ function emit(state: MatchSimState, type: MatchEventType, player: PlayerSimState
 }
 
 function takeControl(state: MatchSimState, player: PlayerSimState, holdSeconds: number): void {
+    endGoalKickFlight(state.memoryKey);
     state.ball = { pos: { ...player.pos }, vel: { x: 0, y: 0 }, ownerId: player.id };
     state.holdSeconds = player.role === "GK" ? Math.max(holdSeconds, 1.8) : holdSeconds;
     state.lastTouchTeam = player.teamIndex;
@@ -49,6 +51,7 @@ function takeControl(state: MatchSimState, player: PlayerSimState, holdSeconds: 
 }
 
 function kick(state: MatchSimState, kicker: PlayerSimState, target: Vec2, speed: number, error: number): void {
+    endGoalKickFlight(state.memoryKey);
     const aimX = target.x + (nextRandom(state) - 0.5) * error;
     const aimY = target.y + (nextRandom(state) - 0.5) * error;
     const length = Math.max(0.1, Math.hypot(aimX - kicker.pos.x, aimY - kicker.pos.y));
@@ -107,6 +110,7 @@ const DEFAULT_PASSING_TACTICS: PassingTactics = {
 };
 
 const PASSING_METRICS = createPassingMetrics();
+const HOLD_SHAPE_SECONDS = 4;
 const carrierHoldSince = new WeakMap<object, { id: string; since: number }>();
 
 function toPassingPlayer(p: PlayerSimState, offsideLineX: number, opponents: PlayerSimState[]): PassingPlayer {
@@ -170,7 +174,9 @@ export function actWithBall(
     const heavilyBlocked = blockersCount >= 2 || (blockersCount >= 1 && range > 18);
     const isolatedLongShot = range > 28 && isPressed;
     const canShoot = inFinalThird && range <= maxShotDist && !tightAngle && !heavilyBlocked && !isolatedLongShot;
-    const xgMult = inst?.decision.minXgMultiplier ?? 1;
+    const isOutsideBox = toDepth(carrier.pos.x, carrier.teamIndex) < 88.5 || Math.abs(carrier.pos.y - CENTER.y) > 20.16;
+    const xgMult =
+        (isOutsideBox ? inst?.decision.outsideBoxMinXgMultiplier : inst?.decision.minXgMultiplier) ?? 1;
     const shotRate = canShoot
         ? ((range < 16 ? CLOSE_SHOT_RATE : LONG_SHOT_RATE) * (blockersCount > 0 ? 0.35 : 1)) / xgMult
         : 0;
@@ -206,10 +212,22 @@ export function actWithBall(
 
     if (mates.length === 0) return;
     const counterActive = isCounterAttack(state, carrier.teamIndex);
-    const basePassing = inst?.decision.passingTactics ?? DEFAULT_PASSING_TACTICS;
+    const basePassing: PassingTactics = inst
+        ? {
+              ...inst.decision.passingTactics,
+              focusWeight: inst.decision.focusWeight,
+              crossBias: inst.decision.crossBias,
+              cutbackBias: inst.decision.cutbackBias,
+          }
+        : DEFAULT_PASSING_TACTICS;
+    const isHoldingShape =
+        inst?.movement.transitionWin === "Hold Shape" &&
+        secondsSinceGain(state, carrier.teamIndex) < HOLD_SHAPE_SECONDS;
     const passingTactics: PassingTactics = counterActive
         ? { ...basePassing, directness: "direct", tempo: "high", moreRiskyPasses: true }
-        : basePassing;
+        : isHoldingShape
+          ? { ...basePassing, directness: "short", tempo: "low", moreRiskyPasses: false, takeFewerRisks: true }
+          : basePassing;
 
     const { chosen, execution } = runPassingTick({
         matchSeed: state.randomSeed,
@@ -270,6 +288,18 @@ export function moveLooseBall(state: MatchSimState, dt: number, tactics: [TeamTa
     };
     const lastTeam = state.lastTouchTeam;
     if (attemptSave(state, previous) || handleBoundary(state)) return;
+    const flight = goalKickPhase(state.memoryKey, state.elapsedSeconds);
+    if (flight === "airborne") return;
+    if (flight === "landing") {
+        endGoalKickFlight(state.memoryKey);
+        const winner = pickAerialWinner(state.players, state.ball.pos, () => nextRandom(state));
+        // Tanpa peserta duel, bola diteruskan sebagai bola liar.
+        if (winner) {
+            takeControl(state, winner, tactics[winner.teamIndex].holdSeconds);
+            if (winner.teamIndex !== lastTeam) emit(state, "interception", winner);
+            return;
+        }
+    }
     if (resolveCornerFlight(state, { kick, takeControl, emit })) return;
     if (state.kickerLockSeconds > KICKER_LOCK_SECONDS - LAUNCH_SECONDS) return;
 
@@ -301,7 +331,11 @@ export function moveLooseBall(state: MatchSimState, dt: number, tactics: [TeamTa
 }
 
 /** Mengeksekusi bola mati setelah jeda penempatan selesai. */
-export function takeRestart(state: MatchSimState, tactics: [TeamTactics, TeamTactics]): void {
+export function takeRestart(
+    state: MatchSimState,
+    tactics: [TeamTactics, TeamTactics],
+    inst?: [ResolvedInstructionEffects, ResolvedInstructionEffects]
+): void {
     const restart = state.rules.restart;
     if (!restart) return;
     state.rules.restart = null;
@@ -347,6 +381,21 @@ export function takeRestart(state: MatchSimState, tactics: [TeamTactics, TeamTac
         emit(state, "shot", taker);
         return;
     }
+    if (restart.kind === "GoalKick") {
+        const style = inst?.[team].decision.passingTactics ?? DEFAULT_PASSING_TACTICS;
+        const plan = planGoalKick(taker, state.players, style);
+        if (!plan) {
+            state.holdSeconds = tactics[team].holdSeconds;
+            return;
+        }
+        kick(state, taker, plan.receiver.pos, plan.speed, plan.error);
+        state.passTargetId = plan.receiver.id;
+        if (plan.airSeconds > 0) {
+            startGoalKickFlight(state.memoryKey, state.elapsedSeconds + plan.airSeconds);
+        }
+        emit(state, "pass", taker);
+        return;
+    }
     const option = findPassTarget(state, taker);
     if (!option) {
         state.holdSeconds = tactics[team].holdSeconds;
@@ -354,7 +403,7 @@ export function takeRestart(state: MatchSimState, tactics: [TeamTactics, TeamTac
     }
     const speed = clamp(distance(taker.pos, option.player.pos) * BALL_FRICTION + 8, 9, PASS_SPEED);
     // Tidak ada offside langsung dari lemparan ke dalam, tendangan gawang, atau sepak pojok
-    if (restart.kind !== "ThrowIn" && restart.kind !== "GoalKick") snapshotOffside(state, taker);
+    if (restart.kind !== "ThrowIn") snapshotOffside(state, taker);
     kick(state, taker, option.player.pos, speed, tactics[team].passError);
     state.passTargetId = option.player.id;
     emit(state, "pass", taker);

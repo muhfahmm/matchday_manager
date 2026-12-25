@@ -1,6 +1,9 @@
 // /match_menu/logic/tactical_shape.ts
 import type { MatchSimState, PlayerSimState, TeamIndex, TeamTactics, Vec2 } from "./simTypes";
 import { assignShadows } from "./shadowMarking";
+import { goalSideOf } from "./transitionShape";
+
+interface DefencePlan { committed: number; isRegroup: boolean }
 import { CENTER, PITCH_LENGTH, PITCH_WIDTH, clamp, distance, toDepth } from "./simMath";
 
 /** Jarak prediksi (detik) untuk membaca arah bola dan arah dribel. */
@@ -133,7 +136,8 @@ function shapeDefence(
   ball: Vec2,
   tactics: TeamTactics,
   busyIds: Set<string>,
-  targets: Map<string, Vec2>
+  targets: Map<string, Vec2>,
+  isRegroup: boolean
 ): void {
   const ballDepth = toDepth(ball.x, team);
   const isDeep = ballDepth < 25;
@@ -166,7 +170,9 @@ function shapeDefence(
   spaceOut(defenders.filter((p) => p.role === "MF"), MIDFIELD_GAP, targets);
 
   const opponents = state.players.filter((p) => p.teamIndex !== team);
-  assignShadows(defenders, opponents, ball, tactics.pressers, targets);
+  // Saat regroup, pemain yang tertinggal di depan bola mundur dulu sebelum membayangi.
+  const shadowers = isRegroup ? goalSideOf(defenders, team, ball) : defenders;
+  assignShadows(shadowers, opponents, ball, tactics.pressers, targets);
 }
 
 /**
@@ -178,7 +184,8 @@ export function applyTacticalShape(
   baseTargets: Map<string, Vec2>,
   tactics: [TeamTactics, TeamTactics],
   pressersByTeam: [string[], string[]],
-  offsideDepth: (state: MatchSimState, team: TeamIndex) => number
+  offsideDepth: (state: MatchSimState, team: TeamIndex) => number,
+  plans: DefencePlan[]
 ): Map<string, Vec2> {
   const carrier = state.players.find((p) => p.id === state.ball.ownerId);
   const attacking = readPossession(state, carrier);
@@ -198,8 +205,8 @@ export function applyTacticalShape(
   }
 
   // Hanya presser pertama yang keluar dari lini; presser tambahan menumpuk di jalur yang sama.
-  const busyIds = new Set([...pressersByTeam[defending].slice(0, 1), ...chasers]);
+  const busyIds = new Set([...pressersByTeam[defending].slice(0, plans[defending].committed), ...chasers]);
   if (receiverId) busyIds.add(receiverId);
-  shapeDefence(state, defending, ball, tactics[defending], busyIds, targets);
+  shapeDefence(state, defending, ball, tactics[defending], busyIds, targets, plans[defending].isRegroup);
   return targets;
 }

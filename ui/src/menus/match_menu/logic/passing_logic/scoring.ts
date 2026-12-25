@@ -1,4 +1,5 @@
 import type { MatchPlayer, PassCandidate, ScoredPassCandidate, TeamTactics } from "./types";
+import { deliveryBias } from "../finalThird";
 
 function clamp01(v: number): number {
   return Math.max(0, Math.min(1, v));
@@ -49,11 +50,14 @@ export function scorePassCandidates(
       if (tactics.takeFewerRisks && c.interceptRisk > 0.35) tacticalBias -= 0.28;
       if (tactics.workBallIntoBox && c.kind === "clearance") tacticalBias -= 0.25;
 
-      const yNorm = c.targetPos.y / 68;
-      if (tactics.focusArea === "left" && yNorm < 0.35) tacticalBias += 0.12;
-      if (tactics.focusArea === "right" && yNorm > 0.65) tacticalBias += 0.12;
-      if (tactics.focusArea === "middle" && yNorm >= 0.35 && yNorm <= 0.65) tacticalBias += 0.12;
-      if (tactics.focusArea === "wings" && (yNorm < 0.25 || yNorm > 0.75)) tacticalBias += 0.14;
+      // Dihitung dari sudut pandang penyerang agar kiri dan kanan tidak terbalik untuk tim tamu.
+      const yNorm = passer.team === "home" ? c.targetPos.y / 68 : 1 - c.targetPos.y / 68;
+      const focusWeight = tactics.focusWeight ?? 1;
+      if (tactics.focusArea === "left" && yNorm < 0.35) tacticalBias += 0.12 * focusWeight;
+      if (tactics.focusArea === "right" && yNorm > 0.65) tacticalBias += 0.12 * focusWeight;
+      if (tactics.focusArea === "middle" && yNorm >= 0.35 && yNorm <= 0.65) tacticalBias += 0.12 * focusWeight;
+      if (tactics.focusArea === "wings" && (yNorm < 0.25 || yNorm > 0.75)) tacticalBias += 0.14 * focusWeight;
+      tacticalBias += deliveryBias(c.kind, tactics.crossBias, tactics.cutbackBias);
 
       // Side-shift bonus: dorong umpan menyamping (buka ruang) & hindari through-ball paksa dari area sendiri
       const lateralShift = Math.abs(c.targetPos.y - passer.pos.y);
@@ -66,7 +70,7 @@ export function scorePassCandidates(
         tacticalBias -= 0.15;
       }
       if (inFinalThird) {
-        if (c.progressionGain < -6 && passer.pressure < 0.75) tacticalBias -= 0.35;
+        if (c.kind !== "cutback" && c.progressionGain < -6 && passer.pressure < 0.75) tacticalBias -= 0.35;
         if (c.inBox || c.progressionGain > 2) tacticalBias += 0.22;
       }
 

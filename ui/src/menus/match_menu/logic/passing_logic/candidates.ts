@@ -1,5 +1,6 @@
 import type { MatchPlayer, PassCandidate, PassKind, TeamTactics, Vec2 } from "./types";
 import { clampLeadX, isClearanceAllowed } from "../ballSafety";
+import { classifyDelivery } from "../finalThird";
 
 const PITCH_LENGTH = 105;
 const PITCH_WIDTH = 68;
@@ -49,8 +50,9 @@ function classifyPassKind(
   const deltaY = Math.abs(targetPos.y - passer.pos.y);
   const forwardGain = (targetPos.x - passer.pos.x) * dir;
 
-  if (isInBox(targetPos, passer.team) && forwardGain > 4 && deltaY > 7) {
-    return targetPos.x > (dir === 1 ? 94 : 11) ? "cutback" : "cross";
+  if (isInBox(targetPos, passer.team)) {
+    const delivery = classifyDelivery(passer.pos, targetPos, dir);
+    if (delivery) return delivery;
   }
   if (isThrough) {
     return distance >= 22 ? "long_through" : "short_through";

@@ -146,6 +146,7 @@ export function resolveTeamInstructions(
       counterPressSeconds: pressing.seconds,
       pressers: pressing.pressers,
       pressersDelta: block.pressers,
+      transitionWin: inst.transitionWin ?? "Balanced",
       shadowCovers: pressing.covers,
       recoveryBlend: pressing.recovery,
       fatigueDrainScale: tempo.fatigue * pressing.fatigue,

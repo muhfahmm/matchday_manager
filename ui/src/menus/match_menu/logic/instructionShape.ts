@@ -1,6 +1,7 @@
 import type { MatchSimState, PlayerSimState, TeamIndex, Vec2 } from "./simTypes";
 import type { ResolvedInstructionEffects } from "./team_instructions";
 import { CENTER, PITCH_WIDTH, attackDirection, clamp, distance, toDepth } from "./simMath";
+import { flankRunSpot } from "./finalThird";
 
 const WIDE_LATERAL = 13;
 const WINGER_BIAS_METERS = 4;
@@ -168,6 +169,12 @@ export function applyInstructionShape(input: InstructionShapeInput): Map<string,
       }
       if (carrier && ballDepth >= FINAL_THIRD_DEPTH) fillBox(players, spots, effects[team]);
       else if (carrier) moveSupport(players, spots, carrier, effects[team].positioning.supportDistance);
+      // Dijalankan terakhir agar lari bek sayap tidak ditimpa gerakan dukungan.
+      for (const player of carrier ? players : []) {
+        if (player.role !== "DF" || !isWide(player)) continue;
+        const run = flankRunSpot(effects[team].movement.flankRun, player.basePos.y, state.ball.pos.y, ballDepth);
+        if (run) spots.set(player.id, run);
+      }
     } else {
       shapeDefence(players, spots, effects[team], ballDepth);
     }

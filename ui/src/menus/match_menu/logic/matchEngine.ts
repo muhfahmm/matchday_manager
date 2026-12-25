@@ -132,17 +132,17 @@ export function stepMatchSimulation(
 
   if (!advanceRules(next, step)) return next;
 
-  const restart = next.rules.restart;
-  if (restart) {
-    const timer = restart.timer - step;
-    next.rules.restart = { ...restart, timer };
-    if (timer <= 0) takeRestart(next, tactics);
-    return next;
-  }
   const inst: [ResolvedInstructionEffects, ResolvedInstructionEffects] = [
     resolveTeamInstructions(instructions?.[0] ?? DEFAULT_TEAM_INSTRUCTIONS),
     resolveTeamInstructions(instructions?.[1] ?? DEFAULT_TEAM_INSTRUCTIONS),
   ];
+  const restart = next.rules.restart;
+  if (restart) {
+    const timer = restart.timer - step;
+    next.rules.restart = { ...restart, timer };
+    if (timer <= 0) takeRestart(next, tactics, inst);
+    return next;
+  }
   const blockTactics = tactics.map((teamTactics, index) => ({
     ...teamTactics,
     pressers: clamp(teamTactics.pressers + inst[index].movement.pressersDelta, 1, 3),
