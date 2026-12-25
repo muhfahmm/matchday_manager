@@ -1,4 +1,5 @@
 import type { MatchPlayer, PassCandidate, PassKind, TeamTactics, Vec2 } from "./types";
+import { clampLeadX, isClearanceAllowed } from "../ballSafety";
 
 const PITCH_LENGTH = 105;
 const PITCH_WIDTH = 68;
@@ -137,7 +138,7 @@ export function generatePassCandidates(
     if (!mate.isGk) {
       const leadScale = directDistance >= 22 ? 12 : 6.5;
       const leadPos: Vec2 = {
-        x: Math.max(2, Math.min(PITCH_LENGTH - 2, mate.pos.x + dir * leadScale + mate.vel.x * 0.85)),
+        x: clampLeadX(mate.pos.x + dir * leadScale + mate.vel.x * 0.85, dir),
         y: Math.max(2, Math.min(PITCH_WIDTH - 2, mate.pos.y + mate.vel.y * 0.65)),
       };
       const leadDist = dist(passer.pos, leadPos);
@@ -168,7 +169,9 @@ export function generatePassCandidates(
   }
 
   const hasSafePass = candidates.some((c) => !c.isOffsideSnapshot && c.interceptRisk < 0.55);
-  if ((passer.pressure > 0.8 && !hasSafePass) || candidates.length === 0) {
+  const passerDepth = dir === 1 ? passer.pos.x : PITCH_LENGTH - passer.pos.x;
+  // Daftar kosong tetap diberi clearance agar pemilih operan selalu punya kandidat.
+  if ((passer.pressure > 0.8 && !hasSafePass && isClearanceAllowed(passerDepth)) || candidates.length === 0) {
     const clearPos: Vec2 = {
       x: Math.max(4, Math.min(PITCH_LENGTH - 4, passer.pos.x + dir * 28)),
       y: passer.pos.y < PITCH_WIDTH / 2 ? 12 : PITCH_WIDTH - 12,

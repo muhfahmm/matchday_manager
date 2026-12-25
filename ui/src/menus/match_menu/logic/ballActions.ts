@@ -19,6 +19,7 @@ import { handleBoundary } from "./rules_logic/rulesEngine";
 import { cornerTarget, penaltySpot, startRestart } from "./rules_logic/restarts";
 import { resolveCornerFlight, startCornerFlight } from "./rules_logic/cornerFlight";
 import { penaltyConversionChance } from "./rules_logic/shootout";
+import { blockDeflection, isClearanceAllowed } from "./ballSafety";
 
 const PASS_SPEED = 20;
 const SHOT_SPEED = 28;
@@ -31,7 +32,6 @@ const TACKLE_RADIUS = 1.6;
 const TACKLE_CHANCE_PER_SECOND = 1.2;
 const SAVE_CHANCE = 0.3;
 const PARRY_CHANCE = 0.5;
-const CLEARANCE_CHANCE = 0.45;
 const DEFLECTION_CHANCE = 0.5;
 const CLOSE_SHOT_RATE = 16;
 const LONG_SHOT_RATE = 9;
@@ -220,8 +220,11 @@ export function actWithBall(
         tactics: passingTactics,
         metrics: PASSING_METRICS,
     });
-    // Jangan paksa umpan jika risiko intersepsi sangat tinggi (> 0.72), lebih baik tahan/dribble
-    if (chosen.kind !== "clearance" && chosen.interceptRisk > 0.72) {
+    // Tahan bola bila operan terlalu berisiko, atau sapuan muncul di luar area bertahan.
+    const isRiskyPass = chosen.kind !== "clearance" && chosen.interceptRisk > 0.72;
+    const isWastefulClearance =
+        chosen.kind === "clearance" && !isClearanceAllowed(toDepth(carrier.pos.x, carrier.teamIndex));
+    if (isRiskyPass || isWastefulClearance) {
         carrierHoldSince.set(state.memoryKey, { id: carrier.id, since: state.elapsedSeconds - 0.8 });
         return;
     }
@@ -278,12 +281,14 @@ export function moveLooseBall(state: MatchSimState, dt: number, tactics: [TeamTa
         .sort((a, b) => a.gap - b.gap)[0]?.player;
     if (!receiver) return;
     if (isFastShot && receiver.teamIndex !== lastTeam && judgeHandball(state, receiver)) return;
+    // Hanya tembakan keras yang memantul; bola biasa dikuasai bek lewat alur di bawah.
+    const isShotSpeed = Math.hypot(state.ball.vel.x, state.ball.vel.y) >= 18;
     const isBlock =
-        receiver.teamIndex !== lastTeam && receiver.role !== "GK" && toDepth(receiver.pos.x, receiver.teamIndex) < 25;
+        isShotSpeed && receiver.teamIndex !== lastTeam && receiver.role !== "GK" &&
+        toDepth(receiver.pos.x, receiver.teamIndex) < 25;
     if (isBlock && nextRandom(state) < DEFLECTION_CHANCE) {
-        // Pantulan liar: sentuhan terakhir berpindah, catatan offside tetap berlaku
-        const goalward = toDepth(0, receiver.teamIndex) === 0 ? -1 : 1;
-        state.ball.vel = { x: goalward * 14, y: (nextRandom(state) - 0.5) * 24 };
+        // Sentuhan terakhir berpindah, catatan offside tetap berlaku
+        state.ball.vel = blockDeflection(attackDirection(receiver.teamIndex), nextRandom(state), nextRandom(state));
         state.lastTouchTeam = receiver.teamIndex;
         state.kickerId = receiver.id;
         state.kickerLockSeconds = KICKER_LOCK_SECONDS;
