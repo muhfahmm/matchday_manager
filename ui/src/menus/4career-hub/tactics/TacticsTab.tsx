@@ -288,12 +288,13 @@ export function TacticsTab({
   
   const [pendingStylePreset, setPendingStylePreset] = useState<TacticalPreset | null>(null);
   const instructions = useTeamInstructions();
-  const { width, tempo, passing, pressing, defLine, buildUp, workBallIntoBox, shootOnSight, creativity, attackingArea, flankRun, finalThirdDelivery } = instructions;
+  const { width, tempo, passing, pressing, defLine, defendingBlock = "Medium", buildUp, workBallIntoBox, shootOnSight, creativity, attackingArea, flankRun, finalThirdDelivery } = instructions;
   const setWidth = (value: string | boolean) => updateTeamInstructions({ width: value });
   const setTempo = (value: string | boolean) => updateTeamInstructions({ tempo: value });
   const setPassing = (value: string | boolean) => updateTeamInstructions({ passing: value });
   const setPressing = (value: string | boolean) => updateTeamInstructions({ pressing: value });
   const setDefLine = (value: string | boolean) => updateTeamInstructions({ defLine: value });
+  const setDefendingBlock = (value: string | boolean) => updateTeamInstructions({ defendingBlock: value });
   const setBuildUp = (value: string | boolean) => updateTeamInstructions({ buildUp: value });
   const setWorkBallIntoBox = (value: string | boolean) => updateTeamInstructions({ workBallIntoBox: value });
   const setShootOnSight = (value: string | boolean) => updateTeamInstructions({ shootOnSight: value });
@@ -1041,6 +1042,18 @@ export function TacticsTab({
                 className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
               >
                 {INSTRUCTION_OPTIONS.defLine.map((option) => (
+                    <option key={option}>{option}</option>
+                  ))}
+              </select>
+            </div>
+            <div className="mt-3">
+              <span className="mb-1 block text-ink-muted">Defending Block</span>
+              <select
+                value={defendingBlock}
+                onChange={(e) => { setDefendingBlock(e.target.value); }}
+                className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
+              >
+                {INSTRUCTION_OPTIONS.defendingBlock.map((option) => (
                     <option key={option}>{option}</option>
                   ))}
               </select>

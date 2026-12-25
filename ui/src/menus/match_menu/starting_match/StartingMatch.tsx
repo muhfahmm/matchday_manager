@@ -4,6 +4,8 @@ import { CustomSelect } from "../../../components/CustomSelect";
 import { TacticsTab } from "../../4career-hub/tactics/TacticsTab";
 import { displayName, type TeamLineup } from "../matchLineup";
 import { PitchLines } from "./PitchLines";
+import { getCarrierPassDebugLines } from "../logic/debug/passDebug";
+import { getDefendDebugLines } from "../logic/debug/defendDebug";
 import { useMatchSimulation } from "../logic/useMatchSimulation";
 import type { Mentality, Shout } from "../logic/matchEngine";
 
@@ -234,6 +236,32 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
             style={{ background: "#14532d" }}
           >
             <PitchLines />
+            {getDefendDebugLines(state).map((line, idx) => (
+              <line
+                key={`def-${line.defenderId}-${line.targetId ?? line.kind}-${idx}`}
+                x1={line.from.x}
+                y1={line.from.y}
+                x2={line.to.x}
+                y2={line.to.y}
+                stroke={line.color}
+                strokeWidth={line.kind === "press" ? 0.35 : 0.22}
+                strokeDasharray={line.kind === "press" ? undefined : "0.7 0.7"}
+                strokeOpacity={line.kind === "press" ? 0.9 : 0.6}
+              />
+            ))}
+            {getCarrierPassDebugLines(state).map((line, idx) => (
+              <line
+                key={`${line.passerId}-${line.receiverId ?? line.kind}-${idx}`}
+                x1={line.from.x}
+                y1={line.from.y}
+                x2={line.to.x}
+                y2={line.to.y}
+                stroke={line.color}
+                strokeWidth={line.isChosen ? 0.45 : 0.25}
+                strokeDasharray={line.isChosen ? undefined : "1 0.8"}
+                strokeOpacity={line.isChosen ? 0.95 : 0.65}
+              />
+            ))}
             {[home, away].map((side, sIdx) =>
               side.lineup.starters.map((entry) => {
                 const pos = state.players.find(

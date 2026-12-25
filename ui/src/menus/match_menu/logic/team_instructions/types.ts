@@ -8,6 +8,7 @@ export const INSTRUCTION_OPTIONS = {
   passing: ["Shorter", "Mixed", "Direct"],
   pressing: ["Counter-Press", "Regroup"],
   defLine: ["Low", "Standard", "High"],
+  defendingBlock: ["Low", "Medium", "High"],
   buildUp: ["Play Out From Defence", "Mixed"],
   creativity: ["Be More Disciplined", "Balanced", "Be More Expressive"],
   attackingArea: ["Focus Middle", "Balanced", "Focus Left", "Focus Right", "Focus Wings"],
@@ -22,6 +23,7 @@ export type TempoOption = OptionOf<"tempo">;
 export type PassingOption = OptionOf<"passing">;
 export type PressingOption = OptionOf<"pressing">;
 export type DefLineOption = OptionOf<"defLine">;
+export type DefendingBlockOption = OptionOf<"defendingBlock">;
 export type BuildUpOption = OptionOf<"buildUp">;
 export type CreativityOption = OptionOf<"creativity">;
 export type AttackingAreaOption = OptionOf<"attackingArea">;
@@ -34,6 +36,7 @@ export interface TeamInstructions {
   passing: PassingOption;
   pressing: PressingOption;
   defLine: DefLineOption;
+  defendingBlock?: DefendingBlockOption;
   buildUp: BuildUpOption;
   workBallIntoBox: boolean;
   shootOnSight: boolean;
@@ -49,6 +52,7 @@ export const DEFAULT_TEAM_INSTRUCTIONS: Readonly<TeamInstructions> = Object.free
   passing: "Mixed",
   pressing: "Regroup",
   defLine: "Standard",
+  defendingBlock: "Medium",
   buildUp: "Mixed",
   workBallIntoBox: false,
   shootOnSight: false,
@@ -72,6 +76,7 @@ export interface ResolvedInstructionEffects {
     compactnessScale: number;
     /** Garis mulai menekan relatif netral; positif berarti lebih tinggi. */
     engagementShift: number;
+    blockShift: number;
     strikerDepthBias: number;
     pivotDepthBias: number;
     supportDistance: number;
@@ -92,6 +97,7 @@ export interface ResolvedInstructionEffects {
     maxLeashDf: number;
     counterPressSeconds: number;
     pressers: number;
+    pressersDelta: number;
     shadowCovers: number;
     recoveryBlend: number;
     fatigueDrainScale: number;

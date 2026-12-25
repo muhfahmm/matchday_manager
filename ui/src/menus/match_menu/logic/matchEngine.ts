@@ -143,10 +143,14 @@ export function stepMatchSimulation(
     resolveTeamInstructions(instructions?.[0] ?? DEFAULT_TEAM_INSTRUCTIONS),
     resolveTeamInstructions(instructions?.[1] ?? DEFAULT_TEAM_INSTRUCTIONS),
   ];
-  movePlayers(next, step, tactics, inst);
+  const blockTactics = tactics.map((teamTactics, index) => ({
+    ...teamTactics,
+    pressers: clamp(teamTactics.pressers + inst[index].movement.pressersDelta, 1, 3),
+  })) as [TeamTactics, TeamTactics];
+  movePlayers(next, step, blockTactics, inst);
   const carrier = next.players.find((p) => p.id === next.ball.ownerId);
-  if (carrier) actWithBall(next, carrier, step, tactics[carrier.teamIndex], inst[carrier.teamIndex]);
-  else moveLooseBall(next, step, tactics);
+  if (carrier) actWithBall(next, carrier, step, blockTactics[carrier.teamIndex], inst[carrier.teamIndex]);
+  else moveLooseBall(next, step, blockTactics);
   updateAdvantage(next, step);
   return next;
 }

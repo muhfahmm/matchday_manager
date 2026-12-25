@@ -128,7 +128,10 @@ function shapeDefence(
   for (const player of players) {
     const spot = spots.get(player.id);
     if (!spot) continue;
-    const shift = player.role === "FW" ? positioning.engagementShift : positioning.lineShift;
+    const shift =
+      player.role === "FW" ? positioning.engagementShift
+      : player.role === "MF" ? positioning.lineShift + positioning.blockShift
+      : positioning.lineShift;
     spots.set(player.id, { depth: average + (spot.depth - average) * positioning.compactnessScale + shift, y: spot.y });
   }
 

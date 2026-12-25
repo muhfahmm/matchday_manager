@@ -103,6 +103,12 @@ export function resolveTeamInstructions(
   const passing = PASSING[inst.passing];
   const pressing = PRESSING[inst.pressing];
   const line = DEF_LINE[inst.defLine];
+  const BLOCK = {
+    Low: { shift: -5, pressers: -1 },
+    Medium: { shift: 0, pressers: 0 },
+    High: { shift: 6, pressers: 1 },
+  } as const;
+  const block = BLOCK[inst.defendingBlock ?? "Medium"];
   const creativity = CREATIVITY[inst.creativity];
   const focus = ATTACKING_AREA[inst.attackingArea];
   const flank = FLANK_RUN[inst.flankRun];
@@ -118,7 +124,8 @@ export function resolveTeamInstructions(
       widthScale: width.widthScale,
       lineShift: line.shift,
       compactnessScale: line.compact * pressing.compact,
-      engagementShift: line.shift + pressing.engagement,
+      engagementShift: line.shift + pressing.engagement + block.shift,
+      blockShift: block.shift,
       strikerDepthBias: passing.striker,
       pivotDepthBias: passing.pivot,
       supportDistance: tempo.support + passing.support,
@@ -138,6 +145,7 @@ export function resolveTeamInstructions(
       maxLeashDf: line.leashDf,
       counterPressSeconds: pressing.seconds,
       pressers: pressing.pressers,
+      pressersDelta: block.pressers,
       shadowCovers: pressing.covers,
       recoveryBlend: pressing.recovery,
       fatigueDrainScale: tempo.fatigue * pressing.fatigue,

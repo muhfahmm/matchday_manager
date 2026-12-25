@@ -112,7 +112,7 @@ export function generatePassCandidates(
     if (mate.id === passer.id) continue;
 
     const directDistance = dist(passer.pos, mate.pos);
-    if (directDistance >= 3 && directDistance <= 65) {
+    if (directDistance >= 3 && directDistance <= 40) {
       const lane = evaluateLane(passer, mate.pos, mate, opponents);
       const offside = tactics.offsideEnabled && isOffsideAt(mate.pos, passer, opponents);
       const kind = classifyPassKind(passer, mate.pos, mate, directDistance, false);
@@ -143,7 +143,7 @@ export function generatePassCandidates(
       };
       const leadDist = dist(passer.pos, leadPos);
       const forwardGain = (leadPos.x - passer.pos.x) * dir;
-      if (forwardGain >= 6 && leadDist <= 58) {
+      if (forwardGain >= 6 && leadDist <= 42) {
         const lane = evaluateLane(passer, leadPos, mate, opponents);
         const offside = tactics.offsideEnabled && isOffsideAt(leadPos, passer, opponents);
         const throughKind = classifyPassKind(passer, leadPos, mate, leadDist, true);

@@ -1,5 +1,6 @@
 // /match_menu/logic/tactical_shape.ts
 import type { MatchSimState, PlayerSimState, TeamIndex, TeamTactics, Vec2 } from "./simTypes";
+import { assignShadows } from "./shadowMarking";
 import { CENTER, PITCH_LENGTH, PITCH_WIDTH, clamp, distance, toDepth } from "./simMath";
 
 /** Jarak prediksi (detik) untuk membaca arah bola dan arah dribel. */
@@ -161,34 +162,11 @@ function shapeDefence(
     });
   }
 
-  // Tutup jalur operan terdekat. Bek tidak ikut agar garis belakang tidak berlubang.
-  const options = state.players
-    .filter((p) => p.teamIndex !== team && p.role !== "GK" && distance(p.pos, ball) > 4)
-    .sort(byDistanceTo(ball))
-    .slice(0, MARKED_OPTIONS);
-  const free = new Set(defenders.filter((p) => p.role !== "DF").map((p) => p.id));
-
-  for (const option of options) {
-    const lanePoint = lerp(ball, option.pos, LANE_POINT);
-    let closestId: string | undefined;
-    let closestGap = LANE_LEASH;
-    for (const id of free) {
-      const shaped = targets.get(id);
-      if (!shaped) continue;
-      const gap = distance(shaped, lanePoint);
-      if (gap <= closestGap) {
-        closestId = id;
-        closestGap = gap;
-      }
-    }
-    if (closestId === undefined) continue;
-    free.delete(closestId);
-    const shaped = targets.get(closestId);
-    if (shaped) targets.set(closestId, lerp(shaped, lanePoint, Math.min(1, LANE_NUDGE / Math.max(0.1, closestGap))));
-  }
-
   spaceOut(defenders.filter((p) => p.role === "DF"), DEFENDER_GAP, targets);
   spaceOut(defenders.filter((p) => p.role === "MF"), MIDFIELD_GAP, targets);
+
+  const opponents = state.players.filter((p) => p.teamIndex !== team);
+  assignShadows(defenders, opponents, ball, tactics.pressers, targets);
 }
 
 /**
