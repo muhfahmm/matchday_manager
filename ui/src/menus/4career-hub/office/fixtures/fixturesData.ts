@@ -142,10 +142,37 @@ export function generateLeagueFixtures(
   });
 
   allFixtures.sort((a, b) => a.date.localeCompare(b.date));
-  if (allFixtures.length > 0) {
-    allFixtures[0].status = "next";
+  for (const f of allFixtures) {
+    const recorded = playedResults.get(f.id);
+    if (recorded) {
+      f.status = "played";
+      f.score = recorded.score;
+      f.result = recorded.result;
+    }
+  }
+  const nextFixture = allFixtures.find((f) => f.status !== "played");
+  if (nextFixture) {
+    nextFixture.status = "next";
   }
   return allFixtures;
+}
+
+const playedResults = new Map<string, { score: string; result: "W" | "D" | "L" }>();
+
+export function recordFixtureResult(
+  fixtureId: string,
+  homeScore: number,
+  awayScore: number,
+  isHome: boolean
+): void {
+  const myScore = isHome ? homeScore : awayScore;
+  const oppScore = isHome ? awayScore : homeScore;
+  const result: "W" | "D" | "L" =
+    myScore > oppScore ? "W" : myScore < oppScore ? "L" : "D";
+  playedResults.set(fixtureId, {
+    score: `${homeScore}-${awayScore}`,
+    result,
+  });
 }
 
 export const MOCK_FIXTURES: FixtureItem[] = generateLeagueFixtures();

@@ -9,7 +9,7 @@ import { NotificationTab } from "./notification/NotificationTab";
 import { ScoutingTab } from "./scouting/ScoutingTab";
 import { AcademyTab } from "./academy/AcademyTab";
 import { OfficeTab } from "./office/OfficeTab";
-import { generateLeagueFixtures } from "./office/fixtures/fixturesData";
+import { generateLeagueFixtures, recordFixtureResult } from "./office/fixtures/fixturesData";
 import { MatchMenuScreen } from "../match_menu/MatchMenuScreen";
 import type { CustomManagerProfile } from "../3custom-manager/CustomManagerScreen";
 
@@ -222,7 +222,15 @@ export function CareerHubScreen({
           players={players}
           fixture={todayFixture}
           userFormation={manager?.formation}
-          onExit={() => {
+          onExit={(result) => {
+            if (result && todayFixture) {
+              recordFixtureResult(
+                todayFixture.id,
+                result.homeScore,
+                result.awayScore,
+                todayFixture.isHome
+              );
+            }
             setInMatch(false);
             handleContinue();
           }}

@@ -112,19 +112,23 @@ export function FixturesCalendarGrid({
           const dayFixtures = fixturesByDay.get(day) ?? [];
           const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
           const isCurrentDay = dateStr === currentDate;
+          const isPastDay = dateStr < currentDate;
+          const canSelect = dateStr > currentDate && Boolean(onSelectDate);
           return (
             <div
               key={day}
               onClick={() => {
-                if (!isCurrentDay && onSelectDate) {
+                if (canSelect && onSelectDate) {
                   onSelectDate(dateStr);
                 }
               }}
               className={`flex h-full min-h-0 flex-col overflow-hidden rounded-menu border p-1 transition ${
-                !isCurrentDay && onSelectDate ? "cursor-pointer hover:border-accent/60" : ""
+                canSelect ? "cursor-pointer hover:border-accent/60" : ""
               } ${
                 isCurrentDay
                   ? "border-accent bg-accent/15 ring-1 ring-accent"
+                  : isPastDay
+                  ? "border-hairline/30 bg-surface/60 opacity-60"
                   : dayFixtures.length > 0
                   ? "border-hairline bg-elevated/70"
                   : "border-hairline/40 bg-surface"

@@ -13,7 +13,6 @@ import { recordMatchTick } from "./ratingMemory";
 import { advanceRules } from "./rules_logic/rulesEngine";
 import { updateAdvantage } from "./rules_logic/fouls";
 import { clearRestartSetup, startRestart, stepGoalCelebration, stepRestartSetup } from "./rules_logic/restarts";
-import { startPreMatchHandshake, stepChoreography } from "./matchChoreography";
 import { createRulesState, LEAGUE_CONFIG, type CompetitionConfig } from "./rules_logic/ruleTypes";
 import {
   DEFAULT_TEAM_INSTRUCTIONS,
@@ -109,7 +108,7 @@ export function createMatchState(
     lastTouchTeam: 0,
     rules: createRulesState(config),
   };
-  startPreMatchHandshake(state);
+  startRestart(state, "KickOff", 0, CENTER);
   return state;
 }
 
@@ -179,7 +178,6 @@ function advanceTick(
     };
   }) as [TeamTactics, TeamTactics];
 
-  if (stepChoreography(next, step)) return next;
   if (!advanceRules(next, step)) return next;
   if (stepGoalCelebration(next, step)) return next;
 

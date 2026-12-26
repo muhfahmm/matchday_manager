@@ -59,7 +59,7 @@ export function FixturesTab({
         team?.cup_competitions ?? "FA Cup, Carabao Cup, Champions League",
         team?.stadium_name
       ),
-    [team?.name, team?.league, team?.cup_competitions, team?.stadium_name]
+    [team?.name, team?.league, team?.cup_competitions, team?.stadium_name, currentDate]
   );
 
   const nextMatch = useMemo(

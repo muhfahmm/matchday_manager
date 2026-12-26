@@ -5,8 +5,8 @@ import { TacticsTab } from "../../4career-hub/tactics/TacticsTab";
 import { displayName, type TeamLineup } from "../matchLineup";
 import { PitchLines } from "./PitchLines";
 import { computeLivePlayerRatings, ratingColor } from "../logic/player_rating_logic/playerRating";
+import { updateMatchFamiliarity } from "../logic/playstyleFamiliarity";
 import { computeLivePlayerStamina, staminaColor } from "../logic/player_stamina_logic/playerStamina";
-import { isChoreographyActive, skipChoreography } from "../logic/matchChoreography";
 import { getCarrierPassDebugLines } from "../logic/debug/passDebug";
 import { getDefendDebugLines } from "../logic/debug/defendDebug";
 import { useMatchSimulation } from "../logic/useMatchSimulation";
@@ -24,7 +24,7 @@ interface StartingMatchProps {
   /** teams[0] = tuan rumah (kiri), teams[1] = tamu (kanan) */
   teams: [MatchSide, MatchSide];
   userClubName: string;
-  onExit: () => void;
+  onExit: (result?: { homeScore: number; awayScore: number }) => void;
 }
 
 const HOME_COLOR = "#1d4ed8";
@@ -180,6 +180,23 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
   const liveRatings = useMemo(() => computeLivePlayerRatings(state), [ratingSecond]);
   const liveStamina = useMemo(() => computeLivePlayerStamina(state), [ratingSecond]);
 
+  const familiarityUpdatedRef = useRef(false);
+  useEffect(() => {
+    if (!finished || familiarityUpdatedRef.current) return;
+    familiarityUpdatedRef.current = true;
+    const userSideIndex = away.name.toLowerCase() === userClubName.toLowerCase() ? 1 : 0;
+    const userSide = teams[userSideIndex];
+    const minutesPlayed = Math.max(1, Math.round(seconds / 60));
+    for (const e of userSide.lineup.starters) {
+      const rating = liveRatings.get(`${userSideIndex}-${e.player.id}`) ?? 6.5;
+      updateMatchFamiliarity({
+        playerId: String(e.player.id),
+        minutesPlayed,
+        matchRating: rating,
+      });
+    }
+  }, [finished, away.name, userClubName, teams, seconds, liveRatings]);
+
   if (showInstructions) {
     return (
       <div className="flex h-screen w-screen flex-col gap-3 bg-canvas p-4 text-ink">
@@ -265,7 +282,9 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
           {finished ? (
             <button
               type="button"
-              onClick={onExit}
+              onClick={() =>
+                onExit({ homeScore: state.homeScore, awayScore: state.awayScore })
+              }
               className="cursor-pointer rounded-menu border border-emerald-500 bg-emerald-600 px-4 py-1.5 text-xs font-extrabold uppercase text-white hover:bg-emerald-500"
             >
               {t.smFullTime ?? "Full Time"} &raquo;
@@ -279,21 +298,10 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
               {running ? t.smPause ?? "Pause" : t.smPlay ?? "Play"}
             </button>
           )}
-          {isChoreographyActive(state.memoryKey) && (
-            <button
-              type="button"
-              onClick={() => {
-                skipChoreography(state);
-                setRunning(true);
-              }}
-              className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-bold text-ink hover:border-accent"
-            >
-              Skip
-            </button>
-          )}
           <button
             type="button"
             onClick={() => {
+              familiarityUpdatedRef.current = false;
               restart();
               setRunning(true);
             }}
@@ -303,7 +311,13 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
           </button>
           <button
             type="button"
-            onClick={onExit}
+            onClick={() =>
+              onExit(
+                finished
+                  ? { homeScore: state.homeScore, awayScore: state.awayScore }
+                  : undefined
+              )
+            }
             className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink-muted hover:border-red-400 hover:text-red-400"
           >
             {t.smExit ?? "Exit Match"}

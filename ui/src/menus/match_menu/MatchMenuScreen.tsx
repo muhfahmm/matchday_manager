@@ -11,7 +11,7 @@ interface MatchMenuScreenProps {
   players: PlayerRow[];
   fixture: FixtureItem;
   userFormation?: string;
-  onExit: () => void;
+  onExit: (result?: { homeScore: number; awayScore: number }) => void;
 }
 
 type MatchPhase = "prematch" | "match";
