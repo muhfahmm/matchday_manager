@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
 import {
   generateLeagueFixtures,
@@ -43,6 +43,7 @@ export function FixturesTab({
   const [showMatchweeks, setShowMatchweeks] = useState(false);
   const [localDate, setLocalDate] = useState("2026-07-01");
   const [resultsVersion, setResultsVersion] = useState(0);
+  const [skippingTo, setSkippingTo] = useState<string | null>(null);
   const currentDate = controlledDate ?? localDate;
   const setCurrentDate = (date: string) => {
     setLocalDate(date);
@@ -100,6 +101,62 @@ export function FixturesTab({
     setToast(msg);
     setTimeout(() => setToast(null), 3000);
   };
+
+  useEffect(() => {
+    if (!skippingTo) return;
+    if (currentDate >= skippingTo) {
+      setSkippingTo(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      const userClub = team?.name ?? "Man City";
+      const todaysUnplayed = fixtures.filter(
+        (f) => f.status !== "played" && f.date === currentDate
+      );
+      for (const f of todaysUnplayed) {
+        const res = simulateSkippedMatch(f, {
+          requiresWinner: f.comp !== "league",
+        });
+        recordFixtureResult(
+          f.id,
+          res.homeScore,
+          res.awayScore,
+          f.isHome,
+          res.penalties,
+          {
+            comp: f.comp,
+            homeClub: f.isHome ? userClub : f.opponent,
+            awayClub: f.isHome ? f.opponent : userClub,
+          }
+        );
+        if (f.comp === "league") {
+          simulateOtherMatchesForDate(f.date, userClub, f.opponent);
+        }
+      }
+      if (todaysUnplayed.length > 0) {
+        setResultsVersion((v) => v + 1);
+      }
+
+      const [y, m, d] = currentDate.split("-").map(Number);
+      const nextDt = new Date(y, (m || 1) - 1, (d || 1) + 1);
+      const nextDate = `${nextDt.getFullYear()}-${String(nextDt.getMonth() + 1).padStart(2, "0")}-${String(nextDt.getDate()).padStart(2, "0")}`;
+      setCurrentDate(nextDate);
+
+      const cupDrawDates = new Set([
+        "2026-08-24",
+        "2026-09-07",
+        "2026-11-02",
+        "2026-12-01",
+        "2027-01-04",
+      ]);
+      if (cupDrawDates.has(nextDate)) {
+        setSkippingTo(null);
+        showToast(`Undian Cup pada ${nextDate} — skip dihentikan otomatis.`);
+      }
+    }, 180);
+
+    return () => clearTimeout(timer);
+  }, [skippingTo, currentDate, fixtures, team?.name]);
 
   const badgeStyle = (b: string) => {
     if (b === "DERBY") return "bg-purple-500/20 text-purple-300";
@@ -303,30 +360,8 @@ export function FixturesTab({
             skippedMatches={skippedMatches}
             onCancel={() => setSkipTargetDate(null)}
             onConfirm={(target) => {
-              const userClub = team?.name ?? "Man City";
-              for (const f of skippedMatches) {
-                const res = simulateSkippedMatch(f, {
-                  requiresWinner: f.comp !== "league",
-                });
-                recordFixtureResult(
-                  f.id,
-                  res.homeScore,
-                  res.awayScore,
-                  f.isHome,
-                  res.penalties,
-                  {
-                    comp: f.comp,
-                    homeClub: f.isHome ? userClub : f.opponent,
-                    awayClub: f.isHome ? f.opponent : userClub,
-                  }
-                );
-                if (f.comp === "league") {
-                  simulateOtherMatchesForDate(f.date, userClub, f.opponent);
-                }
-              }
-              setResultsVersion((v) => v + 1);
-              setCurrentDate(target);
               setSkipTargetDate(null);
+              setSkippingTo(target);
             }}
           />
         );

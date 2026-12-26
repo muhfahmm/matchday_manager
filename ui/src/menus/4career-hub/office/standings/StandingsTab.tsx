@@ -159,21 +159,7 @@ export function StandingsTab({ team }: StandingsTabProps) {
           <StandingsTable rows={ueclRows} userClubName={userClubName} />
         )}
         {subTab.startsWith("cup:") && (
-          <div className="space-y-3">
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => {
-                  simulateNextCupRound(undefined, activeCupName);
-                  setCupVersion((v) => v + 1);
-                }}
-                className="cursor-pointer rounded-menu bg-accent px-3 py-1.5 text-xs font-bold text-white hover:bg-accent-bright"
-              >
-                Simulasikan Babak Berikutnya
-              </button>
-            </div>
-            <CupBracketView rounds={cupRounds} userClubName={userClubName} />
-          </div>
+          <CupBracketView rounds={cupRounds} userClubName={userClubName} />
         )}
       </div>
     </div>

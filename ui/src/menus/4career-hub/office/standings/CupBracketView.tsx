@@ -21,9 +21,9 @@ function normalizeClub(name: string): string {
 export function CupBracketView({ rounds, userClubName }: CupBracketViewProps) {
   return (
     <div className="overflow-x-auto pb-2">
-      <div className="grid min-w-[760px] grid-cols-4 gap-4">
+      <div className="flex min-w-max gap-4">
         {rounds.map((round) => (
-          <div key={round.name} className="flex flex-col gap-3">
+          <div key={round.name} className="flex w-56 shrink-0 flex-col gap-3">
             <div className="border-b border-hairline pb-1.5 text-xs font-extrabold text-accent-bright">
               {round.name}
             </div>

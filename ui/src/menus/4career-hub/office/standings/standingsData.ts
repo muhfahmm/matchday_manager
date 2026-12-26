@@ -1,4 +1,9 @@
-    export interface StandingRow {
+    import {
+  ENGLAND_DIVISIONS,
+  type DivisionRules,
+} from "../../../../competitionLogic/england/rulesLogic";
+
+export interface StandingRow {
   pos: number;
   club: string;
   played: number;
@@ -70,6 +75,13 @@ export const COUNTRY_LEAGUES: Record<
     { name: "EFL League Two", tier: 4, teams: EFL_LEAGUE_TWO_TEAMS },
   ],
 };
+
+export const ALL_ENGLAND_TEAMS = [
+  ...EPL_TEAMS,
+  ...EFL_CHAMPIONSHIP_TEAMS,
+  ...EFL_LEAGUE_ONE_TEAMS,
+  ...EFL_LEAGUE_TWO_TEAMS,
+];
 
 interface TeamStats {
   played: number;
@@ -178,12 +190,28 @@ export function getLeagueStandings(teams: string[] = EPL_TEAMS): StandingRow[] {
     return a.club.localeCompare(b.club);
   });
 
+  const divisionRules: DivisionRules | undefined = Object.values(
+    ENGLAND_DIVISIONS
+  ).find((d) => d.clubCount === rows.length);
+
   return rows.map((row, idx) => {
     const pos = idx + 1;
     let zone: StandingRow["zone"];
-    if (pos <= 4) zone = "ucl";
-    else if (pos === 5) zone = "uel";
-    else if (pos >= rows.length - 2) zone = "relegation";
+    if (divisionRules) {
+      const { uclSpots, uelSpots, ueclSpots, promotionSpots, playoffSpots, relegationSpots } =
+        divisionRules;
+      if (uclSpots > 0 && pos <= uclSpots) zone = "ucl";
+      else if (uelSpots > 0 && pos <= uclSpots + uelSpots) zone = "uel";
+      else if (ueclSpots > 0 && pos <= uclSpots + uelSpots + ueclSpots) zone = "uecl";
+      else if (promotionSpots > 0 && pos <= promotionSpots) zone = "ucl";
+      else if (playoffSpots > 0 && pos <= promotionSpots + playoffSpots) zone = "uel";
+      else if (relegationSpots > 0 && pos > rows.length - relegationSpots)
+        zone = "relegation";
+    } else {
+      if (pos <= 4) zone = "ucl";
+      else if (pos === 5) zone = "uel";
+      else if (pos >= rows.length - 2) zone = "relegation";
+    }
     return { ...row, pos, zone };
   });
 }
@@ -216,15 +244,38 @@ export function getContinentalStandings(
 }
 
 export function generateDomesticCupBracket(
-  teams: string[] = EPL_TEAMS,
+  teams: string[] = ALL_ENGLAND_TEAMS,
   userPairing?: { home: string; away: string } | null,
   cupName = "FA Cup"
 ): BracketRound[] {
-  const pool = teams.slice(0, 16);
-  const round1Matches: BracketMatch[] = [];
+  const isEflCup =
+    cupName.toLowerCase().includes("carabao") ||
+    cupName.toLowerCase().includes("efl");
+  const defaultRound1Pool =
+    teams === ALL_ENGLAND_TEAMS
+      ? isEflCup
+        ? [
+            ...EFL_LEAGUE_TWO_TEAMS,
+            ...EFL_LEAGUE_ONE_TEAMS,
+            ...EFL_CHAMPIONSHIP_TEAMS.slice(8),
+          ]
+        : [...EFL_LEAGUE_TWO_TEAMS, ...EFL_LEAGUE_ONE_TEAMS.slice(0, 8)]
+      : teams;
+
+  const bracketSize = Math.pow(
+    2,
+    Math.floor(Math.log2(Math.max(2, defaultRound1Pool.length)))
+  );
+  const pool = defaultRound1Pool.slice(0, bracketSize);
   const activePairing = userPairing ?? cupUserPairings.get(cupName) ?? null;
   const key = (id: string) => `${cupName}:${id}`;
-  if (activePairing) {
+
+  const pairingInRound1 =
+    activePairing &&
+    pool.some((t) => normalizeClubName(t) === normalizeClubName(activePairing.home));
+
+  const round1Matches: BracketMatch[] = [];
+  if (pairingInRound1 && activePairing) {
     const uHome = activePairing.home;
     const uAway = activePairing.away;
     const rest = pool.filter(
@@ -239,7 +290,7 @@ export function generateDomesticCupBracket(
       away: uAway,
       score: cupResultsMap.get(key(id0))?.score,
     });
-    for (let i = 0; i < rest.length && round1Matches.length < 8; i += 2) {
+    for (let i = 0; i < rest.length && round1Matches.length < bracketSize / 2; i += 2) {
       const id = `r1-${round1Matches.length}`;
       round1Matches.push({
         id,
@@ -251,58 +302,56 @@ export function generateDomesticCupBracket(
   } else {
     for (let i = 0; i < pool.length; i += 2) {
       const id = `r1-${i / 2}`;
-      const res = cupResultsMap.get(key(id));
       round1Matches.push({
         id,
         home: pool[i],
         away: pool[i + 1] ?? "TBD",
-        score: res?.score,
+        score: cupResultsMap.get(key(id))?.score,
       });
     }
   }
 
-  const getWinner = (id: string, fallback: string) =>
-    cupResultsMap.get(key(id))?.winner ?? fallback;
+  const totalRounds = Math.log2(bracketSize);
+  const roundName = (rIdx: number, matchCount: number): string => {
+    if (matchCount === 1) return "Final";
+    if (matchCount === 2) return "Semi-Finals";
+    if (matchCount === 4) return "Quarter-Finals";
+    return `Round ${rIdx + 1}`;
+  };
 
-  const qfMatches: BracketMatch[] = Array.from({ length: 4 }, (_, i) => {
-    const id = `qf-${i}`;
-    const res = cupResultsMap.get(key(id));
-    return {
-      id,
-      home: getWinner(`r1-${i * 2}`, `Winner R1-${i * 2 + 1}`),
-      away: getWinner(`r1-${i * 2 + 1}`, `Winner R1-${i * 2 + 2}`),
-      score: res?.score,
-    };
-  });
-
-  const sfMatches: BracketMatch[] = Array.from({ length: 2 }, (_, i) => {
-    const id = `sf-${i}`;
-    const res = cupResultsMap.get(key(id));
-    return {
-      id,
-      home: getWinner(`qf-${i * 2}`, `Winner QF-${i * 2 + 1}`),
-      away: getWinner(`qf-${i * 2 + 1}`, `Winner QF-${i * 2 + 2}`),
-      score: res?.score,
-    };
-  });
-
-  const finalId = "final-1";
-  const finalRes = cupResultsMap.get(key(finalId));
-  const finalMatches: BracketMatch[] = [
-    {
-      id: finalId,
-      home: getWinner("sf-0", "Winner SF-1"),
-      away: getWinner("sf-1", "Winner SF-2"),
-      score: finalRes?.score,
-    },
+  const rounds: BracketRound[] = [
+    { name: roundName(0, round1Matches.length), matches: round1Matches },
   ];
 
-  return [
-    { name: "Round 1 (R16)", matches: round1Matches },
-    { name: "Quarter-Finals", matches: qfMatches },
-    { name: "Semi-Finals", matches: sfMatches },
-    { name: "Final", matches: finalMatches },
-  ];
+  let prevPrefix = "r1";
+  let prevCount = round1Matches.length;
+  for (let r = 1; r < totalRounds; r++) {
+    const matchCount = prevCount / 2;
+    const prefix =
+      matchCount === 1
+        ? "final"
+        : matchCount === 2
+        ? "sf"
+        : matchCount === 4
+        ? "qf"
+        : `r${r + 1}`;
+    const matches: BracketMatch[] = Array.from({ length: matchCount }, (_, i) => {
+      const id = `${prefix}-${i}`;
+      const leftPrevId = `${prevPrefix}-${i * 2}`;
+      const rightPrevId = `${prevPrefix}-${i * 2 + 1}`;
+      return {
+        id,
+        home: cupResultsMap.get(key(leftPrevId))?.winner ?? `Winner R${r}-${i * 2 + 1}`,
+        away: cupResultsMap.get(key(rightPrevId))?.winner ?? `Winner R${r}-${i * 2 + 2}`,
+        score: cupResultsMap.get(key(id))?.score,
+      };
+    });
+    rounds.push({ name: roundName(r, matchCount), matches });
+    prevPrefix = prefix;
+    prevCount = matchCount;
+  }
+
+  return rounds;
 }
 
 export function recordCupMatchFromFixture(
@@ -313,7 +362,7 @@ export function recordCupMatchFromFixture(
   cupName = "FA Cup"
 ): void {
   const key = (id: string) => `${cupName}:${id}`;
-  const rounds = generateDomesticCupBracket(EPL_TEAMS, undefined, cupName);
+  const rounds = generateDomesticCupBracket(ALL_ENGLAND_TEAMS, undefined, cupName);
   for (const r of rounds) {
     const match = r.matches.find(
       (m) =>
@@ -324,17 +373,17 @@ export function recordCupMatchFromFixture(
     );
     if (match) {
       cupResultsMap.set(key(match.id), { score, winner });
-      simulateNextCupRound(EPL_TEAMS, cupName);
+      simulateNextCupRound(ALL_ENGLAND_TEAMS, cupName);
       return;
     }
   }
   cupUserPairings.set(cupName, { home: homeClub, away: awayClub });
   cupResultsMap.set(key("r1-0"), { score, winner });
-  simulateNextCupRound(EPL_TEAMS, cupName);
+  simulateNextCupRound(ALL_ENGLAND_TEAMS, cupName);
 }
 
 export function simulateNextCupRound(
-  teams: string[] = EPL_TEAMS,
+  teams: string[] = ALL_ENGLAND_TEAMS,
   cupName = "FA Cup"
 ): void {
   const key = (id: string) => `${cupName}:${id}`;
