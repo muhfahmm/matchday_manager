@@ -1,6 +1,8 @@
 import { useState, useMemo } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
 import {
+  COUNTRY_LEAGUES,
+  EPL_TEAMS,
   getLeagueStandings,
   getContinentalStandings,
   generateDomesticCupBracket,
@@ -26,6 +28,9 @@ export function StandingsTab({ team }: StandingsTabProps) {
   const [subTab, setSubTab] = useState<string>("league");
 
   const leagueName = team?.league ?? "Premier League";
+  const countryDivisions = COUNTRY_LEAGUES.England;
+  const [selectedLeague, setSelectedLeague] = useState<string>(leagueName);
+  const [leagueMenuOpen, setLeagueMenuOpen] = useState(false);
   const domesticCups = useMemo(() => {
     const raw = team?.cup_competitions ?? "FA Cup | Carabao Cup";
     return raw
@@ -40,7 +45,12 @@ export function StandingsTab({ team }: StandingsTabProps) {
 
   const userClubName = team?.club_name ?? team?.name;
 
-  const leagueRows = useMemo(() => getLeagueStandings(), []);
+  const activeDivision =
+    countryDivisions.find((d) => d.name === selectedLeague) ?? countryDivisions[0];
+  const leagueRows = useMemo(
+    () => getLeagueStandings(activeDivision?.teams ?? EPL_TEAMS),
+    [activeDivision]
+  );
   const uclRows = useMemo(() => getContinentalStandings("ucl"), []);
   const uelRows = useMemo(() => getContinentalStandings("uel"), []);
   const ueclRows = useMemo(() => getContinentalStandings("uecl"), []);
@@ -66,7 +76,7 @@ export function StandingsTab({ team }: StandingsTabProps) {
   );
 
   const tabs: { key: string; label: string }[] = [
-    { key: "league", label: leagueName },
+    { key: "league", label: selectedLeague },
     { key: "ucl", label: "UCL" },
     { key: "uel", label: "UEL" },
     { key: "uecl", label: "UECL" },
@@ -77,12 +87,20 @@ export function StandingsTab({ team }: StandingsTabProps) {
     <div className="flex flex-col gap-4">
       <div className="rounded-menu border border-hairline bg-surface p-4">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
-          <div className="flex flex-wrap gap-1.5">
+          <div className="relative flex flex-wrap gap-1.5">
             {tabs.map((tab) => (
               <button
                 key={tab.key}
                 type="button"
-                onClick={() => setSubTab(tab.key)}
+                onClick={() => {
+                  if (tab.key === "league") {
+                    setSubTab("league");
+                    setLeagueMenuOpen((o) => !o);
+                  } else {
+                    setSubTab(tab.key);
+                    setLeagueMenuOpen(false);
+                  }
+                }}
                 className={`cursor-pointer rounded-menu px-3 py-1.5 text-xs font-semibold transition ${
                   subTab === tab.key
                     ? "bg-accent text-white"
@@ -90,8 +108,38 @@ export function StandingsTab({ team }: StandingsTabProps) {
                 }`}
               >
                 {tab.label}
+                {tab.key === "league" && " ▾"}
               </button>
             ))}
+
+            {leagueMenuOpen && (
+              <div className="absolute left-0 top-full z-30 mt-1.5 w-60 rounded-menu border border-hairline bg-surface p-1.5 shadow-2xl">
+                <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+                  England Divisions
+                </div>
+                {countryDivisions.map((div) => (
+                  <button
+                    key={div.name}
+                    type="button"
+                    onClick={() => {
+                      setSelectedLeague(div.name);
+                      setSubTab("league");
+                      setLeagueMenuOpen(false);
+                    }}
+                    className={`flex w-full cursor-pointer items-center justify-between rounded px-2.5 py-1.5 text-left text-xs transition ${
+                      selectedLeague === div.name
+                        ? "bg-accent/20 font-bold text-accent-bright"
+                        : "text-ink hover:bg-elevated"
+                    }`}
+                  >
+                    <span>{div.name}</span>
+                    <span className="rounded bg-elevated px-1.5 py-0.5 text-[10px] text-ink-muted">
+                      Div {div.tier}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <h2 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
             {t.standings}

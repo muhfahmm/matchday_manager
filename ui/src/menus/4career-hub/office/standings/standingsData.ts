@@ -32,6 +32,45 @@ export const EPL_TEAMS = [
   "Nott'm Forest", "Sunderland", "Tottenham", "West Ham", "Wolves",
 ];
 
+export const EFL_CHAMPIONSHIP_TEAMS = [
+  "Birmingham City", "Blackburn Rovers", "Bolton Wanderers", "Bristol City",
+  "Burnley", "Cardiff City", "Charlton Athletic", "Derby County",
+  "Lincoln City", "Middlesbrough", "Millwall", "Norwich City",
+  "Portsmouth", "Preston North End", "Queens Park Rangers", "Sheffield United",
+  "Southampton", "Stoke City", "Swansea City", "Watford",
+  "West Bromwich Albion", "West Ham United", "Wolverhampton Wanderers", "Wrexham",
+];
+
+export const EFL_LEAGUE_ONE_TEAMS = [
+  "AFC Wimbledon", "Barnsley", "Blackpool", "Bradford City",
+  "Bromley", "Burton Albion", "Cambridge United", "Doncaster Rovers",
+  "Huddersfield Town", "Leicester City", "Leyton Orient", "Luton Town",
+  "Mansfield Town", "Milton Keynes Dons", "Notts County", "Oxford United",
+  "Peterborough United", "Plymouth Argyle", "Reading", "Sheffield Wednesday",
+  "Stevenage", "Stockport County", "Wigan Athletic", "Wycombe Wanderers",
+];
+
+export const EFL_LEAGUE_TWO_TEAMS = [
+  "Accrington Stanley", "Barnet", "Bristol Rovers", "Cheltenham Town",
+  "Chesterfield", "Colchester United", "Crawley Town", "Crewe Alexandra",
+  "Exeter City", "Fleetwood Town", "Gillingham", "Grimsby Town",
+  "Newport County", "Northampton Town", "Oldham Athletic", "Port Vale",
+  "Rochdale", "Rotherham United", "Salford City", "Shrewsbury Town",
+  "Swindon Town", "Tranmere Rovers", "Walsall", "York City",
+];
+
+export const COUNTRY_LEAGUES: Record<
+  string,
+  { name: string; tier: number; teams: string[] }[]
+> = {
+  England: [
+    { name: "Premier League", tier: 1, teams: EPL_TEAMS },
+    { name: "EFL Championship", tier: 2, teams: EFL_CHAMPIONSHIP_TEAMS },
+    { name: "EFL League One", tier: 3, teams: EFL_LEAGUE_ONE_TEAMS },
+    { name: "EFL League Two", tier: 4, teams: EFL_LEAGUE_TWO_TEAMS },
+  ],
+};
+
 interface TeamStats {
   played: number;
   won: number;
