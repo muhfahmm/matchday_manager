@@ -4,7 +4,9 @@ import {
   getLeagueStandings,
   getContinentalStandings,
   generateDomesticCupBracket,
+  simulateNextCupRound,
 } from "./standingsData";
+import { generateLeagueFixtures } from "../fixtures/fixturesData";
 import { StandingsTable } from "./StandingsTable";
 import { CupBracketView } from "./CupBracketView";
 
@@ -42,7 +44,26 @@ export function StandingsTab({ team }: StandingsTabProps) {
   const uclRows = useMemo(() => getContinentalStandings("ucl"), []);
   const uelRows = useMemo(() => getContinentalStandings("uel"), []);
   const ueclRows = useMemo(() => getContinentalStandings("uecl"), []);
-  const cupRounds = useMemo(() => generateDomesticCupBracket(), []);
+  const [cupVersion, setCupVersion] = useState(0);
+  const activeCupName = subTab.startsWith("cup:") ? subTab.slice(4) : "FA Cup";
+  const firstCupPairing = useMemo(() => {
+    const all = generateLeagueFixtures(
+      userClubName ?? "Man City",
+      leagueName,
+      team?.cup_competitions
+    );
+    const firstCup =
+      all.find(
+        (f) =>
+          f.comp === "cup" &&
+          f.compName.toLowerCase() === activeCupName.toLowerCase()
+      ) ?? all.find((f) => f.comp === "cup");
+    return firstCup ? { home: firstCup.homeTeam, away: firstCup.awayTeam } : null;
+  }, [userClubName, leagueName, team?.cup_competitions, activeCupName]);
+  const cupRounds = useMemo(
+    () => generateDomesticCupBracket(undefined, firstCupPairing, activeCupName),
+    [cupVersion, firstCupPairing, activeCupName]
+  );
 
   const tabs: { key: string; label: string }[] = [
     { key: "league", label: leagueName },
@@ -90,7 +111,21 @@ export function StandingsTab({ team }: StandingsTabProps) {
           <StandingsTable rows={ueclRows} userClubName={userClubName} />
         )}
         {subTab.startsWith("cup:") && (
-          <CupBracketView rounds={cupRounds} userClubName={userClubName} />
+          <div className="space-y-3">
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  simulateNextCupRound(undefined, activeCupName);
+                  setCupVersion((v) => v + 1);
+                }}
+                className="cursor-pointer rounded-menu bg-accent px-3 py-1.5 text-xs font-bold text-white hover:bg-accent-bright"
+              >
+                Simulasikan Babak Berikutnya
+              </button>
+            </div>
+            <CupBracketView rounds={cupRounds} userClubName={userClubName} />
+          </div>
         )}
       </div>
     </div>

@@ -187,7 +187,15 @@ export function FixturesCalendarGrid({
                       </div>
                       <div className="flex items-center justify-between">
                         {f.status === "played" ? (
-                          <span className="tabular text-[10px] font-extrabold text-emerald-300">
+                          <span
+                            className={`tabular text-[10px] font-extrabold ${
+                              f.result === "W"
+                                ? "text-emerald-300"
+                                : f.result === "D"
+                                ? "text-amber-300"
+                                : "text-red-400"
+                            }`}
+                          >
                             {f.score}
                           </span>
                         ) : f.status === "next" ? (

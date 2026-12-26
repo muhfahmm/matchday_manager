@@ -1,8 +1,10 @@
 import { useTranslation } from "../../../../i18n/useTranslation";
+import type { FixtureItem } from "./fixturesData";
 
 interface SkipToDateModalProps {
   currentDate: string;
   targetDate: string;
+  skippedMatches?: FixtureItem[];
   onCancel: () => void;
   onConfirm: (targetDate: string) => void;
 }
@@ -10,13 +12,73 @@ interface SkipToDateModalProps {
 export function SkipToDateModal({
   currentDate,
   targetDate,
+  skippedMatches = [],
   onCancel,
   onConfirm,
 }: SkipToDateModalProps) {
   const t = useTranslation("career-hub");
+  const hasMatches = skippedMatches.length > 0;
   const desc = (t.skipDateDesc ?? "Advance calendar from {from} to {to}?")
     .replace("{from}", currentDate)
     .replace("{to}", targetDate);
+
+  if (hasMatches) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+        <div className="w-full max-w-md rounded-panel border border-amber-500/50 bg-surface p-5 shadow-2xl">
+          <div className="flex items-center gap-2 text-amber-400">
+            <span className="rounded bg-amber-500/20 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider">
+              Peringatan
+            </span>
+            <h4 className="text-sm font-extrabold text-ink">
+              Melewati Hari Pertandingan
+            </h4>
+          </div>
+
+          <p className="mt-2.5 text-xs leading-relaxed text-ink-muted">
+            Melompat dari <span className="font-bold text-ink">{currentDate}</span> ke{" "}
+            <span className="font-bold text-ink">{targetDate}</span> akan melewati{" "}
+            <span className="font-bold text-amber-300">{skippedMatches.length} pertandingan</span>.
+            Pertandingan yang dilewati akan langsung disimulasikan otomatis oleh asisten dan skor akhirnya langsung dikunci ke kalender.
+          </p>
+
+          <div className="mt-3 flex max-h-36 flex-col gap-1.5 overflow-y-auto rounded-menu border border-hairline bg-elevated/60 p-2.5">
+            {skippedMatches.map((m) => (
+              <div
+                key={m.id}
+                className="flex items-center justify-between text-xs"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="tabular text-[11px] text-ink-muted">{m.date}</span>
+                  <span className="font-bold text-ink">vs {m.opponent}</span>
+                </div>
+                <span className="rounded bg-surface px-1.5 py-0.5 text-[10px] font-bold text-sky-300">
+                  {m.compName} ({m.isHome ? "H" : "A"})
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-5 flex justify-end gap-2 text-xs">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3.5 py-2 font-semibold text-ink hover:bg-surface"
+            >
+              {t.btnCancel ?? "Batal"}
+            </button>
+            <button
+              type="button"
+              onClick={() => onConfirm(targetDate)}
+              className="cursor-pointer rounded-menu bg-amber-500 px-3.5 py-2 font-extrabold text-slate-950 hover:bg-amber-400"
+            >
+              Simulasikan &amp; Lompat
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">

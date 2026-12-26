@@ -2,11 +2,14 @@ import { useState, useMemo } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
 import {
   generateLeagueFixtures,
+  recordFixtureResult,
+  simulateOtherMatchesForDate,
   type FixtureComp,
   type FixtureItem,
   type FixtureStatus,
 } from "./fixturesData";
-import { FixtureBriefingModal, MatchReportModal } from "./FixturesModals";
+import { simulateSkippedMatch } from "./skipMatchSim";
+import { FixtureBriefingModal, MatchReportModal, MatchweeksModal } from "./FixturesModals";
 import { FixturesCalendarGrid } from "./FixturesCalendarGrid";
 import { SkipToDateModal } from "./SkipToDateModal";
 
@@ -37,7 +40,9 @@ export function FixturesTab({
   const [rotateIds, setRotateIds] = useState<Record<string, boolean>>({});
   const [briefingFixture, setBriefingFixture] = useState<FixtureItem | null>(null);
   const [reportFixture, setReportFixture] = useState<FixtureItem | null>(null);
+  const [showMatchweeks, setShowMatchweeks] = useState(false);
   const [localDate, setLocalDate] = useState("2026-07-01");
+  const [resultsVersion, setResultsVersion] = useState(0);
   const currentDate = controlledDate ?? localDate;
   const setCurrentDate = (date: string) => {
     setLocalDate(date);
@@ -59,7 +64,7 @@ export function FixturesTab({
         team?.cup_competitions ?? "FA Cup, Carabao Cup, Champions League",
         team?.stadium_name
       ),
-    [team?.name, team?.league, team?.cup_competitions, team?.stadium_name, currentDate]
+    [team?.name, team?.league, team?.cup_competitions, team?.stadium_name, currentDate, resultsVersion]
   );
 
   const nextMatch = useMemo(
@@ -89,7 +94,7 @@ export function FixturesTab({
         return false;
       return true;
     });
-  }, [subTab, compFilter, statusFilter, search]);
+  }, [fixtures, subTab, compFilter, statusFilter, search]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -139,6 +144,13 @@ export function FixturesTab({
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowMatchweeks(true)}
+            className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent"
+          >
+            Jadwal Pekan
+          </button>
           <button
             type="button"
             onClick={() => setBriefingFixture(nextMatch)}
@@ -280,15 +292,50 @@ export function FixturesTab({
         />
       )}
 
-      {skipTargetDate && (
-        <SkipToDateModal
-          currentDate={currentDate}
-          targetDate={skipTargetDate}
-          onCancel={() => setSkipTargetDate(null)}
-          onConfirm={(target) => {
-            setCurrentDate(target);
-            setSkipTargetDate(null);
-          }}
+      {skipTargetDate && (() => {
+        const skippedMatches = fixtures.filter(
+          (f) => f.status !== "played" && f.date < skipTargetDate
+        );
+        return (
+          <SkipToDateModal
+            currentDate={currentDate}
+            targetDate={skipTargetDate}
+            skippedMatches={skippedMatches}
+            onCancel={() => setSkipTargetDate(null)}
+            onConfirm={(target) => {
+              const userClub = team?.name ?? "Man City";
+              for (const f of skippedMatches) {
+                const res = simulateSkippedMatch(f, {
+                  requiresWinner: f.comp !== "league",
+                });
+                recordFixtureResult(
+                  f.id,
+                  res.homeScore,
+                  res.awayScore,
+                  f.isHome,
+                  res.penalties,
+                  {
+                    comp: f.comp,
+                    homeClub: f.isHome ? userClub : f.opponent,
+                    awayClub: f.isHome ? f.opponent : userClub,
+                  }
+                );
+                if (f.comp === "league") {
+                  simulateOtherMatchesForDate(f.date, userClub, f.opponent);
+                }
+              }
+              setResultsVersion((v) => v + 1);
+              setCurrentDate(target);
+              setSkipTargetDate(null);
+            }}
+          />
+        );
+      })()}
+
+      {showMatchweeks && (
+        <MatchweeksModal
+          fixtures={fixtures}
+          onClose={() => setShowMatchweeks(false)}
         />
       )}
 

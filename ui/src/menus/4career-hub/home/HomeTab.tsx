@@ -1,7 +1,7 @@
 import { useTranslation } from "../../../i18n/useTranslation";
 import type { TeamOption } from "../../2team-picker/TeamPickerScreen";
 import { generateLeagueFixtures } from "../office/fixtures/fixturesData";
-import { getLeagueStandings } from "../office/standings/standingsData";
+import { getLeagueStandings, getTeamForm } from "../office/standings/standingsData";
 
 export interface PlayerRow {
   id: string;
@@ -167,14 +167,25 @@ export function HomeTab({
                       {team.club_name} <span className="text-[11px] text-ink-muted">#{userPos}</span>
                     </div>
                     <div className="mt-0.5 flex gap-1">
-                      {["-", "-", "-", "-", "-"].map((res, idx) => (
-                        <span
-                          key={idx}
-                          className="rounded bg-zinc-500/20 px-1 text-[9px] font-bold text-zinc-400"
-                        >
-                          {res}
-                        </span>
-                      ))}
+                      {Array.from({ length: 5 }, (_, idx) => {
+                        const res = getTeamForm(team.club_name)[idx] ?? "-";
+                        const cls =
+                          res === "W"
+                            ? "bg-emerald-500/20 text-emerald-300"
+                            : res === "D"
+                            ? "bg-amber-500/20 text-amber-300"
+                            : res === "L"
+                            ? "bg-red-500/20 text-red-300"
+                            : "bg-zinc-500/20 text-zinc-400";
+                        return (
+                          <span
+                            key={idx}
+                            className={`rounded px-1 text-[9px] font-bold ${cls}`}
+                          >
+                            {res}
+                          </span>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
@@ -188,14 +199,25 @@ export function HomeTab({
                       {nextMatch.opponent}
                     </div>
                     <div className="mt-0.5 flex justify-end gap-1">
-                      {["-", "-", "-", "-", "-"].map((res, idx) => (
-                        <span
-                          key={idx}
-                          className="rounded bg-zinc-500/20 px-1 text-[9px] font-bold text-zinc-400"
-                        >
-                          {res}
-                        </span>
-                      ))}
+                      {Array.from({ length: 5 }, (_, idx) => {
+                        const res = getTeamForm(nextMatch.opponent)[idx] ?? "-";
+                        const cls =
+                          res === "W"
+                            ? "bg-emerald-500/20 text-emerald-300"
+                            : res === "D"
+                            ? "bg-amber-500/20 text-amber-300"
+                            : res === "L"
+                            ? "bg-red-500/20 text-red-300"
+                            : "bg-zinc-500/20 text-zinc-400";
+                        return (
+                          <span
+                            key={idx}
+                            className={`rounded px-1 text-[9px] font-bold ${cls}`}
+                          >
+                            {res}
+                          </span>
+                        );
+                      })}
                     </div>
                   </div>
                   <span className="flex h-7 w-7 items-center justify-center rounded-full border border-hairline bg-surface text-[10px] font-extrabold text-ink">

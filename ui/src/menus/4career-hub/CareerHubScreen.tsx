@@ -9,7 +9,12 @@ import { NotificationTab } from "./notification/NotificationTab";
 import { ScoutingTab } from "./scouting/ScoutingTab";
 import { AcademyTab } from "./academy/AcademyTab";
 import { OfficeTab } from "./office/OfficeTab";
-import { generateLeagueFixtures, recordFixtureResult } from "./office/fixtures/fixturesData";
+import {
+  generateLeagueFixtures,
+  recordFixtureResult,
+  resetCareerMatchData,
+  simulateOtherMatchesForDate,
+} from "./office/fixtures/fixturesData";
 import { MatchMenuScreen } from "../match_menu/MatchMenuScreen";
 import type { CustomManagerProfile } from "../3custom-manager/CustomManagerScreen";
 
@@ -67,6 +72,12 @@ export function CareerHubScreen({
     setCurrentDate(`${yyyy}-${mm}-${dd}`);
   };
   const [players, setPlayers] = useState<PlayerRow[]>([]);
+
+  useEffect(() => {
+    return () => {
+      resetCareerMatchData();
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -228,8 +239,21 @@ export function CareerHubScreen({
                 todayFixture.id,
                 result.homeScore,
                 result.awayScore,
-                todayFixture.isHome
+                todayFixture.isHome,
+                undefined,
+                {
+                  comp: todayFixture.comp,
+                  homeClub: todayFixture.isHome ? team.club_name : todayFixture.opponent,
+                  awayClub: todayFixture.isHome ? todayFixture.opponent : team.club_name,
+                }
               );
+              if (todayFixture.comp === "league") {
+                simulateOtherMatchesForDate(
+                  todayFixture.date,
+                  team.club_name,
+                  todayFixture.opponent
+                );
+              }
             }
             setInMatch(false);
             handleContinue();

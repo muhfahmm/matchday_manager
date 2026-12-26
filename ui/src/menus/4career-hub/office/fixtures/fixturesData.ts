@@ -1,3 +1,10 @@
+import {
+  EPL_TEAMS,
+  recordCupMatchFromFixture,
+  recordLeagueMatchToStandings,
+  resetLeagueStandings,
+} from "../standings/standingsData";
+
 export type FixtureComp = "league" | "cup" | "continental";
 export type FixtureStatus = "upcoming" | "next" | "played" | "postponed";
 
@@ -53,6 +60,19 @@ const CLUB_STADIUMS: Record<string, string> = {
   Wolves: "Molineux Stadium",
 };
 
+let scheduleSeed = Math.floor(Math.random() * 0xffffffff);
+
+function seededShuffle<T>(items: T[], seed: number): T[] {
+  const arr = [...items];
+  let s = seed || 1;
+  for (let i = arr.length - 1; i > 0; i--) {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    const j = s % (i + 1);
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
 export function generateLeagueFixtures(
   clubName = "Man City",
   leagueName = "Premier League",
@@ -60,8 +80,9 @@ export function generateLeagueFixtures(
   homeStadium?: string,
   teams: string[] = DEFAULT_EPL_TEAMS
 ): FixtureItem[] {
-  const opponents = teams.filter(
-    (t) => t.toLowerCase() !== clubName.toLowerCase()
+  const opponents = seededShuffle(
+    teams.filter((t) => t.toLowerCase() !== clubName.toLowerCase()),
+    scheduleSeed
   );
   const fullSeasonOpponents = [...opponents, ...opponents]; // Home & Away
   const startDate = new Date(2026, 7, 15); // Aug 15, 2026
@@ -157,22 +178,156 @@ export function generateLeagueFixtures(
   return allFixtures;
 }
 
-const playedResults = new Map<string, { score: string; result: "W" | "D" | "L" }>();
+const STORAGE_KEY = "matchday_played_results";
+
+function loadPlayedResults(): Map<string, { score: string; result: "W" | "D" | "L" }> {
+  try {
+    const raw = sessionStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      return new Map(JSON.parse(raw) as [string, { score: string; result: "W" | "D" | "L" }][]);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return new Map();
+}
+
+const playedResults = loadPlayedResults();
+
+export function resetCareerMatchData(): void {
+  playedResults.clear();
+  scheduleSeed = Math.floor(Math.random() * 0xffffffff);
+  try {
+    sessionStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+  resetLeagueStandings();
+}
 
 export function recordFixtureResult(
   fixtureId: string,
   homeScore: number,
   awayScore: number,
-  isHome: boolean
+  isHome: boolean,
+  penalties?: { home: number; away: number },
+  meta?: { comp?: FixtureComp; homeClub?: string; awayClub?: string }
 ): void {
+  if (playedResults.has(fixtureId)) return;
   const myScore = isHome ? homeScore : awayScore;
   const oppScore = isHome ? awayScore : homeScore;
-  const result: "W" | "D" | "L" =
+  let result: "W" | "D" | "L" =
     myScore > oppScore ? "W" : myScore < oppScore ? "L" : "D";
+  let score = `${homeScore}-${awayScore}`;
+  if (penalties && homeScore === awayScore) {
+    const myPen = isHome ? penalties.home : penalties.away;
+    const oppPen = isHome ? penalties.away : penalties.home;
+    result = myPen > oppPen ? "W" : "L";
+    score = `${homeScore}-${awayScore} (${penalties.home}-${penalties.away}p)`;
+  }
   playedResults.set(fixtureId, {
-    score: `${homeScore}-${awayScore}`,
+    score,
     result,
   });
+  try {
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(playedResults.entries())));
+  } catch {
+    // ignore storage errors
+  }
+  if (meta?.comp === "league" && meta.homeClub && meta.awayClub) {
+    recordLeagueMatchToStandings(meta.homeClub, meta.awayClub, homeScore, awayScore);
+  } else if (meta?.comp === "cup" && meta.homeClub && meta.awayClub) {
+    const winner =
+      result === "W"
+        ? isHome
+          ? meta.homeClub
+          : meta.awayClub
+        : isHome
+        ? meta.awayClub
+        : meta.homeClub;
+    recordCupMatchFromFixture(meta.homeClub, meta.awayClub, score, winner);
+  }
+}
+
+export interface OtherMatchItem {
+  id: string;
+  date: string;
+  home: string;
+  away: string;
+  time: string;
+  score?: string;
+}
+
+const OTHER_MATCH_TIMES = ["20:00", "12:30", "15:00", "15:00", "17:30", "14:00", "14:00", "16:30", "20:00"];
+const OTHER_MATCH_DAY_OFFSETS = [-1, 0, 0, 0, 0, 1, 1, 1, 2];
+
+function shiftDate(dateStr: string, offsetDays: number): string {
+  if (offsetDays === 0) return dateStr;
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dt = new Date(y, (m || 1) - 1, (d || 1) + offsetDays);
+  const yyyy = dt.getFullYear();
+  const mm = String(dt.getMonth() + 1).padStart(2, "0");
+  const dd = String(dt.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+export function getOtherMatchesForDate(
+  date: string,
+  userClub: string,
+  userOpponent: string,
+  isFinalWeek = false
+): OtherMatchItem[] {
+  const remaining = EPL_TEAMS.filter(
+    (t) => t !== userClub && t !== userOpponent
+  );
+  // Deterministic shuffle based on date
+  let seed = 0;
+  for (let i = 0; i < date.length; i++) {
+    seed = (seed * 31 + date.charCodeAt(i)) >>> 0;
+  }
+  const shuffled = [...remaining];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const j = seed % (i + 1);
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+
+  const matches: OtherMatchItem[] = [];
+  for (let i = 0; i + 1 < shuffled.length; i += 2) {
+    const idx = i / 2;
+    const id = `other-${date}-${idx}`;
+    const recorded = playedResults.get(id);
+    const matchDate = isFinalWeek
+      ? date
+      : shiftDate(date, OTHER_MATCH_DAY_OFFSETS[idx % OTHER_MATCH_DAY_OFFSETS.length]);
+    matches.push({
+      id,
+      date: matchDate,
+      home: shuffled[i],
+      away: shuffled[i + 1],
+      time: isFinalWeek ? "16:00" : OTHER_MATCH_TIMES[idx % OTHER_MATCH_TIMES.length],
+      score: recorded?.score,
+    });
+  }
+  return matches.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export function simulateOtherMatchesForDate(
+  date: string,
+  userClub: string,
+  userOpponent: string
+): void {
+  const others = getOtherMatchesForDate(date, userClub, userOpponent);
+  for (const m of others) {
+    if (playedResults.has(m.id)) continue;
+    const homeGoals = Math.floor(Math.random() * 4);
+    const awayGoals = Math.floor(Math.random() * 3);
+    recordFixtureResult(m.id, homeGoals, awayGoals, true, undefined, {
+      comp: "league",
+      homeClub: m.home,
+      awayClub: m.away,
+    });
+  }
 }
 
 export const MOCK_FIXTURES: FixtureItem[] = generateLeagueFixtures();

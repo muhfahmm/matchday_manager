@@ -35,6 +35,7 @@ export function StandingsTable({ rows, userClubName }: StandingsTableProps) {
             <th className="py-2 pr-2 text-center">{t.colGf ?? "GF"}</th>
             <th className="py-2 pr-2 text-center">{t.colGa ?? "GA"}</th>
             <th className="py-2 pr-2 text-center">{t.colGd ?? "GD"}</th>
+            <th className="py-2 pr-2 text-center">Form</th>
             <th className="py-2 text-right">{t.colPts ?? "Pts"}</th>
           </tr>
         </thead>
@@ -96,6 +97,29 @@ export function StandingsTable({ rows, userClubName }: StandingsTableProps) {
                 </td>
                 <td className="tabular py-2 pr-2 text-center text-ink-muted">
                   {r.gd}
+                </td>
+                <td className="py-2 pr-2">
+                  <div className="flex items-center justify-center gap-1">
+                    {Array.from({ length: 5 }, (_, idx) => {
+                      const res = r.form?.[idx] ?? "-";
+                      const cls =
+                        res === "W"
+                          ? "bg-emerald-500/20 text-emerald-300"
+                          : res === "D"
+                          ? "bg-amber-500/20 text-amber-300"
+                          : res === "L"
+                          ? "bg-red-500/20 text-red-300"
+                          : "bg-zinc-500/20 text-zinc-400";
+                      return (
+                        <span
+                          key={idx}
+                          className={`rounded px-1 text-[9px] font-bold ${cls}`}
+                        >
+                          {res}
+                        </span>
+                      );
+                    })}
+                  </div>
                 </td>
                 <td className="tabular py-2 text-right font-extrabold text-ink">
                   {r.pts}
