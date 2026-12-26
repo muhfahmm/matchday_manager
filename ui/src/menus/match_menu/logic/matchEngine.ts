@@ -13,6 +13,7 @@ import { recordMatchTick } from "./ratingMemory";
 import { advanceRules } from "./rules_logic/rulesEngine";
 import { updateAdvantage } from "./rules_logic/fouls";
 import { clearRestartSetup, startRestart, stepGoalCelebration, stepRestartSetup } from "./rules_logic/restarts";
+import { startPreMatchHandshake, stepChoreography } from "./matchChoreography";
 import { createRulesState, LEAGUE_CONFIG, type CompetitionConfig } from "./rules_logic/ruleTypes";
 import {
   DEFAULT_TEAM_INSTRUCTIONS,
@@ -52,6 +53,9 @@ export interface LineupSlotInput {
   // /match_menu/logic/matchEngine.ts
 /** 0..100 dari sisi kiri */
   lateral: number;
+  playstyleFit?: number;
+  positionFit?: number;
+  ovr?: number;
 }
 
 const roleFromDepth = (depth: number, isDeepest: boolean): PlayerRole => {
@@ -82,6 +86,9 @@ export function createMatchState(
         basePos,
         pos: { ...basePos },
         vel: { x: 0, y: 0 },
+        playstyleFit: slot.playstyleFit ?? 50,
+        positionFit: slot.positionFit ?? 1,
+        ovr: slot.ovr ?? 70,
       };
     });
   });
@@ -102,8 +109,16 @@ export function createMatchState(
     lastTouchTeam: 0,
     rules: createRulesState(config),
   };
-  startRestart(state, "KickOff", 0, CENTER);
+  startPreMatchHandshake(state);
   return state;
+}
+
+export interface MatchContextInput {
+  weather?: "clear" | "rain" | "heavy";
+  /** Kebugaran/sharpness tim [home, away] 0..100 (default 85). */
+  sharpness?: [number, number];
+  /** Moral tim [home, away] 0..100 (default 75). */
+  morale?: [number, number];
 }
 
 // /match_menu/logic/matchEngine.ts
@@ -113,9 +128,10 @@ export function stepMatchSimulation(
   dt: number,
   mentality: Mentality = "balanced",
   shout: Shout = "encourage",
-  instructions?: [TeamInstructions, TeamInstructions]
+  instructions?: [TeamInstructions, TeamInstructions],
+  context?: MatchContextInput
 ): MatchSimState {
-  const next = advanceTick(state, dt, mentality, shout, instructions);
+  const next = advanceTick(state, dt, mentality, shout, instructions, context);
   // Dicatat di sini agar event dari semua jalur keluar (termasuk bola mati) ikut terhitung.
   if (next !== state) recordMatchTick(next);
   return next;
@@ -126,7 +142,8 @@ function advanceTick(
   dt: number,
   mentality: Mentality,
   shout: Shout,
-  instructions?: [TeamInstructions, TeamInstructions]
+  instructions?: [TeamInstructions, TeamInstructions],
+  context?: MatchContextInput
 ): MatchSimState {
   if (!Number.isFinite(dt) || dt <= 0) return state;
   const step = Math.min(dt, MAX_STEP_SECONDS);
@@ -141,9 +158,28 @@ function advanceTick(
   };
   const userTactics = resolveTactics(mentality, shout);
   const opponentTactics = MENTALITY_TACTICS.balanced;
-  const tactics: [TeamTactics, TeamTactics] =
+  const baseTactics: [TeamTactics, TeamTactics] =
     state.userTeamIndex === 0 ? [userTactics, opponentTactics] : [opponentTactics, userTactics];
+  const weatherErrorMult = context?.weather === "heavy" ? 1.25 : context?.weather === "rain" ? 1.15 : 1;
+  // Home Advantage (tim 0), Momentum Skor, Cuaca, Sharpness & Moral
+  const tactics = baseTactics.map((t, idx) => {
+    const isHome = idx === 0;
+    const myScore = idx === 0 ? next.homeScore : next.awayScore;
+    const oppScore = idx === 0 ? next.awayScore : next.homeScore;
+    const homeErrorMult = isHome ? 0.94 : 1;
+    const momentumErrorMult = myScore > oppScore ? 0.95 : 1;
+    const sharp = context?.sharpness?.[idx] ?? 85;
+    const morale = context?.morale?.[idx] ?? 75;
+    const mentalMult = 1 + (85 - sharp) * 0.002 + (75 - morale) * 0.002;
+    return {
+      ...t,
+      passError: t.passError * homeErrorMult * momentumErrorMult * weatherErrorMult * mentalMult,
+      shootingRange: t.shootingRange + (isHome ? 1.5 : 0),
+      pressers: myScore < oppScore ? Math.min(3, t.pressers + 1) : t.pressers,
+    };
+  }) as [TeamTactics, TeamTactics];
 
+  if (stepChoreography(next, step)) return next;
   if (!advanceRules(next, step)) return next;
   if (stepGoalCelebration(next, step)) return next;
 

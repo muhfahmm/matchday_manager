@@ -24,6 +24,9 @@ export interface PlayerSimState {
   basePos: Vec2;
   pos: Vec2;
   vel: Vec2;
+  playstyleFit?: number;
+  positionFit?: number;
+  ovr?: number;
 }
 
 export type MatchEventType = "pass" | "shot" | "goal" | "save" | "tackle" | "interception";

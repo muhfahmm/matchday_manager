@@ -24,6 +24,7 @@ import {
     startBallFlight, startGoalKickFlight, travelSeconds,
 } from "./goalKick";
 import { staminaOf } from "./stamina";
+import { deriveFitProfile } from "./fitProfile";
 import { activePenalty, applyKeeperDive, endPenalty, planPenalty, startPenalty } from "./penaltyKick";
 import { controlRadius } from "./ballPickup";
 
@@ -272,9 +273,10 @@ export function actWithBall(
     const isHoldingShape =
         inst?.movement.transitionWin === "Hold Shape" &&
         secondsSinceGain(state, carrier.teamIndex) < HOLD_SHAPE_SECONDS;
+    const carrierFit = deriveFitProfile(carrier, staminaOf(state.memoryKey, carrier.id));
     const passingTactics: PassingTactics = counterActive
         ? { ...basePassing, directness: "direct", tempo: "high", moreRiskyPasses: true }
-        : isHoldingShape
+        : isHoldingShape || carrierFit.safeFallback
           ? { ...basePassing, directness: "short", tempo: "low", moreRiskyPasses: false, takeFewerRisks: true }
           : basePassing;
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "../../../i18n/useTranslation";
 import { CustomSelect } from "../../../components/CustomSelect";
 import { TacticsTab } from "../../4career-hub/tactics/TacticsTab";
@@ -6,6 +6,7 @@ import { displayName, type TeamLineup } from "../matchLineup";
 import { PitchLines } from "./PitchLines";
 import { computeLivePlayerRatings, ratingColor } from "../logic/player_rating_logic/playerRating";
 import { computeLivePlayerStamina, staminaColor } from "../logic/player_stamina_logic/playerStamina";
+import { isChoreographyActive, skipChoreography } from "../logic/matchChoreography";
 import { getCarrierPassDebugLines } from "../logic/debug/passDebug";
 import { getDefendDebugLines } from "../logic/debug/defendDebug";
 import { useMatchSimulation } from "../logic/useMatchSimulation";
@@ -166,6 +167,15 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
     });
 
   const height = ballHeight(state.memoryKey, state.elapsedSeconds);
+  const pausedHalfRef = useRef(false);
+  useEffect(() => {
+    if (state.rules.phase === "HalfTime" && !pausedHalfRef.current) {
+      pausedHalfRef.current = true;
+      setRunning(false);
+    } else if (state.rules.phase === "Playing") {
+      pausedHalfRef.current = false;
+    }
+  }, [state.rules.phase]);
   const ratingSecond = Math.floor(state.elapsedSeconds);
   const liveRatings = useMemo(() => computeLivePlayerRatings(state), [ratingSecond]);
   const liveStamina = useMemo(() => computeLivePlayerStamina(state), [ratingSecond]);
@@ -267,6 +277,18 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
               className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent"
             >
               {running ? t.smPause ?? "Pause" : t.smPlay ?? "Play"}
+            </button>
+          )}
+          {isChoreographyActive(state.memoryKey) && (
+            <button
+              type="button"
+              onClick={() => {
+                skipChoreography(state);
+                setRunning(true);
+              }}
+              className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-bold text-ink hover:border-accent"
+            >
+              Skip
             </button>
           )}
           <button

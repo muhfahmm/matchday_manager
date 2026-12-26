@@ -8,6 +8,7 @@ import { flightLanding, goalKickPhase } from "./goalKick";
 import { isKeeperHoldingBall } from "./ballActions";
 import { applyKeeperDive } from "./penaltyKick";
 import { drainStamina, staminaOf, staminaSpeedFactor } from "./stamina";
+import { deriveFitProfile } from "./fitProfile";
 
 const DEEP_COUNTER = { ballDepth: 72, opponentsAhead: 6 };
 const NORMAL_COUNTER = { ballDepth: 62, opponentsAhead: 4 };
@@ -814,15 +815,34 @@ export function movePlayers(
   const snapshot = state.players;
   state.players = snapshot.map((player) => {
     const target = targets.get(player.id) ?? player.basePos;
-    const gap = distance(player.pos, target);
+    const isSeeker = seekers.has(player.id);
+    const fitProfile = deriveFitProfile(player, staminaOf(state.memoryKey, player.id));
+    // Pemain out-of-fit lebih menempel ke anchor formasi (tanpa mengganggu pengejar bola)
+    const anchoredTarget =
+      !isSeeker && fitProfile.roamingScale < 1
+        ? lerpV(player.basePos, target, fitProfile.roamingScale)
+        : target;
+    const gap = distance(player.pos, anchoredTarget);
     const isCarrier = player.id === state.ball.ownerId;
     const sprintMult = inst ? inst[player.teamIndex].movement.sprintBlend : 1;
     const isRecovering = inst && ctx.lastPossession !== null && player.teamIndex !== ctx.lastPossession;
     const recoveryMult = isRecovering ? inst[player.teamIndex].movement.recoveryBlend : 1;
     const freshness = staminaSpeedFactor(staminaOf(state.memoryKey, player.id));
+    const oppTeam = player.teamIndex === 0 ? 1 : 0;
+    const oppHighLine = (inst?.[oppTeam].positioning.lineShift ?? 0) > 0;
+    const isBreakingNow =
+      ctx.lastPossession === player.teamIndex &&
+      isCounterAttack(state, player.teamIndex) &&
+      inst?.[player.teamIndex].movement.transitionWin === "Counter-Attack";
+    const counterMatchupMult = isBreakingNow && oppHighLine ? 1.08 : 1;
+    const fitFactor = (0.92 + ((player.playstyleFit ?? 50) / 100) * 0.16) * (player.positionFit ?? 1);
     const topSpeed =
-      (isCarrier ? RUN_SPEED * 1.3 : gap > 10 ? SPRINT_SPEED : RUN_SPEED) * sprintMult * recoveryMult * freshness;
-    const isSeeker = seekers.has(player.id);
+      (isCarrier ? RUN_SPEED * 1.3 : gap > 10 ? SPRINT_SPEED : RUN_SPEED) *
+      sprintMult *
+      recoveryMult *
+      freshness *
+      counterMatchupMult *
+      fitFactor;
     const speed = isSeeker ? topSpeed : topSpeed * Math.min(1, gap / ARRIVE_RADIUS);
     const push = isSeeker ? { x: 0, y: 0 } : separation(player, snapshot);
     const desiredX = gap > 0 ? ((target.x - player.pos.x) / gap) * speed + push.x : push.x;

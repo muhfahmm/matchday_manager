@@ -1,6 +1,7 @@
 // /4career-hub/tactics/TacticsTab.tsx
 import { useMemo, useState } from "react";
 import { useTranslation } from "../../../i18n/useTranslation";
+import { getAverageFamiliarity, getPlayerFamiliarity } from "../../match_menu/logic/playstyleFamiliarity";
 import { CustomSelect } from "../../../components/CustomSelect";
 import type { PlayerRow } from "../home/HomeTab";
 import { INSTRUCTION_OPTIONS, type TeamInstructions } from "../../match_menu/logic/team_instructions";
@@ -519,10 +520,8 @@ export function TacticsTab({
               menuWidthClass="w-40"
             />
             {(() => {
-              const assigned = pitchXI.filter(Boolean);
-              const avgFit = assigned.length > 0
-                ? Math.round(assigned.reduce((sum) => sum + 50, 0) / assigned.length)
-                : 0;
+              const assignedIds = pitchXI.filter((p): p is NonNullable<typeof p> => Boolean(p)).map((p) => p.id);
+              const avgFit = getAverageFamiliarity(assignedIds);
               return (
                 <span className="rounded-menu border border-hairline bg-elevated px-2.5 py-1 text-[11px] font-bold text-ink">
                   {tt.avgPlaystyleFit}: <span className="text-accent-bright">{avgFit}%</span>
@@ -802,7 +801,9 @@ export function TacticsTab({
               {pitchXI[selectedSlotIdx] && (
                 <div className="mt-2 flex items-center justify-between border-t border-hairline pt-2 text-[11px]">
                   <span className="text-ink-muted">{tt.playstyleFit}</span>
-                  <span className="tabular font-bold text-ink">50%</span>
+                  <span className="tabular font-bold text-ink">
+                    {getPlayerFamiliarity(pitchXI[selectedSlotIdx]!.id)}%
+                  </span>
                 </div>
               )}
             </div>

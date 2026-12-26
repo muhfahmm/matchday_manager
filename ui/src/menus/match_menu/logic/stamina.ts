@@ -33,9 +33,10 @@ export function staminaOf(matchKey: object, playerId: string): number {
   return memories.get(matchKey)?.values.get(playerId) ?? 100;
 }
 
-/** 1 saat segar, turun menuju sekitar 0,87 saat stamina minimum. */
+/** 1 saat segar, turun lebih terasa di bawah 55% hingga sekitar 0,77 saat stamina minimum. */
 export function staminaSpeedFactor(stamina: number): number {
-  return 0.8 + 0.2 * (stamina / 100);
+  const base = 0.72 + 0.28 * (stamina / 100);
+  return stamina < 45 ? base - 0.05 : base;
 }
 
 /**

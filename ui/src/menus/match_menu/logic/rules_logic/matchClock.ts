@@ -1,6 +1,7 @@
 import type { MatchSimState, TeamIndex } from "../simTypes";
 import { CENTER } from "../simMath";
 import { startRestart } from "./restarts";
+import { startSecondHalfWalkOut, startTunnelWalk } from "../matchChoreography";
 import type { MatchPhase, RulesState } from "./ruleTypes";
 
 const HALF_TIME_SECONDS = 3;
@@ -46,6 +47,7 @@ function endPeriod(state: MatchSimState): void {
     if (period === 4 || !config.extraTimeEnabled) {
       if (!config.shootoutEnabled) {
         setPhase(state, "FullTime");
+        startTunnelWalk(state);
         return;
       }
       rules.shootout = { scores: [0, 0], taken: [0, 0], next: 0, timer: 1.5 };
@@ -55,6 +57,7 @@ function endPeriod(state: MatchSimState): void {
   }
   rules.breakTimer = HALF_TIME_SECONDS;
   setPhase(state, "HalfTime");
+  startTunnelWalk(state);
 }
 
 /** Waktu tetap berjalan saat bola mati; hanya jeda babak yang membekukannya. */
@@ -67,7 +70,8 @@ export function updateClock(state: MatchSimState, dt: number): void {
     rules.periodElapsed = 0;
     rules.stoppage = 0;
     setPhase(state, "Playing");
-    startRestart(state, "KickOff", rules.period % 2 === 0 ? 1 : 0, CENTER);
+    if (rules.period === 2) startSecondHalfWalkOut(state);
+    else startRestart(state, "KickOff", rules.period % 2 === 0 ? 1 : 0, CENTER);
     return;
   }
   rules.periodElapsed += dt;
