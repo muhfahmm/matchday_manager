@@ -1,5 +1,10 @@
 {
   "smTactics": "Tactics",
+  "smPlaying": "Playing",
+  "smBackToMatch": "Back to Match",
+  "smModePos": "Pos",
+  "smModeRtg": "Rtg",
+  "smModeStm": "Stm",
   "smInstructions": "Instructions",
   "smMentalityCautious": "Cautious",
   "smMentalityBalanced": "Balanced",

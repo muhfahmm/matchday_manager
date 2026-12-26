@@ -525,7 +525,7 @@ export function TacticsTab({
                 : 0;
               return (
                 <span className="rounded-menu border border-hairline bg-elevated px-2.5 py-1 text-[11px] font-bold text-ink">
-                  Avg Fit: <span className="text-accent-bright">{avgFit}%</span>
+                  {tt.avgPlaystyleFit}: <span className="text-accent-bright">{avgFit}%</span>
                 </span>
               );
             })()}
@@ -794,14 +794,14 @@ export function TacticsTab({
                 {tt.selectedSlot} ({slots[selectedSlotIdx]?.slot})
               </span>
               <span className="block text-sm font-extrabold text-ink">
-                {pitchXI[selectedSlotIdx]?.name ?? "Unassigned"}
+                {pitchXI[selectedSlotIdx]?.name ?? tt.unassigned}
               </span>
               <span className="block text-[11px] text-accent-bright">
                 {slots[selectedSlotIdx]?.role}
               </span>
               {pitchXI[selectedSlotIdx] && (
                 <div className="mt-2 flex items-center justify-between border-t border-hairline pt-2 text-[11px]">
-                  <span className="text-ink-muted">Playstyle Fit</span>
+                  <span className="text-ink-muted">{tt.playstyleFit}</span>
                   <span className="tabular font-bold text-ink">50%</span>
                 </div>
               )}
@@ -810,9 +810,9 @@ export function TacticsTab({
             <div className="flex flex-col gap-2 rounded-menu border border-hairline bg-surface p-4 text-xs">
               <span className="font-bold text-ink">{tt.balanceMeter}</span>
               {[
-                { label: "Attack", val: 78 },
-                { label: "Control", val: 82 },
-                { label: "Defend", val: 74 },
+                { label: tt.balanceAttack, val: 78 },
+                { label: tt.balanceControl, val: 82 },
+                { label: tt.balanceDefend, val: 74 },
               ].map((b) => (
                 <div key={b.label}>
                   <div className="mb-0.5 flex justify-between text-[11px]">
@@ -1034,9 +1034,9 @@ export function TacticsTab({
           </div>
 
           <div className="rounded-menu border border-hairline bg-surface p-4 text-xs">
-            <h3 className="mb-3 font-bold text-accent-bright">Transition</h3>
+            <h3 className="mb-3 font-bold text-accent-bright">{tt.transition}</h3>
             <div>
-              <span className="mb-1 block text-ink-muted">When Possession Lost</span>
+              <span className="mb-1 block text-ink-muted">{tt.whenPossessionLost}</span>
               <select
                 value={pressing}
                 onChange={(e) => { setPressing(e.target.value); }}
@@ -1048,7 +1048,7 @@ export function TacticsTab({
               </select>
             </div>
             <div className="mt-3">
-              <span className="mb-1 block text-ink-muted">When Possession Won</span>
+              <span className="mb-1 block text-ink-muted">{tt.whenPossessionWon}</span>
               <select
                 value={transitionWin}
                 onChange={(e) => updateTeamInstructions({ transitionWin: e.target.value })}
@@ -1062,9 +1062,9 @@ export function TacticsTab({
           </div>
 
           <div className="rounded-menu border border-hairline bg-surface p-4 text-xs">
-            <h3 className="mb-3 font-bold text-accent-bright">Out of Possession</h3>
+            <h3 className="mb-3 font-bold text-accent-bright">{tt.outOfPossession}</h3>
             <div>
-              <span className="mb-1 block text-ink-muted">Defensive Line</span>
+              <span className="mb-1 block text-ink-muted">{tt.defensiveLine}</span>
               <select
                 value={defLine}
                 onChange={(e) => { setDefLine(e.target.value); }}
@@ -1076,7 +1076,7 @@ export function TacticsTab({
               </select>
             </div>
             <div className="mt-3">
-              <span className="mb-1 block text-ink-muted">Defending Block</span>
+              <span className="mb-1 block text-ink-muted">{tt.defendingBlock}</span>
               <select
                 value={defendingBlock}
                 onChange={(e) => { setDefendingBlock(e.target.value); }}

@@ -48,10 +48,11 @@ function MiniFormation({
   liveRatings: Map<string, number>;
   liveStamina: Map<string, number>;
 }) {
+  const t = useTranslation("match-menu");
   const [infoMode, setInfoMode] = useState<"pos" | "rating" | "stamina">("pos");
   const nextInfoMode = () =>
     setInfoMode((m) => (m === "pos" ? "rating" : m === "rating" ? "stamina" : "pos"));
-  const infoLabel = infoMode === "pos" ? "Pos" : infoMode === "rating" ? "Rtg" : "Stm";
+  const infoLabel = infoMode === "pos" ? t.smModePos : infoMode === "rating" ? t.smModeRtg : t.smModeStm;
   return (
     <div className="flex min-h-0 flex-col overflow-hidden rounded-menu border border-hairline bg-surface p-3">
       <div className="mb-2 flex items-center justify-between border-b border-hairline pb-1.5">
@@ -74,7 +75,7 @@ function MiniFormation({
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1 text-[11px]">
         <div className="flex flex-col gap-1">
           <span className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">
-            Playing
+            {t.smPlaying}
           </span>
           {side.lineup.starters.map((e) => (
             <div
@@ -113,7 +114,7 @@ function MiniFormation({
         </div>
         <div className="flex flex-col gap-1 border-t border-hairline pt-2">
           <span className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">
-            Substitutes
+            {t.pmSubstitutes}
           </span>
           {side.lineup.substitutes.map((e) => (
             <div
@@ -178,7 +179,7 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
             onClick={() => setShowInstructions(false)}
             className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent"
           >
-            &larr; Back to Match
+            &larr; {t.smBackToMatch}
           </button>
           <span className="text-xs font-bold uppercase tracking-wider text-ink-muted">
             {t.smInstructions ?? "Team Instructions"}
