@@ -2,6 +2,9 @@ import { useState, useMemo, useEffect } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
 import {
   generateLeagueFixtures,
+  getCupRoundFixtureDate,
+  getRecordedFixtureResult,
+  normalizeFixtureClubName,
   recordFixtureResult,
   simulateOtherMatchesForDate,
   type FixtureComp,
@@ -12,24 +15,34 @@ import { simulateSkippedMatch } from "./skipMatchSim";
 import { FixtureBriefingModal, MatchReportModal, MatchweeksModal } from "./FixturesModals";
 import { FixturesCalendarGrid } from "./FixturesCalendarGrid";
 import { SkipToDateModal } from "./SkipToDateModal";
+import {
+  CUP_DRAW_UPDATED_EVENT,
+  getCupDrawCalendarEvents,
+  getStoredCupDraw,
+  isCupDrawCompleted,
+  type CupScheduleSelection,
+} from "../cup_draw/cupDrawLogic";
 
 type FixturesSubTab = "all" | "league" | "cup" | "results" | "congestion";
 
 interface FixturesTabProps {
   team?: {
     name?: string;
+    club_name?: string;
     league?: string;
     cup_competitions?: string;
     stadium_name?: string;
   } | null;
   currentDate?: string;
   onDateChange?: (date: string) => void;
+  cupScheduleTarget?: CupScheduleSelection | null;
 }
 
 export function FixturesTab({
   team,
   currentDate: controlledDate,
   onDateChange,
+  cupScheduleTarget,
 }: FixturesTabProps) {
   const t = useTranslation("career-hub");
   const [subTab, setSubTab] = useState<FixturesSubTab>("all");
@@ -43,7 +56,9 @@ export function FixturesTab({
   const [showMatchweeks, setShowMatchweeks] = useState(false);
   const [localDate, setLocalDate] = useState("2026-07-01");
   const [resultsVersion, setResultsVersion] = useState(0);
+  const [drawVersion, setDrawVersion] = useState(0);
   const [skippingTo, setSkippingTo] = useState<string | null>(null);
+  const [calendarFocusDate, setCalendarFocusDate] = useState<string | undefined>();
   const currentDate = controlledDate ?? localDate;
   const setCurrentDate = (date: string) => {
     setLocalDate(date);
@@ -56,16 +71,98 @@ export function FixturesTab({
     y: number;
     fixture: FixtureItem;
   } | null>(null);
+  const userClubName = team?.club_name ?? team?.name ?? "Man City";
 
   const fixtures = useMemo(
     () =>
       generateLeagueFixtures(
-        team?.name ?? "Man City",
+        userClubName,
         team?.league ?? "Premier League",
         team?.cup_competitions ?? "FA Cup, Carabao Cup, Champions League",
         team?.stadium_name
       ),
-    [team?.name, team?.league, team?.cup_competitions, team?.stadium_name, currentDate, resultsVersion]
+    [userClubName, team?.league, team?.cup_competitions, team?.stadium_name, currentDate, resultsVersion, drawVersion]
+  );
+  const focusedCupFixture = useMemo<FixtureItem | null>(() => {
+    if (!cupScheduleTarget) return null;
+    const match = getStoredCupDraw(
+      cupScheduleTarget.competitionId,
+      cupScheduleTarget.roundNumber
+    ).find((item) => item.id === cupScheduleTarget.matchId);
+    if (!match) return null;
+
+    const isHome =
+      normalizeFixtureClubName(match.home) ===
+      normalizeFixtureClubName(userClubName);
+    const isAway =
+      normalizeFixtureClubName(match.away) ===
+      normalizeFixtureClubName(userClubName);
+    if (!isHome && !isAway) return null;
+    const opponent = isHome ? match.away : match.home;
+    const date = getCupRoundFixtureDate(
+      cupScheduleTarget.competitionId,
+      cupScheduleTarget.roundNumber
+    );
+    const recorded = getRecordedFixtureResult(match.id);
+    const roundNames = cupScheduleTarget.competitionId === "fa_cup"
+      ? ["First Round", "Second Round", "Third Round", "Fourth Round", "Fifth Round", "Quarter-Finals", "Semi-Finals", "Final"]
+      : ["Round 1", "Round 2", "Round 3", "Round 4", "Quarter-Finals", "Semi-Finals", "Final"];
+    const localizedRoundName = (
+      t as unknown as Record<string, string>
+    )[
+      `${cupScheduleTarget.competitionId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${cupScheduleTarget.roundNumber}`
+    ];
+
+    return {
+      id: match.id,
+      date,
+      time: "15:00",
+      comp: "cup",
+      compName: cupScheduleTarget.competitionId === "fa_cup" ? "FA Cup" : "Carabao Cup",
+      round:
+        localizedRoundName ??
+        roundNames[cupScheduleTarget.roundNumber - 1] ??
+        `Round ${cupScheduleTarget.roundNumber}`,
+      homeTeam: match.home,
+      awayTeam: match.away,
+      isHome,
+      opponent,
+      opponentPos: 1,
+      venue: match.neutralVenue ? "Wembley" : `${match.home} Stadium`,
+      status: recorded || match.winner ? "played" : "upcoming",
+      score:
+        recorded?.score ??
+        (match.winner
+          ? `${(t as unknown as Record<string, string>).cupDrawWinner ?? "Winner"}: ${match.winner}`
+          : undefined),
+      result: recorded?.result,
+      restDays: 3,
+      daysFromNow: 0,
+      badges: ["CUP"],
+      weather: "Clear 15°C",
+    };
+  }, [cupScheduleTarget, userClubName, drawVersion, resultsVersion]);
+
+  useEffect(() => {
+    const refreshDraws = () => setDrawVersion((version) => version + 1);
+    window.addEventListener(CUP_DRAW_UPDATED_EVENT, refreshDraws);
+    return () => window.removeEventListener(CUP_DRAW_UPDATED_EVENT, refreshDraws);
+  }, []);
+
+  useEffect(() => {
+    if (!cupScheduleTarget || !focusedCupFixture) return;
+    setSubTab("cup");
+    setCompFilter("all");
+    setStatusFilter("all");
+    setSearch("");
+    setCalendarFocusDate(focusedCupFixture.date);
+  }, [cupScheduleTarget, focusedCupFixture]);
+  const cupDrawEvents = useMemo(
+    () =>
+      getCupDrawCalendarEvents(
+        team?.cup_competitions ?? "FA Cup, Carabao Cup"
+      ),
+    [team?.cup_competitions]
   );
 
   const nextMatch = useMemo(
@@ -96,6 +193,15 @@ export function FixturesTab({
       return true;
     });
   }, [fixtures, subTab, compFilter, statusFilter, search]);
+  const calendarFixtures = useMemo(() => {
+    if (
+      !focusedCupFixture ||
+      filteredFixtures.some((fixture) => fixture.id === focusedCupFixture.id)
+    ) {
+      return filteredFixtures;
+    }
+    return [...filteredFixtures, focusedCupFixture];
+  }, [filteredFixtures, focusedCupFixture]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -108,8 +214,21 @@ export function FixturesTab({
       setSkippingTo(null);
       return;
     }
+    const currentDrawEvent = cupDrawEvents.find(
+      (event) =>
+        event.date === currentDate && !isCupDrawCompleted(event)
+    );
+    if (currentDrawEvent) {
+      setSkippingTo(null);
+      showToast(
+        (t as unknown as Record<string, string>).cupDrawReached ??
+          "Cup draw day reached. Conduct the draw to continue."
+      );
+      return;
+    }
+
     const timer = setTimeout(() => {
-      const userClub = team?.name ?? "Man City";
+      const userClub = userClubName;
       const todaysUnplayed = fixtures.filter(
         (f) => f.status !== "played" && f.date === currentDate
       );
@@ -142,21 +261,21 @@ export function FixturesTab({
       const nextDate = `${nextDt.getFullYear()}-${String(nextDt.getMonth() + 1).padStart(2, "0")}-${String(nextDt.getDate()).padStart(2, "0")}`;
       setCurrentDate(nextDate);
 
-      const cupDrawDates = new Set([
-        "2026-08-24",
-        "2026-09-07",
-        "2026-11-02",
-        "2026-12-01",
-        "2027-01-04",
-      ]);
-      if (cupDrawDates.has(nextDate)) {
+      const reachedDrawEvent = cupDrawEvents.find(
+        (event) =>
+          event.date === nextDate && !isCupDrawCompleted(event)
+      );
+      if (reachedDrawEvent) {
         setSkippingTo(null);
-        showToast(`Undian Cup pada ${nextDate} — skip dihentikan otomatis.`);
+        showToast(
+          (t as unknown as Record<string, string>).cupDrawReached ??
+            "Cup draw day reached. Conduct the draw to continue."
+        );
       }
     }, 180);
 
     return () => clearTimeout(timer);
-  }, [skippingTo, currentDate, fixtures, team?.name]);
+  }, [skippingTo, currentDate, fixtures, userClubName, cupDrawEvents, t]);
 
   const badgeStyle = (b: string) => {
     if (b === "DERBY") return "bg-purple-500/20 text-purple-300";
@@ -266,9 +385,11 @@ export function FixturesTab({
 
         {/* Fixtures Calendar Grid */}
         <FixturesCalendarGrid
-          fixtures={filteredFixtures}
+          fixtures={calendarFixtures}
+          cupDrawEvents={cupDrawEvents}
           rotateIds={rotateIds}
           currentDate={currentDate}
+          viewDate={calendarFocusDate}
           onSelectDate={(dateStr) => setSkipTargetDate(dateStr)}
           onSelectFixture={(f) =>
             f.status === "played" ? setReportFixture(f) : setBriefingFixture(f)
@@ -353,11 +474,18 @@ export function FixturesTab({
         const skippedMatches = fixtures.filter(
           (f) => f.status !== "played" && f.date < skipTargetDate
         );
+        const skippedDrawEvents = cupDrawEvents.filter(
+          (event) =>
+            event.date > currentDate &&
+            event.date <= skipTargetDate &&
+            !isCupDrawCompleted(event)
+        );
         return (
           <SkipToDateModal
             currentDate={currentDate}
             targetDate={skipTargetDate}
             skippedMatches={skippedMatches}
+            drawEvents={skippedDrawEvents}
             onCancel={() => setSkipTargetDate(null)}
             onConfirm={(target) => {
               setSkipTargetDate(null);
