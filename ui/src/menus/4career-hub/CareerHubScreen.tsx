@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../i18n/useTranslation";
 import type { TeamOption } from "../2team-picker/TeamPickerScreen";
 import { HomeTab, type PlayerRow } from "./home/HomeTab";
@@ -17,6 +17,14 @@ import {
 } from "./office/fixtures/fixturesData";
 import { MatchMenuScreen } from "../match_menu/MatchMenuScreen";
 import type { CustomManagerProfile } from "../3custom-manager/CustomManagerScreen";
+import {
+  CUP_DRAW_UPDATED_EVENT,
+  getCupDrawCalendarEvents,
+  getStoredCupDraw,
+  isCupDrawCompleted,
+  type CupScheduleSelection,
+} from "./office/cup_draw/cupDrawLogic";
+import type { EnglandCupId } from "../../competitionLogic/england/rulesLogic";
 
 interface CareerHubScreenProps {
   team: TeamOption;
@@ -53,6 +61,20 @@ export function CareerHubScreen({
   const t = useTranslation("career-hub");
   const [activeTab, setActiveTab] = useState<HubTab>("home");
   const [currentDate, setCurrentDate] = useState(startDate || "2026-07-01");
+  const [drawRevision, setDrawRevision] = useState(0);
+  const [cupDrawTarget, setCupDrawTarget] = useState<{
+    competitionId: EnglandCupId;
+    roundNumber: number;
+  } | null>(null);
+  const [cupScheduleTarget, setCupScheduleTarget] =
+    useState<CupScheduleSelection | null>(null);
+  const cupDrawEvents = useMemo(
+    () =>
+      getCupDrawCalendarEvents(
+        team.cup_competitions ?? "FA Cup, Carabao Cup"
+      ),
+    [team.cup_competitions]
+  );
 
   const todayFixture = generateLeagueFixtures(
     team.club_name,
@@ -61,9 +83,35 @@ export function CareerHubScreen({
     team.stadium_name
   ).find((f) => f.date === currentDate);
   const isMatchday = Boolean(todayFixture);
+  const todayCupDraw = useMemo(
+    () =>
+      cupDrawEvents.find(
+        (event) =>
+          event.date <= currentDate && !isCupDrawCompleted(event)
+      ) ?? null,
+    [cupDrawEvents, currentDate, drawRevision]
+  );
+  const isActiveCupDrawPage =
+    Boolean(todayCupDraw) &&
+    activeTab === "office" &&
+    cupDrawTarget?.competitionId === todayCupDraw?.competitionId &&
+    cupDrawTarget?.roundNumber === todayCupDraw?.roundNumber;
+  const isCompletedCupDrawPage =
+    cupDrawTarget !== null &&
+    activeTab === "office" &&
+    !todayCupDraw &&
+    getStoredCupDraw(
+      cupDrawTarget.competitionId,
+      cupDrawTarget.roundNumber
+    ).length > 0;
   const [inMatch, setInMatch] = useState(false);
 
   const handleContinue = () => {
+    if (isCompletedCupDrawPage) {
+      setCupDrawTarget(null);
+      setCupScheduleTarget(null);
+      setActiveTab("home");
+    }
     const [y, m, d] = currentDate.split("-").map(Number);
     const next = new Date(y, (m || 1) - 1, (d || 1) + 1);
     const yyyy = next.getFullYear();
@@ -71,7 +119,30 @@ export function CareerHubScreen({
     const dd = String(next.getDate()).padStart(2, "0");
     setCurrentDate(`${yyyy}-${mm}-${dd}`);
   };
+  const handleCupDraw = () => {
+    if (!todayCupDraw) return;
+    setCupScheduleTarget(null);
+    setCupDrawTarget({
+      competitionId: todayCupDraw.competitionId,
+      roundNumber: todayCupDraw.roundNumber,
+    });
+    setActiveTab("office");
+  };
+  const handleOpenCupSchedule = (selection: CupScheduleSelection) => {
+    setCupDrawTarget(null);
+    setCupScheduleTarget(selection);
+    setActiveTab("office");
+  };
+  const handleCloseCupDraw = () => setCupDrawTarget(null);
   const [players, setPlayers] = useState<PlayerRow[]>([]);
+
+  useEffect(() => {
+    const refreshDrawStatus = () =>
+      setDrawRevision((revision) => revision + 1);
+    window.addEventListener(CUP_DRAW_UPDATED_EVENT, refreshDrawStatus);
+    return () =>
+      window.removeEventListener(CUP_DRAW_UPDATED_EVENT, refreshDrawStatus);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -190,18 +261,42 @@ export function CareerHubScreen({
 
           <button
             type="button"
-            onClick={isMatchday ? () => setInMatch(true) : handleContinue}
-            className={`cursor-pointer rounded-menu border px-7 py-2.5 text-sm font-extrabold uppercase tracking-wide text-white transition ${
-              isMatchday
+            disabled={isActiveCupDrawPage}
+            onClick={
+              todayCupDraw
+                ? handleCupDraw
+                : isCompletedCupDrawPage
+                  ? handleContinue
+                  : isMatchday
+                    ? () => setInMatch(true)
+                    : handleContinue
+            }
+            className={`cursor-pointer rounded-menu border px-7 py-2.5 text-sm font-extrabold uppercase tracking-wide text-white transition disabled:cursor-not-allowed disabled:opacity-50 ${
+              todayCupDraw
+                ? "border-cyan-500 bg-cyan-600 hover:border-cyan-400 hover:bg-cyan-500"
+                : isMatchday && !isCompletedCupDrawPage
                 ? "border-emerald-500 bg-emerald-600 hover:border-emerald-400 hover:bg-emerald-500"
                 : "border-accent bg-accent hover:border-accent-bright hover:bg-accent-bright"
             }`}
           >
-            {isMatchday ? dict.toMatch ?? "To Match" : t.continue} &raquo;
+            {todayCupDraw
+              ? dict.drawCup ?? "Conduct Draw"
+              : isCompletedCupDrawPage
+                ? t.continue
+                : isMatchday
+                  ? dict.toMatch ?? "To Match"
+                  : t.continue}{" "}
+            &raquo;
           </button>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-6">
+        <main
+          className={`min-h-0 flex-1 p-6 ${
+            activeTab === "office" && cupDrawTarget
+              ? "overflow-hidden"
+              : "overflow-y-auto"
+          }`}
+        >
           {activeTab === "home" && (
             <HomeTab team={team} players={players} currentDate={currentDate} />
           )}
@@ -221,6 +316,10 @@ export function CareerHubScreen({
               team={team}
               currentDate={currentDate}
               onDateChange={setCurrentDate}
+              cupDrawTarget={cupDrawTarget}
+              cupScheduleTarget={cupScheduleTarget}
+              onOpenCupSchedule={handleOpenCupSchedule}
+              onCloseCupDraw={handleCloseCupDraw}
             />
           )}
           {activeTab === "profile" && <ProfileTab manager={manager} />}
