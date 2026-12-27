@@ -1,16 +1,24 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
 import {
   COUNTRY_LEAGUES,
   EPL_TEAMS,
   getLeagueStandings,
   getContinentalStandings,
-  generateDomesticCupBracket,
-  simulateNextCupRound,
+  type BracketRound,
 } from "./standingsData";
-import { generateLeagueFixtures } from "../fixtures/fixturesData";
+import { getRecordedFixtureResult } from "../fixtures/fixturesData";
 import { StandingsTable } from "./StandingsTable";
 import { CupBracketView } from "./CupBracketView";
+import {
+  EFL_CUP_RULES,
+  FA_CUP_RULES,
+  type EnglandCupId,
+} from "../../../../competitionLogic/england/rulesLogic";
+import {
+  CUP_DRAW_UPDATED_EVENT,
+  getStoredCupDraw,
+} from "../cup_draw/cupDrawLogic";
 
 type StandingsSubTab = "league" | "ucl" | "uel" | "uecl" | "cup";
 
@@ -44,6 +52,7 @@ export function StandingsTab({ team }: StandingsTabProps) {
   }, [team?.cup_competitions]);
 
   const userClubName = team?.club_name ?? team?.name;
+  const dict = t as unknown as Record<string, string>;
 
   const activeDivision =
     countryDivisions.find((d) => d.name === selectedLeague) ?? countryDivisions[0];
@@ -56,23 +65,31 @@ export function StandingsTab({ team }: StandingsTabProps) {
   const ueclRows = useMemo(() => getContinentalStandings("uecl"), []);
   const [cupVersion, setCupVersion] = useState(0);
   const activeCupName = subTab.startsWith("cup:") ? subTab.slice(4) : "FA Cup";
-  const firstCupPairing = useMemo(() => {
-    const all = generateLeagueFixtures(
-      userClubName ?? "Man City",
-      leagueName,
-      team?.cup_competitions
-    );
-    const firstCup =
-      all.find(
-        (f) =>
-          f.comp === "cup" &&
-          f.compName.toLowerCase() === activeCupName.toLowerCase()
-      ) ?? all.find((f) => f.comp === "cup");
-    return firstCup ? { home: firstCup.homeTeam, away: firstCup.awayTeam } : null;
-  }, [userClubName, leagueName, team?.cup_competitions, activeCupName]);
-  const cupRounds = useMemo(
-    () => generateDomesticCupBracket(undefined, firstCupPairing, activeCupName),
-    [cupVersion, firstCupPairing, activeCupName]
+  const cupId: EnglandCupId =
+    /carabao|efl/i.test(activeCupName) ? "efl_cup" : "fa_cup";
+  const cupRules = cupId === "efl_cup" ? EFL_CUP_RULES : FA_CUP_RULES;
+  useEffect(() => {
+    const refreshCupBracket = () =>
+      setCupVersion((version) => version + 1);
+    window.addEventListener(CUP_DRAW_UPDATED_EVENT, refreshCupBracket);
+    return () =>
+      window.removeEventListener(CUP_DRAW_UPDATED_EVENT, refreshCupBracket);
+  }, []);
+  const cupRounds = useMemo<BracketRound[]>(
+    () =>
+      cupRules.rounds.map((round) => ({
+        name:
+          dict[
+            `${cupId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${round.round}`
+          ] ?? round.name,
+        matches: getStoredCupDraw(cupId, round.round).map((match) => ({
+          id: match.id,
+          home: match.home,
+          away: match.away,
+          score: getRecordedFixtureResult(match.id)?.score,
+        })),
+      })),
+    [cupId, cupRules, cupVersion, t]
   );
 
   const tabs: { key: string; label: string }[] = [
@@ -159,7 +176,11 @@ export function StandingsTab({ team }: StandingsTabProps) {
           <StandingsTable rows={ueclRows} userClubName={userClubName} />
         )}
         {subTab.startsWith("cup:") && (
-          <CupBracketView rounds={cupRounds} userClubName={userClubName} />
+          <CupBracketView
+            rounds={cupRounds}
+            userClubName={userClubName}
+            emptyMessage={dict.cupDrawNotMade ?? "Draw not made yet."}
+          />
         )}
       </div>
     </div>
