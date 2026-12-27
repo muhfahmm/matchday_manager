@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
 import type { FixtureItem } from "./fixturesData";
+import type { CupDrawCalendarEvent } from "../cup_draw/cupDrawLogic";
 
 interface FixturesCalendarGridProps {
   fixtures: FixtureItem[];
+  cupDrawEvents?: CupDrawCalendarEvent[];
   rotateIds: Record<string, boolean>;
   currentDate?: string;
+  viewDate?: string;
   onSelectDate?: (dateStr: string) => void;
   onSelectFixture: (fixture: FixtureItem) => void;
   onContextMenu: (e: React.MouseEvent, fixture: FixtureItem) => void;
@@ -19,8 +22,10 @@ const MONTH_NAMES = [
 
 export function FixturesCalendarGrid({
   fixtures,
+  cupDrawEvents = [],
   rotateIds,
   currentDate = "2026-07-01",
+  viewDate,
   onSelectDate,
   onSelectFixture,
   onContextMenu,
@@ -28,9 +33,16 @@ export function FixturesCalendarGrid({
   const t = useTranslation("career-hub");
   const weekdays = (t as unknown as { weekdays?: string[] }).weekdays ?? WEEKDAYS;
   const monthNames = (t as unknown as { months?: string[] }).months ?? MONTH_NAMES;
-  const [initY, initM] = currentDate.split("-").map(Number);
+  const displayDate = viewDate ?? currentDate;
+  const [initY, initM] = displayDate.split("-").map(Number);
   const [year, setYear] = useState(initY || 2026);
   const [month, setMonth] = useState(initM ? initM - 1 : 6); // 0-indexed: 6 = July 2026
+
+  useEffect(() => {
+    const [displayYear, displayMonth] = displayDate.split("-").map(Number);
+    setYear(displayYear || 2026);
+    setMonth(displayMonth ? displayMonth - 1 : 6);
+  }, [displayDate]);
 
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const firstDayJs = new Date(year, month, 1).getDay(); // 0=Sun..6=Sat
@@ -56,12 +68,21 @@ export function FixturesCalendarGrid({
   };
 
   const fixturesByDay = new Map<number, FixtureItem[]>();
+  const drawsByDay = new Map<number, CupDrawCalendarEvent[]>();
   for (const f of fixtures) {
     const [fy, fm, fd] = f.date.split("-").map(Number);
     if (fy === year && fm === month + 1 && fd) {
       const list = fixturesByDay.get(fd) ?? [];
       list.push(f);
       fixturesByDay.set(fd, list);
+    }
+  }
+  for (const event of cupDrawEvents) {
+    const [ey, em, ed] = event.date.split("-").map(Number);
+    if (ey === year && em === month + 1 && ed) {
+      const list = drawsByDay.get(ed) ?? [];
+      list.push(event);
+      drawsByDay.set(ed, list);
     }
   }
 
@@ -110,6 +131,7 @@ export function FixturesCalendarGrid({
 
         {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((day) => {
           const dayFixtures = fixturesByDay.get(day) ?? [];
+          const dayDrawEvents = drawsByDay.get(day) ?? [];
           const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
           const isCurrentDay = dateStr === currentDate;
           const isPastDay = dateStr < currentDate;
@@ -129,7 +151,7 @@ export function FixturesCalendarGrid({
                   ? "border-accent bg-accent/15 ring-1 ring-accent"
                   : isPastDay
                   ? "border-hairline/30 bg-surface/60 opacity-60"
-                  : dayFixtures.length > 0
+                  : dayFixtures.length > 0 || dayDrawEvents.length > 0
                   ? "border-hairline bg-elevated/70"
                   : "border-hairline/40 bg-surface"
               }`}
@@ -144,6 +166,31 @@ export function FixturesCalendarGrid({
                 </span>
               </div>
               <div className="mt-0.5 flex min-h-0 flex-1 flex-col gap-1">
+                {dayDrawEvents.map((event) => {
+                  const drawColorStyle =
+                    event.competitionId === "fa_cup"
+                      ? "border-rose-500/40 bg-rose-500/10 text-rose-200"
+                      : "border-cyan-500/40 bg-cyan-500/10 text-cyan-200";
+                  const cupName =
+                    event.competitionId === "fa_cup" ? "FA Cup" : "Carabao Cup";
+                  const label = (
+                    t.cupDrawCalendarLabel ??
+                    "Cup draw · {cup} · Round {round}"
+                  )
+                    .replace("{cup}", cupName)
+                    .replace("{round}", String(event.roundNumber));
+                  return (
+                    <div
+                      key={event.id}
+                      className={`flex min-h-0 items-center gap-1 overflow-hidden rounded border px-1 py-1 text-[9px] leading-tight ${drawColorStyle}`}
+                    >
+                      <span aria-hidden="true" className="font-extrabold">
+                        DRAW
+                      </span>
+                      <span className="truncate font-bold">{label}</span>
+                    </div>
+                  );
+                })}
                 {dayFixtures.map((f) => {
                   const isRotated = Boolean(rotateIds[f.id]);
                   const compCardStyle =
@@ -183,7 +230,9 @@ export function FixturesCalendarGrid({
                         </span>
                       </div>
                       <div className="truncate font-bold text-ink">
-                        {f.opponent}
+                        {f.comp === "cup"
+                          ? `${f.homeTeam} vs ${f.awayTeam}`
+                          : f.opponent}
                       </div>
                       <div className="flex items-center justify-between">
                         {f.status === "played" ? (
@@ -193,7 +242,9 @@ export function FixturesCalendarGrid({
                                 ? "text-emerald-300"
                                 : f.result === "D"
                                 ? "text-amber-300"
-                                : "text-red-400"
+                                : f.result === "L"
+                                ? "text-red-400"
+                                : "text-emerald-300"
                             }`}
                           >
                             {f.score}
