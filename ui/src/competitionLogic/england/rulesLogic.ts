@@ -215,7 +215,7 @@ export const EFL_CUP_RULES: CupCompetitionRules = {
 export const FA_CUP_RULES: CupCompetitionRules = {
   id: "fa_cup",
   name: "FA Cup",
-  totalClubs: 92,
+  totalClubs: 124,
   entryRoundByDivision: {
     efl_league_two: 1,
     efl_league_one: 1,
@@ -227,8 +227,8 @@ export const FA_CUP_RULES: CupCompetitionRules = {
   rounds: [
     {
       round: 1,
-      name: "Round 1",
-      teamsInRound: 48,
+      name: "First Round",
+      teamsInRound: 80,
       legs: 1,
       neutralVenue: false,
       regionalized: true,
@@ -237,8 +237,8 @@ export const FA_CUP_RULES: CupCompetitionRules = {
     },
     {
       round: 2,
-      name: "Round 2",
-      teamsInRound: 24,
+      name: "Second Round",
+      teamsInRound: 40,
       legs: 1,
       neutralVenue: false,
       regionalized: true,
@@ -247,7 +247,7 @@ export const FA_CUP_RULES: CupCompetitionRules = {
     },
     {
       round: 3,
-      name: "Round 3",
+      name: "Third Round",
       teamsInRound: 64,
       legs: 1,
       neutralVenue: false,
