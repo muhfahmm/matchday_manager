@@ -4,6 +4,13 @@ import {
   recordLeagueMatchToStandings,
   resetLeagueStandings,
 } from "../standings/standingsData";
+import {
+  CUP_DRAW_UPDATED_EVENT,
+  clearStoredCupDraws,
+  getStoredCupDraw,
+  recordStoredCupDrawWinner,
+  type CupDrawMatch,
+} from "../cup_draw/cupDrawLogic";
 
 export type FixtureComp = "league" | "cup" | "continental";
 export type FixtureStatus = "upcoming" | "next" | "played" | "postponed";
@@ -60,6 +67,38 @@ const CLUB_STADIUMS: Record<string, string> = {
   Wolves: "Molineux Stadium",
 };
 
+const DOMESTIC_CUP_MATCH_DATES: Record<
+  "efl_cup" | "fa_cup",
+  Record<number, string>
+> = {
+  efl_cup: {
+    1: "2026-08-24",
+    2: "2026-09-07",
+    3: "2026-09-28",
+    4: "2026-11-02",
+    5: "2026-12-01",
+    6: "2027-01-04",
+    7: "2027-02-14",
+  },
+  fa_cup: {
+    1: "2026-11-07",
+    2: "2026-12-05",
+    3: "2027-01-09",
+    4: "2027-02-06",
+    5: "2027-02-20",
+    6: "2027-03-13",
+    7: "2027-04-17",
+    8: "2027-05-15",
+  },
+};
+
+export function getCupRoundFixtureDate(
+  cupId: "efl_cup" | "fa_cup",
+  roundNumber: number
+): string {
+  return DOMESTIC_CUP_MATCH_DATES[cupId][roundNumber] ?? "2027-05-22";
+}
+
 let scheduleSeed = Math.floor(Math.random() * 0xffffffff);
 
 function seededShuffle<T>(items: T[], seed: number): T[] {
@@ -73,6 +112,15 @@ function seededShuffle<T>(items: T[], seed: number): T[] {
   return arr;
 }
 
+export function normalizeFixtureClubName(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/\bmanchester\b/g, "man")
+    .replace(/\bnottingham forest\b/g, "nott'm forest")
+    .replace(/\bwolverhampton wanderers\b/g, "wolves")
+    .replace(/[^a-z0-9]/g, "");
+}
+
 export function generateLeagueFixtures(
   clubName = "Man City",
   leagueName = "Premier League",
@@ -81,7 +129,9 @@ export function generateLeagueFixtures(
   teams: string[] = DEFAULT_EPL_TEAMS
 ): FixtureItem[] {
   const opponents = seededShuffle(
-    teams.filter((t) => t.toLowerCase() !== clubName.toLowerCase()),
+    teams.filter(
+      (t) => normalizeFixtureClubName(t) !== normalizeFixtureClubName(clubName)
+    ),
     scheduleSeed
   );
   const fullSeasonOpponents = [...opponents, ...opponents]; // Home & Away
@@ -118,7 +168,8 @@ export function generateLeagueFixtures(
     };
   });
 
-  // Tambahkan jadwal piala domestik & kontinental sesuai cup_competitions di SQL
+  // Hanya tambahkan jadwal cup yang benar-benar berasal dari undian.
+  // Jangan membuat pertandingan palsu sebelum undian untuk ronde itu dijalankan.
   const cups = cupCompetitions
     .split(/[|,]/)
     .map((c) => c.trim())
@@ -127,36 +178,75 @@ export function generateLeagueFixtures(
   cups.forEach((cupName, cIdx) => {
     const isContinental =
       /champions|europa|conference|continental|ucl|uel/i.test(cupName);
-    const roundsCount = isContinental ? 6 : 3;
-    const baseMonth = isContinental ? 8 : 8 + cIdx; // Sep / Oct 2026
+    if (isContinental) {
+      const roundsCount = 6;
+      for (let r = 0; r < roundsCount; r++) {
+        const cupDate = new Date(2026, 8 + r, 16 + (cIdx * 3) % 7);
+        const opp = opponents[(r * 4 + cIdx * 3) % opponents.length] ?? "Arsenal";
+        const isHome = (r + cIdx) % 2 === 0;
+        allFixtures.push({
+          id: `fix-cup-${cIdx}-${r + 1}`,
+          date: `${cupDate.getFullYear()}-${String(cupDate.getMonth() + 1).padStart(2, "0")}-${String(cupDate.getDate()).padStart(2, "0")}`,
+          time: "20:00",
+          comp: "continental",
+          compName: cupName,
+          round: `MD ${r + 1}`,
+          homeTeam: isHome ? clubName : opp,
+          awayTeam: isHome ? opp : clubName,
+          isHome,
+          opponent: opp,
+          opponentPos: ((r + 2) % opponents.length) + 1,
+          venue: isHome
+            ? homeStadium ?? CLUB_STADIUMS[clubName] ?? `${clubName} Stadium`
+            : CLUB_STADIUMS[opp] ?? `${opp} Stadium`,
+          status: "upcoming",
+          restDays: 3,
+          daysFromNow: 30 + r * 28,
+          badges: ["UCL", "TV"],
+          weather: "Clear 15°C",
+        });
+      }
+      return;
+    }
 
-    for (let r = 0; r < roundsCount; r++) {
-      const cupDate = new Date(2026, baseMonth + r, 16 + (cIdx * 3) % 7);
-      const yyyy = cupDate.getFullYear();
-      const mm = String(cupDate.getMonth() + 1).padStart(2, "0");
-      const dd = String(cupDate.getDate()).padStart(2, "0");
-      const opp = opponents[(r * 4 + cIdx * 3) % opponents.length] ?? "Arsenal";
-      const isHome = (r + cIdx) % 2 === 0;
+    const cupId = /carabao|efl cup/i.test(cupName) ? "efl_cup" : "fa_cup";
+    const rules = cupId === "efl_cup"
+      ? { 1: "Round 1", 2: "Round 2", 3: "Round 3", 4: "Round 4", 5: "Quarter-Finals", 6: "Semi-Finals", 7: "Final" }
+      : { 1: "First Round", 2: "Second Round", 3: "Third Round", 4: "Fourth Round", 5: "Fifth Round", 6: "Quarter-Finals", 7: "Semi-Finals", 8: "Final" };
 
+    for (let roundNumber = 1; roundNumber <= Object.keys(rules).length; roundNumber++) {
+      const drawnMatches: CupDrawMatch[] = getStoredCupDraw(cupId, roundNumber);
+      const match = drawnMatches.find(
+        (m) =>
+          normalizeFixtureClubName(m.home) === normalizeFixtureClubName(clubName) ||
+          normalizeFixtureClubName(m.away) === normalizeFixtureClubName(clubName)
+      );
+      if (!match) continue;
+
+      const isHome =
+        normalizeFixtureClubName(match.home) === normalizeFixtureClubName(clubName);
+      const opp = isHome ? match.away : match.home;
       allFixtures.push({
-        id: `fix-cup-${cIdx}-${r + 1}`,
-        date: `${yyyy}-${mm}-${dd}`,
+        id: match.id,
+        date: getCupRoundFixtureDate(cupId, roundNumber),
         time: "20:00",
-        comp: isContinental ? "continental" : "cup",
+        comp: "cup",
         compName: cupName,
-        round: isContinental ? `MD ${r + 1}` : `Round ${r + 3}`,
-        homeTeam: isHome ? clubName : opp,
-        awayTeam: isHome ? opp : clubName,
+        round: rules[roundNumber as keyof typeof rules] ?? `Round ${roundNumber}`,
+        homeTeam: match.home,
+        awayTeam: match.away,
         isHome,
         opponent: opp,
-        opponentPos: ((r + 2) % opponents.length) + 1,
-        venue: isHome
-        ? homeStadium ?? CLUB_STADIUMS[clubName] ?? `${clubName} Stadium`
-        : CLUB_STADIUMS[opp] ?? `${opp} Stadium`,
+        opponentPos: ((roundNumber * 4) % opponents.length) + 1,
+        venue: match.neutralVenue
+          ? "Wembley"
+          : isHome
+          ? homeStadium ?? CLUB_STADIUMS[clubName] ?? `${clubName} Stadium`
+          : CLUB_STADIUMS[opp] ?? `${opp} Stadium`,
         status: "upcoming",
         restDays: 3,
-        daysFromNow: 30 + r * 28,
-        badges: isContinental ? ["UCL", "TV"] : ["CUP"],
+        daysFromNow: 30 + roundNumber * 28,
+        badges: ["CUP"],
         weather: "Clear 15°C",
       });
     }
@@ -194,9 +284,16 @@ function loadPlayedResults(): Map<string, { score: string; result: "W" | "D" | "
 
 const playedResults = loadPlayedResults();
 
+export function getRecordedFixtureResult(
+  fixtureId: string
+): { score: string; result: "W" | "D" | "L" } | undefined {
+  return playedResults.get(fixtureId);
+}
+
 export function resetCareerMatchData(): void {
   playedResults.clear();
   scheduleSeed = Math.floor(Math.random() * 0xffffffff);
+  clearStoredCupDraws();
   try {
     sessionStorage.removeItem(STORAGE_KEY);
   } catch {
@@ -238,14 +335,15 @@ export function recordFixtureResult(
     recordLeagueMatchToStandings(meta.homeClub, meta.awayClub, homeScore, awayScore);
   } else if (meta?.comp === "cup" && meta.homeClub && meta.awayClub) {
     const winner =
-      result === "W"
-        ? isHome
+      homeScore === awayScore && penalties
+        ? penalties.home > penalties.away
           ? meta.homeClub
           : meta.awayClub
-        : isHome
-        ? meta.awayClub
-        : meta.homeClub;
+        : homeScore > awayScore
+          ? meta.homeClub
+          : meta.awayClub;
     recordCupMatchFromFixture(meta.homeClub, meta.awayClub, score, winner);
+    recordStoredCupDrawWinner(fixtureId, winner);
   }
 }
 
