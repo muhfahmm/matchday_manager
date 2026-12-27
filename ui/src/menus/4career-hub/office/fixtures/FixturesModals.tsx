@@ -5,7 +5,13 @@ import { getOtherMatchesForDate, type FixtureItem } from "./fixturesData";
 function OtherMatchesSection({ fixture }: { fixture: FixtureItem }) {
   if (fixture.comp !== "league") return null;
   const userClub = fixture.isHome ? fixture.homeTeam : fixture.awayTeam;
-  const others = getOtherMatchesForDate(fixture.date, userClub, fixture.opponent);
+  const others = getOtherMatchesForDate(
+    fixture.date,
+    userClub,
+    fixture.opponent,
+    false,
+    fixture.leagueTeams
+  );
   if (others.length === 0) return null;
 
   return (
@@ -172,7 +178,8 @@ export function MatchweeksModal({
         current.date,
         userClub,
         current.opponent,
-        selectedIdx === leagueFixtures.length - 1
+        selectedIdx === leagueFixtures.length - 1,
+        current.leagueTeams
       )
     : [];
 

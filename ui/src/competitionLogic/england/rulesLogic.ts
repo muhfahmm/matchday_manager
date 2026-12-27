@@ -1,6 +1,6 @@
 /**
- * English Football Pyramid & Domestic Cup Rules Logic (92 Professional Clubs)
- * 20 Premier League + 24 EFL Championship + 24 EFL League One + 24 EFL League Two
+ * English Football Pyramid & Domestic Cup Rules Logic
+ * 92 EFL clubs plus 72 National League and National League North/South clubs.
  */
 
 export type EnglandDivisionId =
@@ -50,6 +50,7 @@ export interface CupCompetitionRules {
   name: string;
   totalClubs: number;
   entryRoundByDivision: Record<EnglandDivisionId, number>;
+  entryRoundByTier?: Partial<Record<5 | 6, number>>;
   rounds: CupRoundRule[];
   minRecoveryHours: number;
   respectsEuropeanBlackoutDates: boolean;
@@ -133,7 +134,7 @@ export const EFL_CUP_RULES: CupCompetitionRules = {
   entryRoundByDivision: {
     efl_league_two: 1,
     efl_league_one: 1,
-    efl_championship: 1, // Bottom 16 enter R1, top 8 enter R2
+    efl_championship: 1,
     premier_league: 2, // Non-European clubs enter R2, European clubs enter R3
   },
   minRecoveryHours: 48,
@@ -142,7 +143,7 @@ export const EFL_CUP_RULES: CupCompetitionRules = {
     {
       round: 1,
       name: "Round 1",
-      teamsInRound: 64,
+      teamsInRound: 72,
       legs: 1,
       neutralVenue: false,
       regionalized: true,
@@ -152,7 +153,7 @@ export const EFL_CUP_RULES: CupCompetitionRules = {
     {
       round: 2,
       name: "Round 2",
-      teamsInRound: 40,
+      teamsInRound: 48,
       legs: 1,
       neutralVenue: false,
       regionalized: true,
@@ -171,7 +172,7 @@ export const EFL_CUP_RULES: CupCompetitionRules = {
     },
     {
       round: 4,
-      name: "Round 4",
+      name: "Round of 16",
       teamsInRound: 16,
       legs: 1,
       neutralVenue: false,
@@ -215,16 +216,40 @@ export const EFL_CUP_RULES: CupCompetitionRules = {
 export const FA_CUP_RULES: CupCompetitionRules = {
   id: "fa_cup",
   name: "FA Cup",
-  totalClubs: 124,
+  totalClubs: 164,
   entryRoundByDivision: {
     efl_league_two: 1,
     efl_league_one: 1,
     efl_championship: 3,
     premier_league: 3,
   },
+  entryRoundByTier: {
+    5: 0,
+    6: -1,
+  },
   minRecoveryHours: 72,
   respectsEuropeanBlackoutDates: true,
   rounds: [
+    {
+      round: -1,
+      name: "Qualifying Round 1",
+      teamsInRound: 48,
+      legs: 1,
+      neutralVenue: false,
+      regionalized: true,
+      tieBreaker: "extra_time_then_penalties",
+      prizePoolGbp: 2000,
+    },
+    {
+      round: 0,
+      name: "Qualifying Round 2",
+      teamsInRound: 48,
+      legs: 1,
+      neutralVenue: false,
+      regionalized: true,
+      tieBreaker: "extra_time_then_penalties",
+      prizePoolGbp: 6000,
+    },
     {
       round: 1,
       name: "First Round",
@@ -346,11 +371,11 @@ export const COMPETITION_RULES_CONFIG: Record<
     european_qualification: "UECL_PLAYOFF",
   },
   fa_cup: {
-    teams_count: 92,
+    teams_count: 164,
     allow_replays: false,
     away_goals_rule: false,
-    regional_draw_rounds: [],
-    extra_time_rounds: ["R1", "R2", "R3", "R4", "R5", "QF", "SF", "FINAL"],
+    regional_draw_rounds: [-1, 0, 1, 2],
+    extra_time_rounds: ["Q1", "Q2", "R1", "R2", "R3", "R4", "R5", "QF", "SF", "FINAL"],
     two_legged_rounds: [],
     neutral_venue_rounds: ["SF", "FINAL"],
     subs_normal: 5,

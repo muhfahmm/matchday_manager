@@ -22,13 +22,21 @@ export function SkipToDateModal({
   const t = useTranslation("career-hub");
   const hasMatches = skippedMatches.length > 0;
   const firstDrawEvent = drawEvents[0];
+  const dictionary = t as unknown as Record<string, string>;
+  const drawRoundName = firstDrawEvent
+    ? dictionary[
+        `${firstDrawEvent.competitionId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${firstDrawEvent.roundNumber}`
+      ] ?? firstDrawEvent.roundName
+    : "";
   const drawPauseNotice = firstDrawEvent
-    ? (t.cupDrawSkipNotice ?? "Skipping will stop on {date} for the {cup} draw.")
+    ? (t.cupDrawSkipNotice ??
+        "Skipping will stop on {date} for the {cup} {round} draw.")
         .replace("{date}", firstDrawEvent.date)
         .replace(
           "{cup}",
           firstDrawEvent.competitionId === "fa_cup" ? "FA Cup" : "Carabao Cup"
         )
+        .replace("{round}", drawRoundName)
     : null;
   const desc = (t.skipDateDesc ?? "Advance calendar from {from} to {to}?")
     .replace("{from}", currentDate)

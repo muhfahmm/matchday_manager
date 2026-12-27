@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../i18n/useTranslation";
 import { CustomSelect } from "../../components/CustomSelect";
+import type {
+  FinalLeagueStanding,
+  PlayoffTie,
+  SeasonMovement,
+} from "../../competitionLogic/england/promotionRelegationLogic";
+import type {
+  EnglandLeagueId,
+  Tier7PoolId,
+} from "../../competitionLogic/england/promotionRelegationRules";
 
 export interface TeamOption {
   id: string;
@@ -22,6 +31,9 @@ export interface TeamOption {
   board_expectation?: string;
   prediction?: string;
   based_city?: string;
+  region?: "NORTH" | "SOUTH" | null;
+  target_tier7_pool?: Tier7PoolId | null;
+  region_override?: "NORTH" | "SOUTH" | null;
   reputation_label?: string;
   founded?: number;
   nickname?: string;
@@ -58,6 +70,24 @@ declare global {
         field: "logo_image" | "kit_home_image" | "kit_away_image" | "kit_third_image",
         imageData: string | null
       ) => Promise<{ ok: boolean }>;
+      createCareerSave: (input: {
+        clubId: string;
+        managerName: string;
+        gameDate: string;
+        seed: number;
+      }) => Promise<{ saveId: string }>;
+      getCareerTeams: (saveId: string) => Promise<TeamOption[]>;
+      applySeasonTransition: (input: {
+        saveId: string;
+        seasonYear: number;
+        seed: string;
+        standings: {
+          league: EnglandLeagueId;
+          rows: FinalLeagueStanding[];
+        }[];
+        playoffTies: PlayoffTie[];
+        movements: SeasonMovement[];
+      }) => Promise<{ applied: boolean; alreadyApplied: boolean }>;
     };
   }
 }

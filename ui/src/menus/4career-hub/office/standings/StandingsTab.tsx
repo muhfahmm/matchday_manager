@@ -1,13 +1,17 @@
 import { useState, useMemo, useEffect } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
 import {
-  COUNTRY_LEAGUES,
-  EPL_TEAMS,
+  LEAGUE_STANDINGS_UPDATED_EVENT,
   getLeagueStandings,
   getContinentalStandings,
   type BracketRound,
 } from "./standingsData";
-import { getRecordedFixtureResult } from "../fixtures/fixturesData";
+import {
+  getCupMatchFixtureDate,
+  getSeasonStartYear,
+  getRecordedFixtureResult,
+} from "../fixtures/fixturesData";
+import { getCupRoundLegCount } from "../fixtures/cupSchedule";
 import { StandingsTable } from "./StandingsTable";
 import { CupBracketView } from "./CupBracketView";
 import {
@@ -22,7 +26,16 @@ import {
 
 type StandingsSubTab = "league" | "ucl" | "uel" | "uecl" | "cup";
 
+interface DatabaseLeagueTeam {
+  country: string;
+  league: string;
+  tier: number;
+  club_name: string;
+}
+
 interface StandingsTabProps {
+  careerTeams: DatabaseLeagueTeam[];
+  currentDate?: string;
   team?: {
     name?: string;
     club_name?: string;
@@ -31,14 +44,53 @@ interface StandingsTabProps {
   } | null;
 }
 
-export function StandingsTab({ team }: StandingsTabProps) {
+export function StandingsTab({
+  careerTeams,
+  team,
+  currentDate = "2026-07-01",
+}: StandingsTabProps) {
   const t = useTranslation("career-hub");
   const [subTab, setSubTab] = useState<string>("league");
 
   const leagueName = team?.league ?? "Premier League";
-  const countryDivisions = COUNTRY_LEAGUES.England;
   const [selectedLeague, setSelectedLeague] = useState<string>(leagueName);
   const [leagueMenuOpen, setLeagueMenuOpen] = useState(false);
+  const teamsLoading = careerTeams.length === 0;
+  const teamsError = teamsLoading
+    ? "Career league teams are not available."
+    : null;
+  const [leagueStandingsVersion, setLeagueStandingsVersion] = useState(0);
+
+  const countryDivisions = useMemo(() => {
+    const divisions = new Map<
+      string,
+      { name: string; tier: number; teams: string[] }
+    >();
+    for (const row of careerTeams) {
+      if (row.country !== "England" || !row.league || !row.club_name) continue;
+      const division = divisions.get(row.league) ?? {
+        name: row.league,
+        tier: row.tier,
+        teams: [],
+      };
+      division.teams.push(row.club_name);
+      divisions.set(row.league, division);
+    }
+    return Array.from(divisions.values()).sort(
+      (a, b) => a.tier - b.tier || a.name.localeCompare(b.name)
+    );
+  }, [careerTeams]);
+
+  useEffect(() => {
+    if (countryDivisions.length === 0) return;
+    const preferredLeague = team?.league;
+    if (preferredLeague && countryDivisions.some((d) => d.name === preferredLeague)) {
+      setSelectedLeague(preferredLeague);
+    } else if (!countryDivisions.some((d) => d.name === selectedLeague)) {
+      setSelectedLeague(countryDivisions[0].name);
+    }
+  }, [countryDivisions, team?.league]);
+
   const domesticCups = useMemo(() => {
     const raw = team?.cup_competitions ?? "FA Cup | Carabao Cup";
     return raw
@@ -55,19 +107,51 @@ export function StandingsTab({ team }: StandingsTabProps) {
   const dict = t as unknown as Record<string, string>;
 
   const activeDivision =
-    countryDivisions.find((d) => d.name === selectedLeague) ?? countryDivisions[0];
-  const leagueRows = useMemo(
-    () => getLeagueStandings(activeDivision?.teams ?? EPL_TEAMS),
-    [activeDivision]
+    countryDivisions.find((d) => d.name === selectedLeague);
+  const premierLeagueTeams = useMemo(
+    () =>
+      countryDivisions.find((division) => division.name === "Premier League")
+        ?.teams ?? [],
+    [countryDivisions]
   );
-  const uclRows = useMemo(() => getContinentalStandings("ucl"), []);
-  const uelRows = useMemo(() => getContinentalStandings("uel"), []);
-  const ueclRows = useMemo(() => getContinentalStandings("uecl"), []);
+  const leagueRows = useMemo(
+    () =>
+      getLeagueStandings(
+        activeDivision?.teams ?? [],
+        activeDivision?.name ?? selectedLeague
+      ),
+    [activeDivision, leagueStandingsVersion]
+  );
+  const uclRows = useMemo(
+    () => getContinentalStandings("ucl", premierLeagueTeams),
+    [premierLeagueTeams, leagueStandingsVersion]
+  );
+  const uelRows = useMemo(
+    () => getContinentalStandings("uel", premierLeagueTeams),
+    [premierLeagueTeams, leagueStandingsVersion]
+  );
+  const ueclRows = useMemo(
+    () => getContinentalStandings("uecl", premierLeagueTeams),
+    [premierLeagueTeams, leagueStandingsVersion]
+  );
   const [cupVersion, setCupVersion] = useState(0);
   const activeCupName = subTab.startsWith("cup:") ? subTab.slice(4) : "FA Cup";
   const cupId: EnglandCupId =
     /carabao|efl/i.test(activeCupName) ? "efl_cup" : "fa_cup";
   const cupRules = cupId === "efl_cup" ? EFL_CUP_RULES : FA_CUP_RULES;
+  useEffect(() => {
+    const refreshLeagueStandings = () =>
+      setLeagueStandingsVersion((version) => version + 1);
+    window.addEventListener(
+      LEAGUE_STANDINGS_UPDATED_EVENT,
+      refreshLeagueStandings
+    );
+    return () =>
+      window.removeEventListener(
+        LEAGUE_STANDINGS_UPDATED_EVENT,
+        refreshLeagueStandings
+      );
+  }, []);
   useEffect(() => {
     const refreshCupBracket = () =>
       setCupVersion((version) => version + 1);
@@ -82,14 +166,35 @@ export function StandingsTab({ team }: StandingsTabProps) {
           dict[
             `${cupId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${round.round}`
           ] ?? round.name,
-        matches: getStoredCupDraw(cupId, round.round).map((match) => ({
+        matches: getStoredCupDraw(cupId, round.round).map((match, matchIndex) => ({
           id: match.id,
           home: match.home,
           away: match.away,
-          score: getRecordedFixtureResult(match.id)?.score,
+          score: match.score ?? getRecordedFixtureResult(match.id)?.score,
+          firstLegScore: match.firstLegScore,
+          secondLegScore: match.secondLegScore,
+          date: match.isBye
+            ? undefined
+            : getCupMatchFixtureDate(
+                cupId,
+                round.round,
+                matchIndex,
+                1,
+                getSeasonStartYear(currentDate)
+              ),
+          secondLegDate:
+            !match.isBye && getCupRoundLegCount(cupId, round.round) === 2
+              ? getCupMatchFixtureDate(
+                  cupId,
+                  round.round,
+                  matchIndex,
+                  2,
+                  getSeasonStartYear(currentDate)
+                )
+              : undefined,
         })),
       })),
-    [cupId, cupRules, cupVersion, t]
+    [cupId, cupRules, cupVersion, currentDate, t]
   );
 
   const tabs: { key: string; label: string }[] = [
@@ -163,7 +268,22 @@ export function StandingsTab({ team }: StandingsTabProps) {
           </h2>
         </div>
 
-        {subTab === "league" && (
+        {subTab === "league" && teamsLoading && (
+          <p className="py-6 text-center text-sm text-ink-muted" role="status">
+            Loading league teams from database…
+          </p>
+        )}
+        {subTab === "league" && teamsError && (
+          <p className="py-6 text-center text-sm text-red-300" role="alert">
+            {teamsError}
+          </p>
+        )}
+        {subTab === "league" && !teamsLoading && !teamsError && !activeDivision && (
+          <p className="py-6 text-center text-sm text-ink-muted" role="status">
+            No English league teams were found in the database.
+          </p>
+        )}
+        {subTab === "league" && !teamsLoading && !teamsError && activeDivision && (
           <StandingsTable rows={leagueRows} userClubName={userClubName} />
         )}
         {subTab === "ucl" && (

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "../../i18n/useTranslation";
 import type { TeamOption } from "../2team-picker/TeamPickerScreen";
 import { HomeTab, type PlayerRow } from "./home/HomeTab";
@@ -11,6 +11,8 @@ import { AcademyTab } from "./academy/AcademyTab";
 import { OfficeTab } from "./office/OfficeTab";
 import {
   generateLeagueFixtures,
+  getSeasonStartYear,
+  rebuildLeagueStandingsFromResults,
   recordFixtureResult,
   resetCareerMatchData,
   simulateOtherMatchesForDate,
@@ -22,13 +24,26 @@ import {
   getCupDrawCalendarEvents,
   getStoredCupDraw,
   isCupDrawCompleted,
+  settleCupMatchesBeforeDate,
+  type CupDrawTeamRosterEntry,
   type CupScheduleSelection,
 } from "./office/cup_draw/cupDrawLogic";
 import type { EnglandCupId } from "../../competitionLogic/england/rulesLogic";
+import {
+  calculateSeasonMovements,
+  simulateDivisionFinalTable,
+  type ClubMovementMetadata,
+  type FinalLeagueStanding,
+} from "../../competitionLogic/england/promotionRelegationLogic";
+import {
+  PROMOTION_RELEGATION_RULES,
+  type EnglandLeagueId,
+} from "../../competitionLogic/england/promotionRelegationRules";
 
 interface CareerHubScreenProps {
   team: TeamOption;
   startDate: string;
+  saveId: string;
   manager?: CustomManagerProfile;
   onOpenPreferences?: () => void;
   onExitToMenu: () => void;
@@ -54,34 +69,135 @@ function formatBudget(amount: number): string {
 export function CareerHubScreen({
   team,
   startDate,
+  saveId,
   manager,
   onOpenPreferences,
   onExitToMenu,
 }: CareerHubScreenProps) {
   const t = useTranslation("career-hub");
+  const [careerTeam, setCareerTeam] = useState(team);
   const [activeTab, setActiveTab] = useState<HubTab>("home");
   const [currentDate, setCurrentDate] = useState(startDate || "2026-07-01");
+  const [careerTeams, setCareerTeams] = useState<TeamOption[]>([]);
+  const [leagueTeams, setLeagueTeams] = useState<string[]>([]);
+  const [cupTeamRoster, setCupTeamRoster] = useState<
+    CupDrawTeamRosterEntry[]
+  >([]);
   const [drawRevision, setDrawRevision] = useState(0);
+  const [seasonTransitionError, setSeasonTransitionError] = useState<string | null>(null);
+  const [seasonTransitionRetry, setSeasonTransitionRetry] = useState(0);
+  const [seasonTransitioning, setSeasonTransitioning] = useState(false);
+  const attemptedSeasonTransition = useRef<number | null>(null);
   const [cupDrawTarget, setCupDrawTarget] = useState<{
     competitionId: EnglandCupId;
     roundNumber: number;
   } | null>(null);
   const [cupScheduleTarget, setCupScheduleTarget] =
     useState<CupScheduleSelection | null>(null);
+  useEffect(() => {
+    let active = true;
+    const api = window.matchdayApi;
+    if (!api?.getCareerTeams) {
+      console.error("Could not load career clubs: the database bridge is unavailable.");
+      return;
+    }
+
+    api
+      .getCareerTeams(saveId)
+      .then((rows) => {
+        if (!active) return;
+        const selectedTeam = rows.find((row) => row.id === team.id);
+        if (!selectedTeam) {
+          throw new Error(`Club ${team.club_name} is missing from career ${saveId}.`);
+        }
+        setCareerTeams(rows);
+        setCareerTeam(selectedTeam);
+        setCupTeamRoster(
+          rows
+            .filter(
+              (row) =>
+                row.country === "England" &&
+                Boolean(row.league) &&
+                Boolean(row.club_name)
+            )
+            .map(({ country, league, club_name, ovr, based_city, region, target_tier7_pool, region_override }) => ({
+              country,
+              league,
+              club_name,
+              ovr,
+              based_city,
+              region,
+              targetTier7Pool: target_tier7_pool,
+              regionOverride: region_override,
+            }))
+        );
+        const clubs = rows
+          .filter(
+            (row) =>
+              row.country === selectedTeam.country &&
+              row.league === selectedTeam.league &&
+              Boolean(row.club_name)
+          )
+          .map((row) => row.club_name);
+        if (clubs.length < 2) {
+          throw new Error(`No league teams found for ${selectedTeam.league}.`);
+        }
+        setLeagueTeams(clubs);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          console.error("Could not load career league clubs.", error);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [saveId, team.id, team.club_name]);
+
+  const currentLeagueTeams =
+    leagueTeams.length > 0 ? leagueTeams : undefined;
+  const seasonFixtures = useMemo(
+    () =>
+      generateLeagueFixtures(
+        careerTeam.club_name,
+        careerTeam.league,
+        careerTeam.cup_competitions,
+        careerTeam.stadium_name,
+        currentLeagueTeams,
+        getSeasonStartYear(currentDate)
+      ),
+    [
+      careerTeam.club_name,
+      careerTeam.league,
+      careerTeam.cup_competitions,
+      careerTeam.stadium_name,
+      currentLeagueTeams,
+      currentDate,
+      drawRevision,
+    ]
+  );
+
+  useEffect(() => {
+    if (leagueTeams.length < 2) return;
+    rebuildLeagueStandingsFromResults(
+      seasonFixtures,
+      careerTeam.club_name,
+      currentDate,
+      leagueTeams
+    );
+  }, [leagueTeams]);
+
   const cupDrawEvents = useMemo(
     () =>
       getCupDrawCalendarEvents(
-        team.cup_competitions ?? "FA Cup, Carabao Cup"
+        careerTeam.cup_competitions ?? "FA Cup, Carabao Cup",
+        getSeasonStartYear(currentDate)
       ),
-    [team.cup_competitions]
+      [careerTeam.cup_competitions, currentDate]
   );
 
-  const todayFixture = generateLeagueFixtures(
-    team.club_name,
-    team.league,
-    team.cup_competitions,
-    team.stadium_name
-  ).find((f) => f.date === currentDate);
+  const todayFixture = seasonFixtures.find((f) => f.date === currentDate);
   const isMatchday = Boolean(todayFixture);
   const todayCupDraw = useMemo(
     () =>
@@ -145,6 +261,163 @@ export function CareerHubScreen({
   }, []);
 
   useEffect(() => {
+    settleCupMatchesBeforeDate(currentDate, getSeasonStartYear(currentDate));
+  }, [currentDate, drawRevision]);
+
+  useEffect(() => {
+    const seasonYear = getSeasonStartYear(currentDate);
+    if (
+      currentDate < `${seasonYear + 1}-06-01` ||
+      careerTeams.length === 0 ||
+      attemptedSeasonTransition.current === seasonYear
+    ) {
+      return;
+    }
+
+    attemptedSeasonTransition.current = seasonYear;
+    let active = true;
+    const applyTransition = async () => {
+      setSeasonTransitioning(true);
+      setSeasonTransitionError(null);
+      try {
+        const rules = Object.values(PROMOTION_RELEGATION_RULES);
+        const finalTables = {} as Record<EnglandLeagueId, ReturnType<typeof simulateDivisionFinalTable>>;
+        const ratingsByTeamId = new Map<string, number>();
+        const metadataByTeamId = new Map<string, ClubMovementMetadata>();
+        const standingsPayload: {
+          league: EnglandLeagueId;
+          rows: FinalLeagueStanding[];
+        }[] = [];
+
+        for (const rule of rules) {
+          const divisionTeams = careerTeams.filter(
+            (club) =>
+              club.country === "England" &&
+              club.league === rule.name &&
+              Boolean(club.club_name)
+          );
+          if (divisionTeams.length !== rule.teamCount) {
+            throw new Error(
+              `${rule.name} has ${divisionTeams.length} clubs; expected ${rule.teamCount}. Season transition was not applied.`
+            );
+          }
+          for (const club of divisionTeams) {
+            ratingsByTeamId.set(club.id, club.ovr);
+            metadataByTeamId.set(club.id, {
+              region: club.region,
+              regionOverride: club.region_override,
+              targetTier7Pool: club.target_tier7_pool,
+              basedCity: club.based_city,
+            });
+          }
+
+          const simulatedTable = simulateDivisionFinalTable(
+            divisionTeams.map((club) => ({
+              teamId: club.id,
+              club: club.club_name,
+              rating: club.ovr,
+            })),
+            `${saveId}-${seasonYear}-${rule.id}`
+          );
+          finalTables[rule.id] = simulatedTable;
+          standingsPayload.push({ league: rule.id, rows: simulatedTable });
+        }
+
+        const movementResult = calculateSeasonMovements(
+          finalTables,
+          metadataByTeamId,
+          ratingsByTeamId,
+          `${saveId}-${seasonYear}`
+        );
+        const api = window.matchdayApi;
+        if (!api?.applySeasonTransition || !api.getCareerTeams) {
+          throw new Error("Career season transition API is unavailable.");
+        }
+        const result = await api.applySeasonTransition({
+          saveId,
+          seasonYear,
+          seed: `${saveId}-${seasonYear}`,
+          standings: standingsPayload,
+          playoffTies: movementResult.playoffTies,
+          movements: movementResult.movements,
+        });
+        const updatedTeams = await api.getCareerTeams(saveId);
+        const selectedTeam = updatedTeams.find((club) => club.id === careerTeam.id);
+        if (!selectedTeam) {
+          throw new Error(`Club ${careerTeam.club_name} is missing after season transition.`);
+        }
+        if (!active) return;
+        resetCareerMatchData();
+        setCareerTeams(updatedTeams);
+        setCareerTeam(selectedTeam);
+        setCupTeamRoster(
+          updatedTeams
+            .filter(
+              (club) =>
+                club.country === "England" &&
+                Boolean(club.league) &&
+                Boolean(club.club_name)
+            )
+            .map(({
+              country,
+              league,
+              club_name,
+              ovr,
+              based_city,
+              region,
+              target_tier7_pool,
+              region_override,
+            }) => ({
+              country,
+              league,
+              club_name,
+              ovr,
+              based_city,
+              region,
+              targetTier7Pool: target_tier7_pool,
+              regionOverride: region_override,
+            }))
+        );
+        setLeagueTeams(
+          updatedTeams
+            .filter(
+              (club) =>
+                club.country === selectedTeam.country &&
+                club.league === selectedTeam.league
+            )
+            .map((club) => club.club_name)
+        );
+        setCurrentDate(`${seasonYear + 1}-07-01`);
+        attemptedSeasonTransition.current = null;
+        setDrawRevision((revision) => revision + 1);
+        if (result.alreadyApplied) {
+          console.info(`Season ${seasonYear} was already transitioned; career roster reloaded.`);
+        }
+      } catch (error) {
+        if (active) {
+          setSeasonTransitionError(
+            error instanceof Error
+              ? error.message
+              : "Season transition failed."
+          );
+        }
+      } finally {
+        if (active) setSeasonTransitioning(false);
+      }
+    };
+    void applyTransition();
+    return () => {
+      active = false;
+    };
+  }, [
+    careerTeam,
+    careerTeams,
+    currentDate,
+    saveId,
+    seasonTransitionRetry,
+  ]);
+
+  useEffect(() => {
     return () => {
       resetCareerMatchData();
     };
@@ -153,7 +426,7 @@ export function CareerHubScreen({
   useEffect(() => {
     let active = true;
     window.matchdayApi
-      ?.getPlayersByClub(team.id)
+      ?.getPlayersByClub(careerTeam.id)
       .then((rows) => {
         if (active) setPlayers(rows as PlayerRow[]);
       })
@@ -161,7 +434,7 @@ export function CareerHubScreen({
     return () => {
       active = false;
     };
-  }, [team.id]);
+  }, [careerTeam.id]);
 
   const dict = t as unknown as Record<string, string>;
   const navItems: { key: HubTab; label: string; path: string }[] = [
@@ -181,14 +454,14 @@ export function CareerHubScreen({
         <div className="flex flex-col gap-5">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-menu border border-hairline bg-elevated text-xs font-extrabold text-accent-bright">
-              {team.shortname}
+              {careerTeam.shortname}
             </div>
             <div className="min-w-0">
               <h1 className="truncate text-sm font-extrabold text-ink">
-                {team.club_name}
+                {careerTeam.club_name}
               </h1>
               <span className="block truncate text-[11px] text-ink-muted">
-                {team.league}
+                {careerTeam.league}
               </span>
             </div>
           </div>
@@ -261,7 +534,7 @@ export function CareerHubScreen({
 
           <button
             type="button"
-            disabled={isActiveCupDrawPage}
+            disabled={isActiveCupDrawPage || seasonTransitioning}
             onClick={
               todayCupDraw
                 ? handleCupDraw
@@ -297,14 +570,39 @@ export function CareerHubScreen({
               : "overflow-y-auto"
           }`}
         >
+          {seasonTransitionError && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-menu border border-red-500/50 bg-red-950/30 px-4 py-3 text-sm text-red-200">
+              <span>{seasonTransitionError}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  attemptedSeasonTransition.current = null;
+                  setSeasonTransitionRetry((retry) => retry + 1);
+                }}
+                className="rounded-menu border border-red-400/60 px-3 py-1.5 font-semibold hover:bg-red-900/40"
+              >
+                Retry season transition
+              </button>
+            </div>
+          )}
+          {seasonTransitioning && (
+            <div className="mb-4 rounded-menu border border-accent/50 bg-surface px-4 py-3 text-sm text-ink-muted">
+              Completing season and applying promotion/relegation...
+            </div>
+          )}
           {activeTab === "home" && (
-            <HomeTab team={team} players={players} currentDate={currentDate} />
+            <HomeTab
+              team={careerTeam}
+              players={players}
+              currentDate={currentDate}
+              leagueTeams={currentLeagueTeams}
+            />
           )}
           {activeTab === "squad" && (
             <SquadTab
               players={players}
               defaultFormation={manager?.formation}
-              clubName={team.club_name}
+              clubName={careerTeam.club_name}
             />
           )}
           {activeTab === "notification" && <NotificationTab />}
@@ -313,7 +611,10 @@ export function CareerHubScreen({
           {activeTab === "transfers" && <TransfersTab />}
           {activeTab === "office" && (
             <OfficeTab
-              team={team}
+              careerTeams={careerTeams}
+              team={careerTeam}
+              leagueTeams={currentLeagueTeams}
+              cupTeamRoster={cupTeamRoster}
               currentDate={currentDate}
               onDateChange={setCurrentDate}
               cupDrawTarget={cupDrawTarget}
@@ -328,7 +629,7 @@ export function CareerHubScreen({
 
       {inMatch && todayFixture && (
         <MatchMenuScreen
-          team={team}
+          team={careerTeam}
           players={players}
           fixture={todayFixture}
           userFormation={manager?.formation}
@@ -342,15 +643,17 @@ export function CareerHubScreen({
                 undefined,
                 {
                   comp: todayFixture.comp,
-                  homeClub: todayFixture.isHome ? team.club_name : todayFixture.opponent,
-                  awayClub: todayFixture.isHome ? todayFixture.opponent : team.club_name,
+                  homeClub: todayFixture.isHome ? careerTeam.club_name : todayFixture.opponent,
+                  awayClub: todayFixture.isHome ? todayFixture.opponent : careerTeam.club_name,
+                  cupId: todayFixture.cupId,
                 }
               );
               if (todayFixture.comp === "league") {
                 simulateOtherMatchesForDate(
                   todayFixture.date,
-                  team.club_name,
-                  todayFixture.opponent
+                  careerTeam.club_name,
+                  todayFixture.opponent,
+                  todayFixture.leagueTeams
                 );
               }
             }

@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "../../../i18n/useTranslation";
 import type { EnglandCupId } from "../../../competitionLogic/england/rulesLogic";
-import type { CupScheduleSelection } from "./cup_draw/cupDrawLogic";
+import type {
+  CupDrawTeamRosterEntry,
+  CupScheduleSelection,
+} from "./cup_draw/cupDrawLogic";
 import { ObjectivesView } from "./objectives/ObjectivesView";
 import { StandingsTab } from "./standings/StandingsTab";
 import { FixturesTab } from "./fixtures/FixturesTab";
@@ -23,12 +26,20 @@ type OfficeSection =
   | "cup-draw";
 
 interface OfficeTabProps {
+  careerTeams: {
+    country: string;
+    league: string;
+    tier: number;
+    club_name: string;
+  }[];
   team?: {
     club_name?: string;
     league?: string;
     cup_competitions?: string;
     stadium_name?: string;
   } | null;
+  leagueTeams?: string[];
+  cupTeamRoster: CupDrawTeamRosterEntry[];
   currentDate?: string;
   onDateChange?: (date: string) => void;
   cupDrawTarget?: { competitionId: EnglandCupId; roundNumber: number } | null;
@@ -38,7 +49,10 @@ interface OfficeTabProps {
 }
 
 export function OfficeTab({
+  careerTeams,
   team,
+  leagueTeams,
+  cupTeamRoster,
   currentDate,
   onDateChange,
   cupDrawTarget,
@@ -76,7 +90,13 @@ export function OfficeTab({
           </button>
         </div>
         {section === "objectives" && <ObjectivesView />}
-        {section === "standings" && <StandingsTab team={team} />}
+        {section === "standings" && (
+          <StandingsTab
+            careerTeams={careerTeams}
+            team={team}
+            currentDate={currentDate}
+          />
+        )}
         {section === "budget" && <BudgetOverviewView />}
         {section === "career" && <MyCareerView />}
         {section === "market" && <ManagerMarketView />}
@@ -87,6 +107,7 @@ export function OfficeTab({
             initialCupId={cupDrawTarget.competitionId}
             initialRoundNumber={cupDrawTarget.roundNumber}
             userClubName={team?.club_name}
+            teamRoster={cupTeamRoster}
             onSelectMatch={onOpenCupSchedule}
           />
         )}
@@ -94,6 +115,8 @@ export function OfficeTab({
           <FixturesTab
             key={cupScheduleTarget?.matchId ?? "calendar"}
             team={team}
+            leagueTeams={leagueTeams}
+            cupTeamRoster={cupTeamRoster}
             currentDate={currentDate}
             onDateChange={onDateChange}
             cupScheduleTarget={cupScheduleTarget}

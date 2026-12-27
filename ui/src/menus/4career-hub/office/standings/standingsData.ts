@@ -2,6 +2,7 @@
   ENGLAND_DIVISIONS,
   type DivisionRules,
 } from "../../../../competitionLogic/england/rulesLogic";
+    import { PROMOTION_RELEGATION_RULES } from "../../../../competitionLogic/england/promotionRelegationRules";
 
 export interface StandingRow {
   pos: number;
@@ -15,7 +16,7 @@ export interface StandingRow {
   gd: number;
   pts: number;
   form?: ("W" | "D" | "L")[];
-  zone?: "ucl" | "uel" | "uecl" | "relegation";
+  zone?: "ucl" | "uel" | "uecl" | "promotion" | "promotion_playoff" | "relegation";
 }
 
 export interface BracketMatch {
@@ -23,65 +24,16 @@ export interface BracketMatch {
   home: string;
   away: string;
   score?: string;
+  date?: string;
+  secondLegDate?: string;
+  firstLegScore?: string;
+  secondLegScore?: string;
 }
 
 export interface BracketRound {
   name: string;
   matches: BracketMatch[];
 }
-
-export const EPL_TEAMS = [
-  "Arsenal", "Aston Villa", "Bournemouth", "Brentford", "Brighton",
-  "Burnley", "Chelsea", "Crystal Palace", "Everton", "Fulham",
-  "Leeds United", "Liverpool", "Man City", "Man United", "Newcastle",
-  "Nott'm Forest", "Sunderland", "Tottenham", "West Ham", "Wolves",
-];
-
-export const EFL_CHAMPIONSHIP_TEAMS = [
-  "Birmingham City", "Blackburn Rovers", "Bolton Wanderers", "Bristol City",
-  "Burnley", "Cardiff City", "Charlton Athletic", "Derby County",
-  "Lincoln City", "Middlesbrough", "Millwall", "Norwich City",
-  "Portsmouth", "Preston North End", "Queens Park Rangers", "Sheffield United",
-  "Southampton", "Stoke City", "Swansea City", "Watford",
-  "West Bromwich Albion", "West Ham United", "Wolverhampton Wanderers", "Wrexham",
-];
-
-export const EFL_LEAGUE_ONE_TEAMS = [
-  "AFC Wimbledon", "Barnsley", "Blackpool", "Bradford City",
-  "Bromley", "Burton Albion", "Cambridge United", "Doncaster Rovers",
-  "Huddersfield Town", "Leicester City", "Leyton Orient", "Luton Town",
-  "Mansfield Town", "Milton Keynes Dons", "Notts County", "Oxford United",
-  "Peterborough United", "Plymouth Argyle", "Reading", "Sheffield Wednesday",
-  "Stevenage", "Stockport County", "Wigan Athletic", "Wycombe Wanderers",
-];
-
-export const EFL_LEAGUE_TWO_TEAMS = [
-  "Accrington Stanley", "Barnet", "Bristol Rovers", "Cheltenham Town",
-  "Chesterfield", "Colchester United", "Crawley Town", "Crewe Alexandra",
-  "Exeter City", "Fleetwood Town", "Gillingham", "Grimsby Town",
-  "Newport County", "Northampton Town", "Oldham Athletic", "Port Vale",
-  "Rochdale", "Rotherham United", "Salford City", "Shrewsbury Town",
-  "Swindon Town", "Tranmere Rovers", "Walsall", "York City",
-];
-
-export const COUNTRY_LEAGUES: Record<
-  string,
-  { name: string; tier: number; teams: string[] }[]
-> = {
-  England: [
-    { name: "Premier League", tier: 1, teams: EPL_TEAMS },
-    { name: "EFL Championship", tier: 2, teams: EFL_CHAMPIONSHIP_TEAMS },
-    { name: "EFL League One", tier: 3, teams: EFL_LEAGUE_ONE_TEAMS },
-    { name: "EFL League Two", tier: 4, teams: EFL_LEAGUE_TWO_TEAMS },
-  ],
-};
-
-export const ALL_ENGLAND_TEAMS = [
-  ...EPL_TEAMS,
-  ...EFL_CHAMPIONSHIP_TEAMS,
-  ...EFL_LEAGUE_ONE_TEAMS,
-  ...EFL_LEAGUE_TWO_TEAMS,
-];
 
 interface TeamStats {
   played: number;
@@ -95,19 +47,30 @@ interface TeamStats {
 }
 
 const leagueStatsMap = new Map<string, TeamStats>();
-const cupResultsMap = new Map<string, { score: string; winner: string }>();
-const cupUserPairings = new Map<string, { home: string; away: string }>();
+export const LEAGUE_STANDINGS_UPDATED_EVENT = "matchday-league-standings-updated";
+
+export function notifyLeagueStandingsUpdated(): void {
+  window.dispatchEvent(new Event(LEAGUE_STANDINGS_UPDATED_EVENT));
+}
 
 export function resetLeagueStandings(): void {
+  resetLeagueTable();
+}
+
+export function resetLeagueTable(): void {
   leagueStatsMap.clear();
-  cupResultsMap.clear();
-  cupUserPairings.clear();
 }
 
 function normalizeClubName(name: string): string {
   return name
     .toLowerCase()
     .replace(/\bmanchester\b/g, "man")
+    .replace(/\bnottingham forest\b/g, "nottm forest")
+    .replace(/\bwolverhampton wanderers\b/g, "wolves")
+    .replace(/\bbrighton(?:\s*(?:&|and)\s*hove)?(?:\s+albion)?\b/g, "brighton")
+    .replace(/\bnewcastle united\b/g, "newcastle")
+    .replace(/\btottenham hotspur\b/g, "tottenham")
+    .replace(/\bwest ham united\b/g, "west ham")
     .replace(/[^a-z0-9]/g, "");
 }
 
@@ -123,6 +86,14 @@ export function getTeamForm(club: string): ("W" | "D" | "L")[] {
 
 function ensureTeamStats(club: string): TeamStats {
   let s = leagueStatsMap.get(club);
+  if (!s) {
+    const normalizedName = normalizeClubName(club);
+    for (const [existingClub, stats] of leagueStatsMap) {
+      if (normalizeClubName(existingClub) === normalizedName) {
+        return stats;
+      }
+    }
+  }
   if (!s) {
     s = { played: 0, won: 0, drawn: 0, lost: 0, gf: 0, ga: 0, pts: 0, form: [] };
     leagueStatsMap.set(club, s);
@@ -168,9 +139,17 @@ export function recordLeagueMatchToStandings(
   }
 }
 
-export function getLeagueStandings(teams: string[] = EPL_TEAMS): StandingRow[] {
+export function getLeagueStandings(
+  teams: string[],
+  leagueName: string
+): StandingRow[] {
   const rows = teams.map((club) => {
-    const s = leagueStatsMap.get(club);
+    const s =
+      leagueStatsMap.get(club) ??
+      Array.from(leagueStatsMap.entries()).find(
+        ([existingClub]) =>
+          normalizeClubName(existingClub) === normalizeClubName(club)
+      )?.[1];
     const played = s?.played ?? 0;
     const won = s?.won ?? 0;
     const drawn = s?.drawn ?? 0;
@@ -192,25 +171,31 @@ export function getLeagueStandings(teams: string[] = EPL_TEAMS): StandingRow[] {
 
   const divisionRules: DivisionRules | undefined = Object.values(
     ENGLAND_DIVISIONS
-  ).find((d) => d.clubCount === rows.length);
+  ).find((division) => division.name === leagueName);
+  const movementRules = Object.values(PROMOTION_RELEGATION_RULES).find(
+    (division) => division.name === leagueName
+  );
 
   return rows.map((row, idx) => {
     const pos = idx + 1;
     let zone: StandingRow["zone"];
-    if (divisionRules) {
-      const { uclSpots, uelSpots, ueclSpots, promotionSpots, playoffSpots, relegationSpots } =
-        divisionRules;
+    if (leagueName === "Premier League" && divisionRules) {
+      const { uclSpots, uelSpots, ueclSpots, relegationSpots } = divisionRules;
       if (uclSpots > 0 && pos <= uclSpots) zone = "ucl";
       else if (uelSpots > 0 && pos <= uclSpots + uelSpots) zone = "uel";
       else if (ueclSpots > 0 && pos <= uclSpots + uelSpots + ueclSpots) zone = "uecl";
-      else if (promotionSpots > 0 && pos <= promotionSpots) zone = "ucl";
-      else if (playoffSpots > 0 && pos <= promotionSpots + playoffSpots) zone = "uel";
       else if (relegationSpots > 0 && pos > rows.length - relegationSpots)
         zone = "relegation";
-    } else {
-      if (pos <= 4) zone = "ucl";
-      else if (pos === 5) zone = "uel";
-      else if (pos >= rows.length - 2) zone = "relegation";
+    } else if (movementRules) {
+      if (movementRules.automaticPromotionPositions.includes(pos))
+        zone = "promotion";
+      else if (movementRules.playoffPositions.includes(pos))
+        zone = "promotion_playoff";
+      else if (
+        movementRules.relegationCount > 0 &&
+        pos > rows.length - movementRules.relegationCount
+      )
+        zone = "relegation";
     }
     return { ...row, pos, zone };
   });
@@ -218,203 +203,9 @@ export function getLeagueStandings(teams: string[] = EPL_TEAMS): StandingRow[] {
 
 export function getContinentalStandings(
   comp: "ucl" | "uel" | "uecl",
-  teams: string[] = EPL_TEAMS
+  teams: string[]
 ): StandingRow[] {
-  // Hanya tampilkan tim yang benar-benar ada di database
-  const list =
-    comp === "ucl"
-      ? teams.filter((c) => ["Arsenal", "Liverpool", "Man City", "Chelsea"].includes(c))
-      : comp === "uel"
-      ? teams.filter((c) => ["Aston Villa", "Tottenham", "Man United", "Newcastle"].includes(c))
-      : teams.filter((c) => ["Crystal Palace", "Brighton"].includes(c));
-
-  return list.map((club, idx) => ({
-    pos: idx + 1,
-    club,
-    played: 0,
-    won: 0,
-    drawn: 0,
-    lost: 0,
-    gf: 0,
-    ga: 0,
-    gd: 0,
-    pts: 0,
-    zone: "ucl",
-  }));
-}
-
-export function generateDomesticCupBracket(
-  teams: string[] = ALL_ENGLAND_TEAMS,
-  userPairing?: { home: string; away: string } | null,
-  cupName = "FA Cup"
-): BracketRound[] {
-  const isEflCup =
-    cupName.toLowerCase().includes("carabao") ||
-    cupName.toLowerCase().includes("efl");
-  const defaultRound1Pool =
-    teams === ALL_ENGLAND_TEAMS
-      ? isEflCup
-        ? [
-            ...EFL_LEAGUE_TWO_TEAMS,
-            ...EFL_LEAGUE_ONE_TEAMS,
-            ...EFL_CHAMPIONSHIP_TEAMS.slice(8),
-          ]
-        : [...EFL_LEAGUE_TWO_TEAMS, ...EFL_LEAGUE_ONE_TEAMS.slice(0, 8)]
-      : teams;
-
-  const bracketSize = Math.pow(
-    2,
-    Math.floor(Math.log2(Math.max(2, defaultRound1Pool.length)))
-  );
-  const pool = defaultRound1Pool.slice(0, bracketSize);
-  const activePairing = userPairing ?? cupUserPairings.get(cupName) ?? null;
-  const key = (id: string) => `${cupName}:${id}`;
-
-  const pairingInRound1 =
-    activePairing &&
-    pool.some((t) => normalizeClubName(t) === normalizeClubName(activePairing.home));
-
-  const round1Matches: BracketMatch[] = [];
-  if (pairingInRound1 && activePairing) {
-    const uHome = activePairing.home;
-    const uAway = activePairing.away;
-    const rest = pool.filter(
-      (t) =>
-        normalizeClubName(t) !== normalizeClubName(uHome) &&
-        normalizeClubName(t) !== normalizeClubName(uAway)
-    );
-    const id0 = "r1-0";
-    round1Matches.push({
-      id: id0,
-      home: uHome,
-      away: uAway,
-      score: cupResultsMap.get(key(id0))?.score,
-    });
-    for (let i = 0; i < rest.length && round1Matches.length < bracketSize / 2; i += 2) {
-      const id = `r1-${round1Matches.length}`;
-      round1Matches.push({
-        id,
-        home: rest[i],
-        away: rest[i + 1] ?? "TBD",
-        score: cupResultsMap.get(key(id))?.score,
-      });
-    }
-  } else {
-    for (let i = 0; i < pool.length; i += 2) {
-      const id = `r1-${i / 2}`;
-      round1Matches.push({
-        id,
-        home: pool[i],
-        away: pool[i + 1] ?? "TBD",
-        score: cupResultsMap.get(key(id))?.score,
-      });
-    }
-  }
-
-  const totalRounds = Math.log2(bracketSize);
-  const roundName = (rIdx: number, matchCount: number): string => {
-    if (matchCount === 1) return "Final";
-    if (matchCount === 2) return "Semi-Finals";
-    if (matchCount === 4) return "Quarter-Finals";
-    return `Round ${rIdx + 1}`;
-  };
-
-  const rounds: BracketRound[] = [
-    { name: roundName(0, round1Matches.length), matches: round1Matches },
-  ];
-
-  let prevPrefix = "r1";
-  let prevCount = round1Matches.length;
-  for (let r = 1; r < totalRounds; r++) {
-    const matchCount = prevCount / 2;
-    const prefix =
-      matchCount === 1
-        ? "final"
-        : matchCount === 2
-        ? "sf"
-        : matchCount === 4
-        ? "qf"
-        : `r${r + 1}`;
-    const matches: BracketMatch[] = Array.from({ length: matchCount }, (_, i) => {
-      const id = `${prefix}-${i}`;
-      const leftPrevId = `${prevPrefix}-${i * 2}`;
-      const rightPrevId = `${prevPrefix}-${i * 2 + 1}`;
-      return {
-        id,
-        home: cupResultsMap.get(key(leftPrevId))?.winner ?? `Winner R${r}-${i * 2 + 1}`,
-        away: cupResultsMap.get(key(rightPrevId))?.winner ?? `Winner R${r}-${i * 2 + 2}`,
-        score: cupResultsMap.get(key(id))?.score,
-      };
-    });
-    rounds.push({ name: roundName(r, matchCount), matches });
-    prevPrefix = prefix;
-    prevCount = matchCount;
-  }
-
-  return rounds;
-}
-
-export function recordCupMatchFromFixture(
-  homeClub: string,
-  awayClub: string,
-  score: string,
-  winner: string,
-  cupName = "FA Cup"
-): void {
-  const key = (id: string) => `${cupName}:${id}`;
-  const rounds = generateDomesticCupBracket(ALL_ENGLAND_TEAMS, undefined, cupName);
-  for (const r of rounds) {
-    const match = r.matches.find(
-      (m) =>
-        (normalizeClubName(m.home) === normalizeClubName(homeClub) &&
-          normalizeClubName(m.away) === normalizeClubName(awayClub)) ||
-        (normalizeClubName(m.home) === normalizeClubName(awayClub) &&
-          normalizeClubName(m.away) === normalizeClubName(homeClub))
-    );
-    if (match) {
-      cupResultsMap.set(key(match.id), { score, winner });
-      simulateNextCupRound(ALL_ENGLAND_TEAMS, cupName);
-      return;
-    }
-  }
-  cupUserPairings.set(cupName, { home: homeClub, away: awayClub });
-  cupResultsMap.set(key("r1-0"), { score, winner });
-  simulateNextCupRound(ALL_ENGLAND_TEAMS, cupName);
-}
-
-export function simulateNextCupRound(
-  teams: string[] = ALL_ENGLAND_TEAMS,
-  cupName = "FA Cup"
-): void {
-  const key = (id: string) => `${cupName}:${id}`;
-  const rounds = generateDomesticCupBracket(teams, undefined, cupName);
-  const nextRound = rounds.find((r) =>
-    r.matches.some(
-      (m) =>
-        !cupResultsMap.has(key(m.id)) &&
-        !m.home.startsWith("Winner ") &&
-        !m.away.startsWith("Winner ")
-    )
-  );
-  if (!nextRound) return;
-
-  for (const m of nextRound.matches) {
-    if (cupResultsMap.has(key(m.id))) continue;
-    const hg = Math.floor(Math.random() * 4);
-    const ag = Math.floor(Math.random() * 4);
-    if (hg !== ag) {
-      cupResultsMap.set(key(m.id), {
-        score: `${hg}-${ag}`,
-        winner: hg > ag ? m.home : m.away,
-      });
-    } else {
-      const hp = 3 + Math.floor(Math.random() * 3);
-      let ap = 3 + Math.floor(Math.random() * 3);
-      if (ap === hp) ap = hp === 5 ? 4 : hp + 1;
-      cupResultsMap.set(key(m.id), {
-        score: `${hg}-${ag} (${hp}-${ap}p)`,
-        winner: hp > ap ? m.home : m.away,
-      });
-    }
-  }
+  return getLeagueStandings(teams, "Premier League")
+    .filter((row) => row.zone === comp)
+    .map((row, index) => ({ ...row, pos: index + 1 }));
 }

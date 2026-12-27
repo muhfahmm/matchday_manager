@@ -23,6 +23,8 @@ interface CustomManagerScreenProps {
   clubName: string;
   onBack: () => void;
   onConfirm: (profile: CustomManagerProfile) => void;
+  saving?: boolean;
+  saveError?: string | null;
 }
 
 type SectionTab = "playStyle" | "attributes" | "ethics";
@@ -128,6 +130,8 @@ export function CustomManagerScreen({
   clubName,
   onBack,
   onConfirm,
+  saving = false,
+  saveError,
 }: CustomManagerScreenProps) {
   const t = useTranslation("custom-manager");
   const [activeTab, setActiveTab] = useState<SectionTab>("playStyle");
@@ -873,8 +877,14 @@ export function CustomManagerScreen({
         </div>
 
         <div className="flex items-center gap-3">
+          {saveError && (
+            <p className="max-w-sm text-xs text-red-300" role="alert">
+              {saveError}
+            </p>
+          )}
           <button
             type="button"
+            disabled={saving}
             onClick={() =>
               onConfirm({
                 seed,
@@ -894,9 +904,9 @@ export function CustomManagerScreen({
                 personality,
               })
             }
-            className="cursor-pointer rounded-menu border border-accent bg-accent px-7 py-2.5 text-sm font-bold text-white transition hover:border-accent-bright hover:bg-accent-bright"
+            className="cursor-pointer rounded-menu border border-accent bg-accent px-7 py-2.5 text-sm font-bold text-white transition hover:border-accent-bright hover:bg-accent-bright disabled:cursor-wait disabled:opacity-60"
           >
-            {t.confirm}
+            {saving ? "Creating save…" : t.confirm}
           </button>
         </div>
       </footer>

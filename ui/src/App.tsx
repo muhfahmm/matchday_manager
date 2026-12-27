@@ -24,7 +24,38 @@ export function App() {
     team: TeamOption;
     startDate: string;
     manager?: CustomManagerProfile;
+    saveId?: string;
   } | null>(null);
+  const [creatingSave, setCreatingSave] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  const handleManagerConfirm = async (manager: CustomManagerProfile) => {
+    if (!activeCareer) return;
+    const api = window.matchdayApi;
+    if (!api?.createCareerSave) {
+      setSaveError("Database bridge unavailable; career save could not be created.");
+      return;
+    }
+
+    setCreatingSave(true);
+    setSaveError(null);
+    try {
+      const { saveId } = await api.createCareerSave({
+        clubId: activeCareer.team.id,
+        managerName: "Manager",
+        gameDate: activeCareer.startDate,
+        seed: manager.seed,
+      });
+      setActiveCareer({ ...activeCareer, manager, saveId });
+      setRoute("career-hub");
+    } catch (error: unknown) {
+      setSaveError(
+        error instanceof Error ? error.message : "Career save could not be created."
+      );
+    } finally {
+      setCreatingSave(false);
+    }
+  };
 
   if (route === "intro") {
     return <IntroScreen onComplete={() => setRoute("main-menu")} durationMs={6000} />;
@@ -36,6 +67,7 @@ export function App() {
         onBack={() => setRoute("main-menu")}
         onConfirmTeam={(team, startDate) => {
           setActiveCareer({ team, startDate });
+          setSaveError(null);
           setRoute("custom-manager");
         }}
       />
@@ -47,19 +79,19 @@ export function App() {
       <CustomManagerScreen
         clubName={activeCareer.team.club_name}
         onBack={() => setRoute("team-picker")}
-        onConfirm={(manager) => {
-          setActiveCareer((prev) => (prev ? { ...prev, manager } : prev));
-          setRoute("career-hub");
-        }}
+        onConfirm={handleManagerConfirm}
+        saving={creatingSave}
+        saveError={saveError}
       />
     );
   }
 
-  if (route === "career-hub" && activeCareer) {
+  if (route === "career-hub" && activeCareer?.saveId) {
     return (
       <CareerHubScreen
         team={activeCareer.team}
         startDate={activeCareer.startDate}
+        saveId={activeCareer.saveId}
         manager={activeCareer.manager}
         onOpenPreferences={() => {
           setPrefReturnRoute("career-hub");

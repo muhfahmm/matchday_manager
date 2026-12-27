@@ -30,6 +30,9 @@ CREATE TABLE IF NOT EXISTS tb_league (
   board_expectation VARCHAR(64) NOT NULL,
   prediction VARCHAR(64) NOT NULL,
   based_city VARCHAR(64) NOT NULL,
+  region ENUM('NORTH', 'SOUTH') DEFAULT NULL,
+  target_tier7_pool VARCHAR(48) DEFAULT NULL,
+  region_override ENUM('NORTH', 'SOUTH') DEFAULT NULL,
   reputation_label VARCHAR(32) NOT NULL,
   founded INT NOT NULL,
   nickname VARCHAR(64) NOT NULL,
@@ -72,6 +75,87 @@ CREATE TABLE IF NOT EXISTS tb_saves (
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX idx_saves_club (club_id),
   CONSTRAINT fk_saves_club FOREIGN KEY (club_id) REFERENCES tb_league(id) ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS tb_career_league_teams (
+  save_id VARCHAR(32) NOT NULL,
+  team_id VARCHAR(32) NOT NULL,
+  league VARCHAR(100) NOT NULL,
+  tier INT NOT NULL,
+  region ENUM('NORTH', 'SOUTH') DEFAULT NULL,
+  target_tier7_pool VARCHAR(48) DEFAULT NULL,
+  region_override ENUM('NORTH', 'SOUTH') DEFAULT NULL,
+  PRIMARY KEY (save_id, team_id),
+  INDEX idx_career_league_teams_division (save_id, league),
+  CONSTRAINT fk_career_league_teams_save FOREIGN KEY (save_id) REFERENCES tb_saves(id) ON DELETE CASCADE,
+  CONSTRAINT fk_career_league_teams_team FOREIGN KEY (team_id) REFERENCES tb_league(id) ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS tb_tier7_divisions (
+  id VARCHAR(48) PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  tier INT NOT NULL DEFAULT 7,
+  region ENUM('NORTH', 'SOUTH') NOT NULL,
+  is_placeholder BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+CREATE TABLE IF NOT EXISTS tb_season_history (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  save_id VARCHAR(32) NOT NULL,
+  season_year INT NOT NULL,
+  transition_seed VARCHAR(128) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_season_history_save_year (save_id, season_year),
+  CONSTRAINT fk_season_history_save FOREIGN KEY (save_id) REFERENCES tb_saves(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS tb_season_standings_snapshot (
+  save_id VARCHAR(32) NOT NULL,
+  season_year INT NOT NULL,
+  league VARCHAR(100) NOT NULL,
+  team_id VARCHAR(32) NOT NULL,
+  position INT NOT NULL,
+  played INT NOT NULL,
+  won INT NOT NULL,
+  drawn INT NOT NULL,
+  lost INT NOT NULL,
+  goals_for INT NOT NULL,
+  goals_against INT NOT NULL,
+  points INT NOT NULL,
+  PRIMARY KEY (save_id, season_year, league, team_id),
+  INDEX idx_season_snapshot_position (save_id, season_year, league, position),
+  CONSTRAINT fk_season_snapshot_save FOREIGN KEY (save_id) REFERENCES tb_saves(id) ON DELETE CASCADE,
+  CONSTRAINT fk_season_snapshot_team FOREIGN KEY (team_id) REFERENCES tb_league(id) ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS tb_season_playoff_ties (
+  save_id VARCHAR(32) NOT NULL,
+  season_year INT NOT NULL,
+  league VARCHAR(100) NOT NULL,
+  stage VARCHAR(24) NOT NULL,
+  home_team_id VARCHAR(32) NOT NULL,
+  away_team_id VARCHAR(32) NOT NULL,
+  winner_team_id VARCHAR(32) NOT NULL,
+  PRIMARY KEY (save_id, season_year, league, stage, home_team_id, away_team_id),
+  CONSTRAINT fk_season_playoff_save FOREIGN KEY (save_id) REFERENCES tb_saves(id) ON DELETE CASCADE,
+  CONSTRAINT fk_season_playoff_home FOREIGN KEY (home_team_id) REFERENCES tb_league(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT fk_season_playoff_away FOREIGN KEY (away_team_id) REFERENCES tb_league(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT fk_season_playoff_winner FOREIGN KEY (winner_team_id) REFERENCES tb_league(id) ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS tb_season_movements (
+  save_id VARCHAR(32) NOT NULL,
+  season_year INT NOT NULL,
+  team_id VARCHAR(32) NOT NULL,
+  from_league VARCHAR(100) NOT NULL,
+  to_league VARCHAR(100) NOT NULL,
+  movement ENUM('promotion', 'relegation') NOT NULL,
+  position INT NOT NULL,
+  reason ENUM('automatic', 'playoff', 'regional_assignment') NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (save_id, season_year, team_id),
+  CONSTRAINT fk_season_movement_save FOREIGN KEY (save_id) REFERENCES tb_saves(id) ON DELETE CASCADE,
+  CONSTRAINT fk_season_movement_team FOREIGN KEY (team_id) REFERENCES tb_league(id) ON DELETE CASCADE ON UPDATE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS tb_fixtures (
@@ -193,6 +277,99 @@ INSERT INTO tb_league (id, country, league, tier, club_name, shortname, ovr, tra
 ('eng-l2-tra', 'England', 'EFL League Two', 4, 'Tranmere Rovers', 'TRA', 59, 550000, 'Prenton Park', '#F8FAFC', '#2563EB', '#111827', 'Mid-table', 'Predicted to finish 14th', 'Birkenhead (Prenton)', 'Regional', 1884, 'Super White Army', 'med', 'high', 'Professional', 'Okay', 'Okay', '16,789 all-seater', 4, 4, 'FA Cup | Carabao Cup', 'Wrexham', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
 ('eng-l2-wal', 'England', 'EFL League Two', 4, 'Walsall', 'WAL', 61, 800000, 'Bescot Stadium', '#DC2626', '#F8FAFC', '#111827', 'Automatic Promotion', 'Predicted to finish 3rd', 'Walsall (Bescot)', 'Regional', 1888, 'The Saddlers', 'med', 'med', 'Professional', 'Okay', 'Okay', '11,300 all-seater', 4, 5, 'FA Cup | Carabao Cup', 'Shrewsbury Town', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
 ('eng-l2-yor', 'England', 'EFL League Two', 4, 'York City', 'YOR', 57, 450000, 'York Community Stadium', '#DC2626', '#1E3A8A', '#F8FAFC', 'Avoid relegation', 'Predicted to finish 23rd', 'York', 'Local', 1922, 'The Minstermen', 'med', 'med', 'Professional', 'Okay', 'Okay', '8,500 all-seater', 4, 4, 'FA Cup | Carabao Cup', 'Harrogate Town', 'The club has been allocated a maximum of 1 ESC slot for this season.');
+
+-- ============================================================
+-- Seed Data: England - National League
+-- Source: databases/team/england/national_league/national_league.sql
+-- ============================================================
+
+INSERT INTO tb_league (id, country, league, tier, club_name, shortname, ovr, transfer_budget, stadium_name, kit_home_style, kit_away_style, kit_third_style, board_expectation, prediction, based_city, reputation_label, founded, nickname, board_culture, supporter_culture, club_status, owner_status, finances, stadium_capacity, training_facilities, youth_facilities, cup_competitions, notable_rivals, transfer_policy) VALUES
+('eng-nl-bor', 'England', 'National League', 5, 'Boreham Wood', 'BOR', 57, 450000, 'Meadow Park', '#DC2626', '#F8FAFC', '#111827', 'Playoffs', 'Predicted to finish 7th', 'Borehamwood', 'Regional', 1948, 'The Wood', 'med', 'med', 'Professional', 'Ambitious', 'Okay', '4,500 all-seater', 4, 4, 'FA Cup', 'Barnet, Wealdstone', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nl-sou', 'England', 'National League', 5, 'Southend United', 'SOU', 58, 550000, 'Roots Hall', '#0057B8', '#F8FAFC', '#DC2626', 'Playoffs', 'Predicted to finish 4th', 'Southend-on-Sea', 'National', 1906, 'The Shrimpers', 'high', 'high', 'Professional', 'Ambitious', 'Secure', '12,392 all-seater', 5, 5, 'FA Cup', 'Colchester United, Dagenham & Redbridge', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nl-car', 'England', 'National League', 5, 'Carlisle United', 'CAR', 60, 750000, 'Brunton Park', '#DC2626', '#F8FAFC', '#1E3A8A', 'Automatic Promotion', 'Predicted to finish 1st', 'Carlisle', 'National', 1904, 'The Cumbrians', 'high', 'high', 'Professional', 'Ambitious', 'Secure', '18,202 all-seater', 6, 6, 'FA Cup', 'Barrow, Workington', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nl-yeo', 'England', 'National League', 5, 'Yeovil Town', 'YEO', 56, 400000, 'Huish Park', '#16823B', '#F8FAFC', '#FACC15', 'Playoffs', 'Predicted to finish 6th', 'Yeovil', 'Regional', 1895, 'The Glovers', 'med', 'high', 'Professional', 'Ambitious', 'Okay', '9,565 all-seater', 4, 4, 'FA Cup', 'Weymouth, Taunton Town', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nl-hgt', 'England', 'National League', 5, 'Harrogate Town', 'HGT', 55, 350000, 'The Exercise Stadium', '#FACC15', '#111827', '#DC2626', 'Mid-table', 'Predicted to finish 12th', 'Harrogate', 'Regional', 1914, 'The Sulphurites', 'med', 'med', 'Professional', 'Ambitious', 'Okay', '5,000 all-seater', 4, 4, 'FA Cup', 'York City', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nl-wor', 'England', 'National League', 5, 'Worthing F.C.', 'WOR', 53, 200000, 'Woodside Road', '#DC2626', '#F8FAFC', '#111827', 'Avoid relegation', 'Predicted to finish 21st', 'Worthing', 'Local', 1886, 'The Rebels', 'med', 'med', 'Semi-professional', 'Community-owned', 'Okay', '4,000 all-seater', 3, 3, 'FA Cup', 'Eastbourne Borough, Dorking Wanderers', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nl-fyl', 'England', 'National League', 5, 'AFC Fylde', 'FYD', 55, 350000, 'Mill Farm', '#F8FAFC', '#DC2626', '#111827', 'Playoffs', 'Predicted to finish 8th', 'Wesham', 'Regional', 1988, 'The Coasters', 'med', 'med', 'Professional', 'Ambitious', 'Okay', '6,000 all-seater', 4, 4, 'FA Cup', 'Blackpool, Barrow', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nl-alt', 'England', 'National League', 5, 'Altrincham', 'ALT', 56, 400000, 'J Davidson Stadium', '#DC2626', '#F8FAFC', '#111827', 'Top half', 'Predicted to finish 9th', 'Altrincham', 'Regional', 1891, 'The Robins', 'med', 'high', 'Professional', 'Ambitious', 'Okay', '6,085 all-seater', 4, 4, 'FA Cup', 'Macclesfield, Stockport County', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nl-hal', 'England', 'National League', 5, 'Halifax Town', 'HAL', 56, 380000, 'The Shay', '#2563EB', '#F8FAFC', '#DC2626', 'Top half', 'Predicted to finish 10th', 'Halifax', 'Regional', 1911, 'The Shaymen', 'med', 'high', 'Professional', 'Ambitious', 'Okay', '14,061 all-seater', 4, 4, 'FA Cup', 'Bradford City, Huddersfield Town', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nl-bar', 'England', 'National League', 5, 'Barrow', 'BAR', 59, 650000, 'Holker Street', '#1E3A8A', '#F8FAFC', '#DC2626', 'Automatic Promotion', 'Predicted to finish 2nd', 'Barrow-in-Furness', 'National', 1901, 'The Bluebirds', 'high', 'high', 'Professional', 'Ambitious', 'Secure', '6,500 all-seater', 5, 5, 'FA Cup', 'Carlisle United, Workington', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nl-wok', 'England', 'National League', 5, 'Woking', 'WOK', 56, 450000, 'Kingfield Stadium', '#DC2626', '#F8FAFC', '#111827', 'Top half', 'Predicted to finish 11th', 'Woking', 'Regional', 1889, 'The Cards', 'med', 'high', 'Professional', 'Ambitious', 'Okay', '6,036 all-seater', 4, 4, 'FA Cup', 'Aldershot Town, Dorking Wanderers', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nl-eas', 'England', 'National League', 5, 'Eastleigh', 'EAS', 54, 280000, 'Silverlake Stadium', '#2563EB', '#F8FAFC', '#FACC15', 'Mid-table', 'Predicted to finish 15th', 'Eastleigh', 'Regional', 1946, 'The Spitfires', 'med', 'med', 'Professional', 'Ambitious', 'Okay', '5,192 all-seater', 4, 3, 'FA Cup', 'Havant & Waterlooville, Southend United', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nl-fgr', 'England', 'National League', 5, 'Forest Green Rovers', 'FGR', 58, 600000, 'The New Lawn', '#16823B', '#F8FAFC', '#111827', 'Playoffs', 'Predicted to finish 5th', 'Nailsworth', 'National', 1889, 'The Green', 'high', 'high', 'Professional', 'Sustainability-focused', 'Secure', '5,147 all-seater', 5, 5, 'FA Cup', 'Cheltenham Town, Gloucester City', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nl-htl', 'England', 'National League', 5, 'Hartlepool United', 'HRT', 56, 400000, 'Victoria Park', '#1E3A8A', '#F8FAFC', '#DC2626', 'Top half', 'Predicted to finish 13th', 'Hartlepool', 'Regional', 1908, 'The Pools', 'med', 'high', 'Professional', 'Ambitious', 'Okay', '7,858 all-seater', 4, 4, 'FA Cup', 'Darlington, Gateshead', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nl-ald', 'England', 'National League', 5, 'Aldershot Town', 'ALD', 55, 350000, 'Recreation Ground', '#DC2626', '#1E3A8A', '#F8FAFC', 'Mid-table', 'Predicted to finish 16th', 'Aldershot', 'Regional', 1992, 'The Shots', 'med', 'high', 'Professional', 'Ambitious', 'Okay', '7,100 all-seater', 4, 4, 'FA Cup', 'Woking, Farnborough', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nl-kid', 'England', 'National League', 5, 'Kidderminster Harriers', 'KID', 53, 280000, 'Aggborough', '#DC2626', '#F8FAFC', '#111827', 'Avoid relegation', 'Predicted to finish 22nd', 'Kidderminster', 'Local', 1886, 'The Harriers', 'med', 'med', 'Semi-professional', 'Community-owned', 'Okay', '6,238 all-seater', 3, 3, 'FA Cup', 'Hereford, Worcester City', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nl-sut', 'England', 'National League', 5, 'Sutton United', 'SUT', 57, 450000, 'VBS Community Stadium', '#FACC15', '#DC2626', '#111827', 'Playoffs', 'Predicted to finish 3rd', 'Sutton', 'Regional', 1898, 'The U''s', 'med', 'high', 'Professional', 'Ambitious', 'Okay', '5,013 all-seater', 4, 4, 'FA Cup', 'AFC Wimbledon, Bromley', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nl-hor', 'England', 'National League', 5, 'Hornchurch F.C.', 'HOR', 51, 180000, 'Hornchurch Stadium', '#DC2626', '#F8FAFC', '#111827', 'Avoid relegation', 'Predicted to finish 24th', 'Hornchurch', 'Local', 1923, 'The Urchins', 'med', 'med', 'Semi-professional', 'Community-owned', 'Poor', '3,500 all-seater', 3, 3, 'FA Cup', 'Romford, Dagenham & Redbridge', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nl-wea', 'England', 'National League', 5, 'Wealdstone', 'WEA', 54, 300000, 'Grosvenor Vale', '#1E3A8A', '#F8FAFC', '#FACC15', 'Avoid relegation', 'Predicted to finish 20th', 'Ruislip', 'Local', 1899, 'The Stones', 'med', 'med', 'Semi-professional', 'Community-owned', 'Okay', '3,607 all-seater', 3, 3, 'FA Cup', 'Boreham Wood, Barnet', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nl-sol', 'England', 'National League', 5, 'Solihull Moors', 'SOL', 56, 450000, 'Damson Park', '#FACC15', '#111827', '#DC2626', 'Top half', 'Predicted to finish 14th', 'Solihull', 'Regional', 2007, 'The Moors', 'med', 'med', 'Professional', 'Ambitious', 'Okay', '5,500 all-seater', 4, 4, 'FA Cup', 'Birmingham City, Walsall', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nl-tam', 'England', 'National League', 5, 'Tamworth F.C.', 'TAM', 53, 250000, 'The Lamb Ground', '#DC2626', '#F8FAFC', '#111827', 'Avoid relegation', 'Predicted to finish 23rd', 'Tamworth', 'Local', 1933, 'The Lambs', 'med', 'med', 'Semi-professional', 'Community-owned', 'Okay', '4,000 all-seater', 3, 3, 'FA Cup', 'Nuneaton Borough, Solihull Moors', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nl-bos', 'England', 'National League', 5, 'Boston United', 'BOS', 55, 350000, 'The Jakemans Community Stadium', '#FACC15', '#111827', '#DC2626', 'Mid-table', 'Predicted to finish 17th', 'Boston', 'Regional', 1933, 'The Pilgrims', 'med', 'med', 'Professional', 'Ambitious', 'Okay', '5,000 all-seater', 4, 4, 'FA Cup', 'Lincoln City, Grimsby Town', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nl-scn', 'England', 'National League', 5, 'Scunthorpe United', 'SCU', 57, 450000, 'Glanford Park', '#1E3A8A', '#F8FAFC', '#DC2626', 'Top half', 'Predicted to finish 18th', 'Scunthorpe', 'Regional', 1899, 'The Iron', 'med', 'high', 'Professional', 'Ambitious', 'Okay', '9,088 all-seater', 4, 4, 'FA Cup', 'Grimsby Town, Lincoln City', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nl-gat', 'England', 'National League', 5, 'Gateshead', 'GAT', 55, 360000, 'Gateshead International Stadium', '#111827', '#F8FAFC', '#DC2626', 'Mid-table', 'Predicted to finish 19th', 'Gateshead', 'Regional', 1977, 'The Heed', 'med', 'high', 'Professional', 'Ambitious', 'Okay', '11,800 all-seater', 4, 4, 'FA Cup', 'Hartlepool United, Newcastle United', 'The club has been allocated a maximum of 1 ESC slot for this season.');
+
+-- ============================================================
+-- Seed Data: England - National League North
+-- Source: databases/team/england/national_league_north/national_league_north.sql
+-- ============================================================
+
+INSERT INTO tb_league (id, country, league, tier, club_name, shortname, ovr, transfer_budget, stadium_name, kit_home_style, kit_away_style, kit_third_style, board_expectation, prediction, based_city, reputation_label, founded, nickname, board_culture, supporter_culture, club_status, owner_status, finances, stadium_capacity, training_facilities, youth_facilities, cup_competitions, notable_rivals, transfer_policy) VALUES
+('eng-nln-sou', 'England', 'National League North', 6, 'South Shields', 'SSH', 53, 280000, '1st Cloud Arena', '#DC2626', '#F8FAFC', '#111827', 'Playoffs', 'Predicted to finish 5th', 'South Shields', 'Regional', 1974, 'The Mariners', 'med', 'high', 'Professional', 'Ambitious', 'Okay', '1,500 all-seater', 4, 4, 'FA Cup', 'Gateshead, Blyth Spartans', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nln-her', 'England', 'National League North', 6, 'Hereford FC', 'HER', 53, 300000, 'Edgar Street', '#111827', '#F8FAFC', '#FACC15', 'Playoffs', 'Predicted to finish 4th', 'Hereford', 'Regional', 2014, 'The Bulls', 'med', 'high', 'Professional', 'Supporter-owned', 'Okay', '4,913 all-seater', 4, 4, 'FA Cup', 'Worcester City, Kidderminster Harriers', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nln-che', 'England', 'National League North', 6, 'Chester FC', 'CHE', 54, 350000, 'Deva Stadium', '#1E3A8A', '#F8FAFC', '#DC2626', 'Playoffs', 'Predicted to finish 3rd', 'Chester', 'Regional', 2010, 'The Seals', 'med', 'high', 'Professional', 'Supporter-owned', 'Okay', '6,500 all-seater', 4, 4, 'FA Cup', 'Wrexham, Southport', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nln-hdn', 'England', 'National League North', 6, 'Hednesford Town', 'HED', 49, 150000, 'Keys Park', '#111827', '#F8FAFC', '#DC2626', 'Avoid relegation', 'Predicted to finish 20th', 'Hednesford', 'Local', 1880, 'The Pitmen', 'med', 'med', 'Semi-professional', 'Community-owned', 'Okay', '6,039 all-seater', 3, 3, 'FA Cup', 'Stafford Rangers, Tamworth', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nln-oxc', 'England', 'National League North', 6, 'Oxford City', 'OXC', 49, 160000, 'RAW Charging Stadium', '#FACC15', '#111827', '#1E3A8A', 'Mid-table', 'Predicted to finish 14th', 'Oxford', 'Local', 1882, 'The Hoops', 'med', 'med', 'Semi-professional', 'Community-owned', 'Okay', '3,000 all-seater', 3, 3, 'FA Cup', 'Oxford United, Banbury United', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nln-mac', 'England', 'National League North', 6, 'Macclesfield FC', 'MAC', 52, 250000, 'Leasing.com Stadium', '#111827', '#F8FAFC', '#FACC15', 'Top half', 'Predicted to finish 8th', 'Macclesfield', 'Regional', 2020, 'The Silkmen', 'med', 'high', 'Professional', 'Ambitious', 'Okay', '5,300 all-seater', 4, 4, 'FA Cup', 'Altrincham, Stockport County', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nln-mor', 'England', 'National League North', 6, 'Morecambe', 'MOR', 56, 450000, 'Mazuma Mobile Stadium', '#DC2626', '#F8FAFC', '#111827', 'Automatic Promotion', 'Predicted to finish 1st', 'Morecambe', 'National', 1920, 'The Shrimps', 'high', 'high', 'Professional', 'Ambitious', 'Secure', '6,476 all-seater', 5, 5, 'FA Cup', 'Lancaster City, AFC Fylde', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nln-tel', 'England', 'National League North', 6, 'AFC Telford United', 'TEL', 51, 220000, 'New Bucks Head', '#1E3A8A', '#F8FAFC', '#DC2626', 'Top half', 'Predicted to finish 10th', 'Telford', 'Regional', 2004, 'The Bucks', 'med', 'high', 'Professional', 'Ambitious', 'Okay', '6,300 all-seater', 4, 4, 'FA Cup', 'Shrewsbury Town, Hereford FC', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nln-klt', 'England', 'National League North', 6, 'Kings Lynn Town', 'KLT', 51, 200000, 'The Walks', '#FACC15', '#111827', '#1E3A8A', 'Mid-table', 'Predicted to finish 15th', 'King''s Lynn', 'Local', 2010, 'The Linnets', 'med', 'med', 'Professional', 'Ambitious', 'Okay', '5,000 all-seater', 3, 3, 'FA Cup', 'Boston United, Peterborough Sports', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nln-bux', 'England', 'National League North', 6, 'Buxton', 'BUX', 50, 180000, 'The Silverlands', '#1E3A8A', '#F8FAFC', '#FACC15', 'Mid-table', 'Predicted to finish 16th', 'Buxton', 'Local', 1877, 'The Bucks', 'med', 'med', 'Semi-professional', 'Community-owned', 'Okay', '4,000 all-seater', 3, 3, 'FA Cup', 'Matlock Town, Macclesfield FC', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nln-wor', 'England', 'National League North', 6, 'Worksop', 'WKS', 50, 180000, 'The Windsor Foodservice Stadium', '#DC2626', '#F8FAFC', '#111827', 'Mid-table', 'Predicted to finish 17th', 'Worksop', 'Local', 1861, 'The Tigers', 'med', 'med', 'Semi-professional', 'Community-owned', 'Okay', '2,000 all-seater', 3, 3, 'FA Cup', 'Chesterfield, Gainsborough Trinity', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nln-mar', 'England', 'National League North', 6, 'Marine', 'MAR', 51, 190000, 'Rossett Park', '#F8FAFC', '#1E3A8A', '#FACC15', 'Mid-table', 'Predicted to finish 13th', 'Crosby', 'Local', 1894, 'The Mariners', 'med', 'high', 'Semi-professional', 'Community-owned', 'Okay', '3,185 all-seater', 3, 3, 'FA Cup', 'Southport, Bootle', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nln-cho', 'England', 'National League North', 6, 'Chorley', 'CHO', 52, 240000, 'Victory Park', '#111827', '#F8FAFC', '#DC2626', 'Top half', 'Predicted to finish 9th', 'Chorley', 'Regional', 1883, 'The Magpies', 'med', 'high', 'Professional', 'Ambitious', 'Okay', '4,300 all-seater', 4, 4, 'FA Cup', 'Southport, Lancaster City', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nln-spa', 'England', 'National League North', 6, 'Spalding United', 'SPU', 49, 150000, 'Sir Halley Stewart Field', '#FACC15', '#111827', '#DC2626', 'Avoid relegation', 'Predicted to finish 21st', 'Spalding', 'Local', 1905, 'The Tulips', 'med', 'med', 'Semi-professional', 'Community-owned', 'Okay', '2,000 all-seater', 3, 3, 'FA Cup', 'Boston United, Peterborough Sports', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nln-brc', 'England', 'National League North', 6, 'Brackley Town', 'BRC', 53, 300000, 'St James Park', '#DC2626', '#F8FAFC', '#111827', 'Playoffs', 'Predicted to finish 6th', 'Brackley', 'Regional', 1890, 'The Saints', 'med', 'high', 'Professional', 'Ambitious', 'Okay', '3,500 all-seater', 4, 4, 'FA Cup', 'Banbury United, Kettering Town', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nln-sca', 'England', 'National League North', 6, 'Scarborough Athletic', 'SCA', 51, 200000, 'Scarborough Sports Village', '#DC2626', '#F8FAFC', '#111827', 'Top half', 'Predicted to finish 11th', 'Scarborough', 'Regional', 2007, 'The Seadogs', 'med', 'high', 'Professional', 'Ambitious', 'Okay', '2,000 all-seater', 3, 3, 'FA Cup', 'York City, Whitby Town', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nln-bed', 'England', 'National League North', 6, 'Bedford Town', 'BED', 50, 180000, 'The Eyrie', '#F8FAFC', '#DC2626', '#111827', 'Mid-table', 'Predicted to finish 18th', 'Bedford', 'Local', 1908, 'The Eagles', 'med', 'med', 'Semi-professional', 'Community-owned', 'Okay', '3,000 all-seater', 3, 3, 'FA Cup', 'Luton Town, Kettering Town', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nln-har', 'England', 'National League North', 6, 'Harborough Town', 'HAT', 49, 160000, 'Bowden Park', '#E9D900', '#111827', '#DC2626', 'Avoid relegation', 'Predicted to finish 22nd', 'Market Harborough', 'Local', 1948, 'The Bees', 'med', 'med', 'Semi-professional', 'Community-owned', 'Okay', '2,000 all-seater', 3, 3, 'FA Cup', 'Kettering Town, Corby Town', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nln-mer', 'England', 'National League North', 6, 'Merthyr Town', 'MER', 52, 250000, 'Penydarren Park', '#111827', '#F8FAFC', '#DC2626', 'Top half', 'Predicted to finish 7th', 'Merthyr Tydfil', 'Regional', 2010, 'The Martyrs', 'med', 'high', 'Professional', 'Ambitious', 'Okay', '4,500 all-seater', 4, 4, 'FA Cup', 'Newport County, Hereford FC', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nln-heb', 'England', 'National League North', 6, 'Hebburn Town', 'HEB', 49, 150000, 'The Energy Check Sports Ground', '#FACC15', '#111827', '#DC2626', 'Avoid relegation', 'Predicted to finish 23rd', 'Hebburn', 'Local', 1912, 'The Hornets', 'med', 'med', 'Semi-professional', 'Community-owned', 'Okay', '2,000 all-seater', 3, 3, 'FA Cup', 'South Shields, Gateshead', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nln-rad', 'England', 'National League North', 6, 'Radcliffe', 'RAD', 50, 190000, 'Neuven Stadium', '#111827', '#F8FAFC', '#DC2626', 'Mid-table', 'Predicted to finish 19th', 'Radcliffe', 'Local', 1949, 'The Boro', 'med', 'med', 'Semi-professional', 'Community-owned', 'Okay', '3,000 all-seater', 3, 3, 'FA Cup', 'Bury, Salford City', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nln-dar', 'England', 'National League North', 6, 'Darlington', 'DAR', 53, 300000, 'Blackwell Meadows', '#111827', '#F8FAFC', '#DC2626', 'Playoffs', 'Predicted to finish 2nd', 'Darlington', 'Regional', 1883, 'The Quakers', 'med', 'high', 'Professional', 'Supporter-owned', 'Okay', '3,000 all-seater', 4, 4, 'FA Cup', 'Hartlepool United, Gateshead', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nln-spt', 'England', 'National League North', 6, 'Southport', 'SPT', 51, 220000, 'Haig Avenue', '#FACC15', '#111827', '#1E3A8A', 'Top half', 'Predicted to finish 12th', 'Southport', 'Regional', 1881, 'The Sandgrounders', 'med', 'high', 'Professional', 'Ambitious', 'Okay', '6,008 all-seater', 3, 3, 'FA Cup', 'Chester FC, Marine', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nln-spe', 'England', 'National League North', 6, 'Spennymoor Town', 'SPN', 52, 250000, 'The Brewery Field', '#1E3A8A', '#F8FAFC', '#DC2626', 'Top half', 'Predicted to finish 8th', 'Spennymoor', 'Regional', 2005, 'The Moors', 'med', 'high', 'Professional', 'Ambitious', 'Okay', '4,000 all-seater', 4, 4, 'FA Cup', 'Darlington, Hartlepool United', 'The club has been allocated a maximum of 1 ESC slot for this season.');
+
+-- ============================================================
+-- Seed Data: England - National League South
+-- Source: databases/team/england/national_league_south/national_league_south.sql
+-- ============================================================
+
+INSERT INTO tb_league (id, country, league, tier, club_name, shortname, ovr, transfer_budget, stadium_name, kit_home_style, kit_away_style, kit_third_style, board_expectation, prediction, based_city, reputation_label, founded, nickname, board_culture, supporter_culture, club_status, owner_status, finances, stadium_capacity, training_facilities, youth_facilities, cup_competitions, notable_rivals, transfer_policy) VALUES
+('eng-nls-ebf', 'England', 'National League South', 6, 'Ebbsfleet United', 'EBF', 58, 650000, 'Stonebridge Road', '#1E3A8A', '#F8FAFC', '#DC2626', 'Automatic Promotion', 'Predicted to finish 1st', 'Northfleet', 'National', 1946, 'The Fleet', 'high', 'high', 'Professional', 'Ambitious', 'Secure', '4,769 all-seater', 5, 5, 'FA Cup', 'Maidstone United, Dartford', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nls-tru', 'England', 'National League South', 6, 'Truro City F.C.', 'TRU', 57, 600000, 'Truro City Stadium', '#1E3A8A', '#F8FAFC', '#FACC15', 'Automatic Promotion', 'Predicted to finish 2nd', 'Truro', 'National', 1889, 'The Tinners', 'high', 'high', 'Professional', 'Ambitious', 'Secure', '3,000 all-seater', 5, 5, 'FA Cup', 'Plymouth Parkway, Torquay United', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nls-mai', 'England', 'National League South', 6, 'Maidstone United', 'MAI', 56, 500000, 'Gallagher Stadium', '#FACC15', '#111827', '#DC2626', 'Playoffs', 'Predicted to finish 3rd', 'Maidstone', 'Regional', 1992, 'The Stones', 'med', 'high', 'Professional', 'Ambitious', 'Okay', '4,200 all-seater', 4, 4, 'FA Cup', 'Ebbsfleet United, Dover Athletic', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nls-dor', 'England', 'National League South', 6, 'Dorking Wanderers F.C.', 'DOR', 56, 480000, 'Meadowbank Stadium', '#DC2626', '#F8FAFC', '#1E3A8A', 'Playoffs', 'Predicted to finish 4th', 'Dorking', 'Regional', 1999, 'The Wanderers', 'med', 'high', 'Professional', 'Ambitious', 'Okay', '3,000 all-seater', 4, 4, 'FA Cup', 'Maidstone United, Worthing', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nls-bil', 'England', 'National League South', 6, 'Billericay Town FC', 'BIL', 54, 380000, 'New Lodge', '#1E3A8A', '#F8FAFC', '#DC2626', 'Playoffs', 'Predicted to finish 5th', 'Billericay', 'Regional', 1880, 'The Blues', 'med', 'high', 'Professional', 'Ambitious', 'Okay', '3,500 all-seater', 4, 4, 'FA Cup', 'Chelmsford City, Braintree Town', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nls-far', 'England', 'National League South', 6, 'Farnham Town', 'FAR', 53, 350000, 'Memorial Ground', '#DC2626', '#F8FAFC', '#111827', 'Playoffs', 'Predicted to finish 6th', 'Farnham', 'Regional', 1906, 'The Town', 'med', 'high', 'Semi-professional', 'Ambitious', 'Okay', '2,500 all-seater', 4, 4, 'FA Cup', 'Dorking Wanderers, Woking', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nls-sal', 'England', 'National League South', 6, 'Salisbury', 'SAL', 52, 300000, 'Raymond McEnhill Stadium', '#F8FAFC', '#DC2626', '#111827', 'Playoffs', 'Predicted to finish 7th', 'Salisbury', 'Regional', 2014, 'The Whites', 'med', 'high', 'Professional', 'Community-owned', 'Okay', '5,000 all-seater', 4, 4, 'FA Cup', 'Weymouth, Torquay United', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nls-ton', 'England', 'National League South', 6, 'Tonbridge Angels', 'TON', 53, 340000, 'Longmead Stadium', '#1E3A8A', '#F8FAFC', '#DC2626', 'Playoffs', 'Predicted to finish 8th', 'Tonbridge', 'Regional', 1947, 'The Angels', 'med', 'high', 'Semi-professional', 'Ambitious', 'Okay', '3,000 all-seater', 4, 4, 'FA Cup', 'Maidstone United, Dover Athletic', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nls-che', 'England', 'National League South', 6, 'Chelmsford City', 'CHE', 53, 350000, 'Melbourne Stadium', '#DC2626', '#F8FAFC', '#111827', 'Playoffs', 'Predicted to finish 9th', 'Chelmsford', 'Regional', 1938, 'The Clarets', 'med', 'high', 'Professional', 'Ambitious', 'Okay', '3,000 all-seater', 4, 4, 'FA Cup', 'Billericay Town, Braintree Town', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nls-dov', 'England', 'National League South', 6, 'Dover Athletic', 'DOV', 52, 300000, 'Crabble Athletic Ground', '#F8FAFC', '#DC2626', '#111827', 'Playoffs', 'Predicted to finish 10th', 'Dover', 'Regional', 1894, 'The Whites', 'med', 'high', 'Semi-professional', 'Ambitious', 'Okay', '5,745 all-seater', 4, 4, 'FA Cup', 'Maidstone United, Folkestone Invicta', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nls-dag', 'England', 'National League South', 6, 'Dag & Red', 'DAG', 52, 300000, 'Victoria Road', '#DC2626', '#F8FAFC', '#1E3A8A', 'Playoffs', 'Predicted to finish 11th', 'Dagenham', 'Regional', 1992, 'The Daggers', 'med', 'high', 'Professional', 'Ambitious', 'Okay', '6,078 all-seater', 4, 4, 'FA Cup', 'Billericay Town, Chelmsford City', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nls-tor', 'England', 'National League South', 6, 'Torquay United', 'TOR', 52, 300000, 'Plainmoor', '#FACC15', '#111827', '#DC2626', 'Playoffs', 'Predicted to finish 12th', 'Torquay', 'Regional', 1899, 'The Gulls', 'med', 'high', 'Professional', 'Ambitious', 'Okay', '6,500 all-seater', 4, 4, 'FA Cup', 'Truro City, Exeter City', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nls-wsm', 'England', 'National League South', 6, 'Weston-super-Mare', 'WSM', 51, 260000, 'Woodspring Stadium', '#1E3A8A', '#F8FAFC', '#DC2626', 'Mid-table', 'Predicted to finish 13th', 'Weston-super-Mare', 'Regional', 1887, 'The Seagulls', 'med', 'high', 'Professional', 'Ambitious', 'Okay', '3,500 all-seater', 4, 3, 'FA Cup', 'Bath City, Taunton Town', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nls-hor', 'England', 'National League South', 6, 'Horsham F.C.', 'HOR', 51, 250000, 'Camping World Community Stadium', '#DC2626', '#F8FAFC', '#111827', 'Mid-table', 'Predicted to finish 14th', 'Horsham', 'Regional', 1881, 'The Hornets', 'med', 'high', 'Semi-professional', 'Ambitious', 'Okay', '3,000 all-seater', 4, 3, 'FA Cup', 'Worthing, Maidstone United', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nls-tot', 'England', 'National League South', 6, 'A.F.C. Totton', 'TOT', 50, 200000, 'Snows Stadium', '#1E3A8A', '#F8FAFC', '#DC2626', 'Avoid relegation', 'Predicted to finish 15th', 'Totton', 'Local', 1886, 'The Stags', 'med', 'med', 'Semi-professional', 'Community-owned', 'Okay', '3,000 all-seater', 3, 3, 'FA Cup', 'Salisbury, Winchester City', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nls-bra', 'England', 'National League South', 6, 'Braintree Town', 'BRA', 50, 200000, 'Cressing Road', '#DC2626', '#F8FAFC', '#111827', 'Avoid relegation', 'Predicted to finish 16th', 'Braintree', 'Local', 1898, 'The Iron', 'med', 'med', 'Semi-professional', 'Ambitious', 'Okay', '4,222 all-seater', 3, 3, 'FA Cup', 'Chelmsford City, Billericay Town', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nls-fol', 'England', 'National League South', 6, 'Folkestone Invicta F.C.', 'FOL', 49, 180000, 'Cheriton Road', '#1E3A8A', '#F8FAFC', '#DC2626', 'Avoid relegation', 'Predicted to finish 17th', 'Folkestone', 'Local', 1936, 'The Invicta', 'med', 'med', 'Semi-professional', 'Community-owned', 'Okay', '4,000 all-seater', 3, 3, 'FA Cup', 'Dover Athletic, Maidstone United', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nls-fbo', 'England', 'National League South', 6, 'Farnborough FC', 'FBO', 49, 180000, 'Rushmoor Community Stadium', '#DC2626', '#F8FAFC', '#111827', 'Avoid relegation', 'Predicted to finish 18th', 'Farnborough', 'Local', 1967, 'The Yellows', 'med', 'med', 'Semi-professional', 'Community-owned', 'Okay', '4,100 all-seater', 3, 3, 'FA Cup', 'Aldershot Town, Woking', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nls-csu', 'England', 'National League South', 6, 'Chesham United', 'CSU', 49, 170000, 'The Meadow', '#1E3A8A', '#F8FAFC', '#DC2626', 'Avoid relegation', 'Predicted to finish 19th', 'Chesham', 'Local', 1917, 'The Generals', 'med', 'med', 'Semi-professional', 'Community-owned', 'Okay', '3,000 all-seater', 3, 3, 'FA Cup', 'Hemel Hempstead Town, Slough Town', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nls-hem', 'England', 'National League South', 6, 'Hemel FC', 'HEM', 48, 160000, 'Vauxhall Road', '#DC2626', '#F8FAFC', '#111827', 'Avoid relegation', 'Predicted to finish 20th', 'Hemel Hempstead', 'Local', 1885, 'The Tudors', 'med', 'med', 'Semi-professional', 'Community-owned', 'Okay', '3,152 all-seater', 3, 3, 'FA Cup', 'Chesham United, St Albans City', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nls-mdh', 'England', 'National League South', 6, 'Maidenhead United', 'MAU', 48, 150000, 'York Road', '#1E3A8A', '#F8FAFC', '#DC2626', 'Avoid relegation', 'Predicted to finish 21st', 'Maidenhead', 'Local', 1870, 'The Magpies', 'med', 'med', 'Semi-professional', 'Community-owned', 'Okay', '4,000 all-seater', 3, 3, 'FA Cup', 'Slough Town, Windsor & Eton', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nls-slo', 'England', 'National League South', 6, 'Slough Town', 'SLO', 48, 150000, 'Arbour Park', '#1E3A8A', '#F8FAFC', '#DC2626', 'Avoid relegation', 'Predicted to finish 22nd', 'Slough', 'Local', 1889, 'The Rebels', 'med', 'med', 'Semi-professional', 'Community-owned', 'Okay', '2,000 all-seater', 3, 3, 'FA Cup', 'Maidenhead United, Chesham United', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nls-wah', 'England', 'National League South', 6, 'Walton & Hersham', 'WAH', 47, 120000, 'Elmbridge Xcel Sports Hub', '#DC2626', '#F8FAFC', '#111827', 'Avoid relegation', 'Predicted to finish 23rd', 'Walton-on-Thames', 'Local', 1945, 'The Swans', 'med', 'med', 'Semi-professional', 'Community-owned', 'Okay', '2,500 all-seater', 3, 3, 'FA Cup', 'Woking, Dorking Wanderers', 'The club has been allocated a maximum of 1 ESC slot for this season.'),
+('eng-nls-ham', 'England', 'National League South', 6, 'Hampton & Richmond Borough FC', 'HAM', 46, 100000, 'Beveree Stadium', '#DC2626', '#F8FAFC', '#111827', 'Avoid relegation', 'Predicted to finish 24th', 'Hampton', 'Local', 1921, 'The Beavers', 'med', 'med', 'Semi-professional', 'Community-owned', 'Okay', '3,500 all-seater', 3, 3, 'FA Cup', 'Walton & Hersham, Woking', 'The club has been allocated a maximum of 1 ESC slot for this season.');
 
 -- ============================================================
 -- Seed Data: Arsenal Players (eng-epl-ars)

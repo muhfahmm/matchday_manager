@@ -1,6 +1,14 @@
 const { app, BrowserWindow, ipcMain } = require("electron");
 const path = require("path");
-const { getTeams, getPlayersByClub, updateTeamImage } = require("./db.cjs");
+const {
+  getTeams,
+  getPlayersByClub,
+  updateTeamImage,
+  ensurePromotionRelegationSchema,
+  createCareerSave,
+  getCareerTeams,
+  applySeasonTransition,
+} = require("./db.cjs");
 
 const isDev = !app.isPackaged;
 const DEV_URL = "http://localhost:5173";
@@ -26,13 +34,36 @@ function createWindow() {
   }
 }
 
-app.whenReady().then(() => {
+function registerDatabaseHandlers() {
   ipcMain.handle("db:getTeams", () => getTeams());
-  ipcMain.handle("db:getPlayersByClub", (_event, clubId) => getPlayersByClub(clubId));
+  ipcMain.handle("db:getPlayersByClub", (_event, clubId) =>
+    getPlayersByClub(clubId)
+  );
   ipcMain.handle("db:updateTeamImage", (_event, clubId, field, imageData) =>
     updateTeamImage(clubId, field, imageData)
   );
-  createWindow();
+  ipcMain.handle("db:createCareerSave", (_event, input) =>
+    createCareerSave(input)
+  );
+  ipcMain.handle("db:getCareerTeams", (_event, saveId) =>
+    getCareerTeams(saveId)
+  );
+  ipcMain.handle("db:applySeasonTransition", (_event, input) =>
+    applySeasonTransition(input)
+  );
+}
+
+registerDatabaseHandlers();
+
+app.whenReady().then(async () => {
+  try {
+    await ensurePromotionRelegationSchema();
+    createWindow();
+  } catch (error) {
+    console.error("Could not initialize career database schema.", error);
+    app.quit();
+    return;
+  }
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {

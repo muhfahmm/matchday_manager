@@ -1,4 +1,6 @@
 import type { BracketRound } from "./standingsData";
+import { getActiveLang } from "../../../../i18n/useTranslation";
+import { UserClubMarker } from "../UserClubMarker";
 
 interface CupBracketViewProps {
   rounds: BracketRound[];
@@ -24,6 +26,20 @@ export function CupBracketView({
   userClubName,
   emptyMessage,
 }: CupBracketViewProps) {
+  const dateFormatter = new Intl.DateTimeFormat(
+    getActiveLang() === "id" ? "id-ID" : "en-GB",
+    {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    }
+  );
+  const userClubMarkerLabel =
+    getActiveLang() === "id"
+      ? "Klub Anda di undian ini"
+      : "Your club in this draw";
+
   return (
     <div className="overflow-x-auto pb-2">
       <div className="flex min-w-max gap-4">
@@ -41,6 +57,17 @@ export function CupBracketView({
                   const isUserAway =
                     Boolean(userClubName) &&
                     normalizeClub(m.away) === normalizeClub(userClubName!);
+                  const matchDate = m.date
+                    ? dateFormatter.format(new Date(`${m.date}T00:00:00Z`))
+                    : null;
+                  const secondLegDate = m.secondLegDate
+                    ? dateFormatter.format(
+                        new Date(`${m.secondLegDate}T00:00:00Z`)
+                      )
+                    : null;
+                  const aggregateScore = m.score
+                    ? /^(\d+)-(\d+)/.exec(m.score)
+                    : null;
 
                   return (
                     <div
@@ -54,9 +81,14 @@ export function CupBracketView({
                             : "font-semibold text-ink"
                         }`}
                       >
-                        <span className="truncate">{m.home}</span>
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <span className="truncate">{m.home}</span>
+                          {isUserHome && (
+                            <UserClubMarker label={userClubMarkerLabel} />
+                          )}
+                        </span>
                         <span className="tabular text-[11px] text-ink-muted">
-                          {m.score ? m.score.split("-")[0] : "—"}
+                          {aggregateScore?.[1] ?? "—"}
                         </span>
                       </div>
                       <div className="my-1 border-t border-hairline/50" />
@@ -67,11 +99,25 @@ export function CupBracketView({
                             : "font-semibold text-ink"
                         }`}
                       >
-                        <span className="truncate">{m.away}</span>
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <span className="truncate">{m.away}</span>
+                          {isUserAway && (
+                            <UserClubMarker label={userClubMarkerLabel} />
+                          )}
+                        </span>
                         <span className="tabular text-[11px] text-ink-muted">
-                          {m.score ? m.score.split("-")[1] : "—"}
+                          {aggregateScore?.[2] ?? "—"}
                         </span>
                       </div>
+                      {(matchDate || secondLegDate || m.firstLegScore || m.secondLegScore) && (
+                        <div className="mt-2 border-t border-hairline/50 pt-1.5 text-center text-[10px] font-medium text-ink-muted">
+                          {secondLegDate ? `Leg 1: ${matchDate}` : matchDate}
+                          {secondLegDate && <div>Leg 2: {secondLegDate}</div>}
+                          {m.firstLegScore && <div>Leg 1 score: {m.firstLegScore}</div>}
+                          {m.secondLegScore && <div>Leg 2 score: {m.secondLegScore}</div>}
+                          {m.score && secondLegDate && <div>Aggregate: {m.score}</div>}
+                        </div>
+                      )}
                     </div>
                   );
                 })

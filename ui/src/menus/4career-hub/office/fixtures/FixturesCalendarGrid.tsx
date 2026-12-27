@@ -173,12 +173,17 @@ export function FixturesCalendarGrid({
                       : "border-cyan-500/40 bg-cyan-500/10 text-cyan-200";
                   const cupName =
                     event.competitionId === "fa_cup" ? "FA Cup" : "Carabao Cup";
+                  const dictionary = t as unknown as Record<string, string>;
+                  const roundName =
+                    dictionary[
+                      `${event.competitionId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${event.roundNumber}`
+                    ] ?? event.roundName;
                   const label = (
                     t.cupDrawCalendarLabel ??
                     "Cup draw · {cup} · Round {round}"
                   )
                     .replace("{cup}", cupName)
-                    .replace("{round}", String(event.roundNumber));
+                    .replace("{round}", roundName);
                   return (
                     <div
                       key={event.id}
@@ -225,9 +230,19 @@ export function FixturesCalendarGrid({
                         <span className={`truncate text-[10px] font-bold ${compTextStyle}`}>
                           {f.compName}
                         </span>
-                        <span className="text-[10px] font-bold text-ink-muted">
-                          {f.isHome ? "H" : "A"}
-                        </span>
+                        <div className="flex shrink-0 items-center gap-1">
+                          {f.comp === "cup" && f.cupRoundNumber !== undefined && (
+                            <span
+                              title={f.round}
+                              className="max-w-24 truncate text-[9px] font-extrabold text-accent-bright"
+                            >
+                              {f.cupLeg ? `LEG ${f.cupLeg}` : f.round}
+                            </span>
+                          )}
+                          <span className="text-[10px] font-bold text-ink-muted">
+                            {f.isHome ? "H" : "A"}
+                          </span>
+                        </div>
                       </div>
                       <div className="truncate font-bold text-ink">
                         {f.comp === "cup"

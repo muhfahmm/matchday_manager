@@ -1,0 +1,437 @@
+const { randomBytes } = require("crypto");
+const regionalSeed = require("../databases/england_region_seed.json");
+
+const LEAGUES = {
+  premier_league: { name: "Premier League", tier: 1 },
+  efl_championship: { name: "EFL Championship", tier: 2 },
+  efl_league_one: { name: "EFL League One", tier: 3 },
+  efl_league_two: { name: "EFL League Two", tier: 4 },
+  national_league: { name: "National League", tier: 5 },
+  national_league_north: { name: "National League North", tier: 6 },
+  national_league_south: { name: "National League South", tier: 6 },
+};
+
+const TIER_7_POOLS = {
+  northern_premier_league: {
+    name: "Northern Premier League",
+    region: "NORTH",
+  },
+  southern_league_premier_central: {
+    name: "Southern League Premier Central",
+    region: "SOUTH",
+  },
+  southern_league_premier_south: {
+    name: "Southern League Premier South",
+    region: "SOUTH",
+  },
+  isthmian_league_premier: {
+    name: "Isthmian League Premier",
+    region: "SOUTH",
+  },
+};
+
+const TABLE_DDL = [
+  `CREATE TABLE IF NOT EXISTS tb_career_league_teams (
+    save_id VARCHAR(32) NOT NULL,
+    team_id VARCHAR(32) NOT NULL,
+    league VARCHAR(100) NOT NULL,
+    tier INT NOT NULL,
+    region ENUM('NORTH', 'SOUTH') DEFAULT NULL,
+    target_tier7_pool VARCHAR(48) DEFAULT NULL,
+    region_override ENUM('NORTH', 'SOUTH') DEFAULT NULL,
+    PRIMARY KEY (save_id, team_id),
+    INDEX idx_career_league_teams_division (save_id, league),
+    CONSTRAINT fk_career_league_teams_save FOREIGN KEY (save_id) REFERENCES tb_saves(id) ON DELETE CASCADE,
+    CONSTRAINT fk_career_league_teams_team FOREIGN KEY (team_id) REFERENCES tb_league(id) ON DELETE CASCADE ON UPDATE CASCADE
+  )`,
+  `CREATE TABLE IF NOT EXISTS tb_tier7_divisions (
+    id VARCHAR(48) PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    tier INT NOT NULL DEFAULT 7,
+    region ENUM('NORTH', 'SOUTH') NOT NULL,
+    is_placeholder BOOLEAN NOT NULL DEFAULT TRUE
+  )`,
+  `CREATE TABLE IF NOT EXISTS tb_season_history (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    save_id VARCHAR(32) NOT NULL,
+    season_year INT NOT NULL,
+    transition_seed VARCHAR(128) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_season_history_save_year (save_id, season_year),
+    CONSTRAINT fk_season_history_save FOREIGN KEY (save_id) REFERENCES tb_saves(id) ON DELETE CASCADE
+  )`,
+  `CREATE TABLE IF NOT EXISTS tb_season_standings_snapshot (
+    save_id VARCHAR(32) NOT NULL,
+    season_year INT NOT NULL,
+    league VARCHAR(100) NOT NULL,
+    team_id VARCHAR(32) NOT NULL,
+    position INT NOT NULL,
+    played INT NOT NULL,
+    won INT NOT NULL,
+    drawn INT NOT NULL,
+    lost INT NOT NULL,
+    goals_for INT NOT NULL,
+    goals_against INT NOT NULL,
+    points INT NOT NULL,
+    PRIMARY KEY (save_id, season_year, league, team_id),
+    INDEX idx_season_snapshot_position (save_id, season_year, league, position),
+    CONSTRAINT fk_season_snapshot_save FOREIGN KEY (save_id) REFERENCES tb_saves(id) ON DELETE CASCADE,
+    CONSTRAINT fk_season_snapshot_team FOREIGN KEY (team_id) REFERENCES tb_league(id) ON DELETE CASCADE ON UPDATE CASCADE
+  )`,
+  `CREATE TABLE IF NOT EXISTS tb_season_playoff_ties (
+    save_id VARCHAR(32) NOT NULL,
+    season_year INT NOT NULL,
+    league VARCHAR(100) NOT NULL,
+    stage VARCHAR(24) NOT NULL,
+    home_team_id VARCHAR(32) NOT NULL,
+    away_team_id VARCHAR(32) NOT NULL,
+    winner_team_id VARCHAR(32) NOT NULL,
+    PRIMARY KEY (save_id, season_year, league, stage, home_team_id, away_team_id),
+    CONSTRAINT fk_season_playoff_save FOREIGN KEY (save_id) REFERENCES tb_saves(id) ON DELETE CASCADE,
+    CONSTRAINT fk_season_playoff_home FOREIGN KEY (home_team_id) REFERENCES tb_league(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_season_playoff_away FOREIGN KEY (away_team_id) REFERENCES tb_league(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_season_playoff_winner FOREIGN KEY (winner_team_id) REFERENCES tb_league(id) ON DELETE CASCADE ON UPDATE CASCADE
+  )`,
+  `CREATE TABLE IF NOT EXISTS tb_season_movements (
+    save_id VARCHAR(32) NOT NULL,
+    season_year INT NOT NULL,
+    team_id VARCHAR(32) NOT NULL,
+    from_league VARCHAR(100) NOT NULL,
+    to_league VARCHAR(100) NOT NULL,
+    movement ENUM('promotion', 'relegation') NOT NULL,
+    position INT NOT NULL,
+    reason ENUM('automatic', 'playoff', 'regional_assignment') NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (save_id, season_year, team_id),
+    CONSTRAINT fk_season_movement_save FOREIGN KEY (save_id) REFERENCES tb_saves(id) ON DELETE CASCADE,
+    CONSTRAINT fk_season_movement_team FOREIGN KEY (team_id) REFERENCES tb_league(id) ON DELETE CASCADE ON UPDATE CASCADE
+  )`,
+];
+
+function normalizeCity(city) {
+  return (city || "")
+    .toLowerCase()
+    .replace(/\s*\([^)]*\)/g, "")
+    .replace(/[^a-z0-9 -]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function getSeedRegion(team) {
+  if (team.league === "National League North") return "NORTH";
+  if (team.league === "National League South") return "SOUTH";
+  const city = normalizeCity(team.based_city);
+  return regionalSeed.northCities.includes(city) ? "NORTH" : "SOUTH";
+}
+
+function getSeedTier7Pool(team, region) {
+  if (team.league === "National League North") {
+    return "northern_premier_league";
+  }
+  const city = normalizeCity(team.based_city);
+  const cityPool = regionalSeed.tier7PoolByCity[city];
+  if (cityPool) return cityPool;
+  return region === "NORTH"
+    ? "northern_premier_league"
+    : regionalSeed.southDefaultTier7Pool;
+}
+
+async function ensureColumn(pool, column, definition) {
+  const [rows] = await pool.query(
+    `SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'tb_league' AND COLUMN_NAME = ?`,
+    [column]
+  );
+  if (rows.length === 0) {
+    await pool.query(`ALTER TABLE tb_league ADD COLUMN ${column} ${definition}`);
+  }
+}
+
+async function ensurePromotionRelegationSchema(pool) {
+  await ensureColumn(pool, "region", "ENUM('NORTH', 'SOUTH') DEFAULT NULL");
+  await ensureColumn(
+    pool,
+    "target_tier7_pool",
+    "VARCHAR(48) DEFAULT NULL"
+  );
+  await ensureColumn(
+    pool,
+    "region_override",
+    "ENUM('NORTH', 'SOUTH') DEFAULT NULL"
+  );
+  for (const ddl of TABLE_DDL) {
+    await pool.query(ddl);
+  }
+
+  const tier7Rows = Object.entries(TIER_7_POOLS).map(([id, division]) => [
+    id,
+    division.name,
+    7,
+    division.region,
+    true,
+  ]);
+  await pool.query(
+    `INSERT INTO tb_tier7_divisions (id, name, tier, region, is_placeholder)
+     VALUES ?
+     ON DUPLICATE KEY UPDATE name = VALUES(name), region = VALUES(region), is_placeholder = VALUES(is_placeholder)`,
+    [tier7Rows]
+  );
+
+  const [teams] = await pool.query(
+    `SELECT id, league, tier, based_city, region, target_tier7_pool, region_override
+     FROM tb_league WHERE country = 'England'`
+  );
+  for (const team of teams) {
+    const region = team.region_override || team.region || getSeedRegion(team);
+    const targetPool =
+      team.target_tier7_pool ||
+      (team.tier === 6 ? getSeedTier7Pool(team, region) : null);
+    if (team.region !== region || team.target_tier7_pool !== targetPool) {
+      await pool.query(
+        `UPDATE tb_league SET region = ?, target_tier7_pool = ? WHERE id = ?`,
+        [region, targetPool, team.id]
+      );
+    }
+  }
+}
+
+function getLeagueDescriptor(id) {
+  if (LEAGUES[id]) return LEAGUES[id];
+  if (TIER_7_POOLS[id]) {
+    return { name: TIER_7_POOLS[id].name, tier: 7 };
+  }
+  throw new Error(`Unknown division identifier: ${id}`);
+}
+
+async function createCareerSave(pool, { clubId, managerName, gameDate, seed }) {
+  const connection = await pool.getConnection();
+  const saveId = randomBytes(16).toString("hex");
+  try {
+    await connection.beginTransaction();
+    await connection.query(
+      `INSERT INTO tb_saves (id, club_id, manager_name, game_date, seed)
+       VALUES (?, ?, ?, ?, ?)`,
+      [saveId, clubId, managerName, gameDate, seed]
+    );
+    const [result] = await connection.query(
+      `INSERT INTO tb_career_league_teams
+        (save_id, team_id, league, tier, region, target_tier7_pool, region_override)
+       SELECT ?, id, league, tier, region, target_tier7_pool, region_override
+       FROM tb_league WHERE country = 'England'`,
+      [saveId]
+    );
+    if (result.affectedRows === 0) {
+      throw new Error("Cannot create career without English league teams.");
+    }
+    await connection.commit();
+    return { saveId };
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
+async function getCareerTeams(pool, saveId) {
+  const [rows] = await pool.query(
+    `SELECT l.*, c.league AS career_league, c.tier AS career_tier,
+            c.region AS career_region, c.target_tier7_pool AS career_target_tier7_pool,
+            c.region_override AS career_region_override
+     FROM tb_career_league_teams c
+     JOIN tb_league l ON l.id = c.team_id
+     WHERE c.save_id = ?
+     ORDER BY c.tier, l.ovr DESC`,
+    [saveId]
+  );
+  return rows.map((row) => ({
+    ...row,
+    league: row.career_league,
+    tier: row.career_tier,
+    region: row.career_region,
+    target_tier7_pool: row.career_target_tier7_pool,
+    region_override: row.career_region_override,
+  }));
+}
+
+function validateSeasonPayload({ seasonYear, standings, playoffTies, movements }) {
+  if (!Number.isInteger(seasonYear) || seasonYear < 1900) {
+    throw new Error("Season year must be a valid integer.");
+  }
+  if (!Array.isArray(standings) || !Array.isArray(playoffTies) || !Array.isArray(movements)) {
+    throw new Error("Season transition payload is incomplete.");
+  }
+  const movedTeamIds = new Set();
+  for (const movement of movements) {
+    if (movedTeamIds.has(movement.teamId)) {
+      throw new Error(`Team ${movement.teamId} has multiple season movements.`);
+    }
+    movedTeamIds.add(movement.teamId);
+    getLeagueDescriptor(movement.fromLeague);
+    getLeagueDescriptor(movement.toLeague);
+    if (!["promotion", "relegation"].includes(movement.movement)) {
+      throw new Error(`Invalid movement type for team ${movement.teamId}.`);
+    }
+  }
+}
+
+async function applySeasonTransition(pool, payload) {
+  validateSeasonPayload(payload);
+  const { saveId, seasonYear, seed, standings, playoffTies, movements } = payload;
+  if (!saveId || typeof seed !== "string" || seed.length === 0) {
+    throw new Error("Save ID and transition seed are required.");
+  }
+
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [saves] = await connection.query(
+      "SELECT id FROM tb_saves WHERE id = ? FOR UPDATE",
+      [saveId]
+    );
+    if (saves.length === 0) throw new Error(`Career save ${saveId} was not found.`);
+
+    const [existing] = await connection.query(
+      "SELECT id FROM tb_season_history WHERE save_id = ? AND season_year = ?",
+      [saveId, seasonYear]
+    );
+    if (existing.length > 0) {
+      await connection.commit();
+      return { applied: false, alreadyApplied: true };
+    }
+
+    const [rosterRows] = await connection.query(
+      `SELECT team_id, league FROM tb_career_league_teams
+       WHERE save_id = ? FOR UPDATE`,
+      [saveId]
+    );
+    const rosterLeagueById = new Map(
+      rosterRows.map((row) => [row.team_id, row.league])
+    );
+
+    for (const table of standings) {
+      const league = getLeagueDescriptor(table.league);
+      if (!Array.isArray(table.rows) || table.rows.length === 0) {
+        throw new Error(`Final standings are empty for ${league.name}.`);
+      }
+      for (const row of table.rows) {
+        if (rosterLeagueById.get(row.teamId) !== league.name) {
+          throw new Error(
+            `Team ${row.teamId} is not in ${league.name} for career ${saveId}.`
+          );
+        }
+      }
+    }
+
+    for (const movement of movements) {
+      const from = getLeagueDescriptor(movement.fromLeague);
+      if (rosterLeagueById.get(movement.teamId) !== from.name) {
+        throw new Error(
+          `Team ${movement.teamId} no longer belongs to ${from.name}.`
+        );
+      }
+    }
+
+    await connection.query(
+      `INSERT INTO tb_season_history (save_id, season_year, transition_seed)
+       VALUES (?, ?, ?)`,
+      [saveId, seasonYear, seed]
+    );
+
+    for (const table of standings) {
+      const leagueName = getLeagueDescriptor(table.league).name;
+      const snapshotRows = table.rows.map((row) => [
+        saveId,
+        seasonYear,
+        leagueName,
+        row.teamId,
+        row.position,
+        row.played,
+        row.won,
+        row.drawn,
+        row.lost,
+        row.goalsFor,
+        row.goalsAgainst,
+        row.points,
+      ]);
+      await connection.query(
+        `INSERT INTO tb_season_standings_snapshot
+          (save_id, season_year, league, team_id, position, played, won, drawn, lost, goals_for, goals_against, points)
+         VALUES ?`,
+        [snapshotRows]
+      );
+    }
+
+    for (const tie of playoffTies) {
+      await connection.query(
+        `INSERT INTO tb_season_playoff_ties
+          (save_id, season_year, league, stage, home_team_id, away_team_id, winner_team_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          saveId,
+          seasonYear,
+          getLeagueDescriptor(tie.league).name,
+          tie.stage,
+          tie.homeTeamId,
+          tie.awayTeamId,
+          tie.winnerTeamId,
+        ]
+      );
+    }
+
+    for (const movement of movements) {
+      const from = getLeagueDescriptor(movement.fromLeague);
+      const to = getLeagueDescriptor(movement.toLeague);
+      const toRegion =
+        movement.toLeague === "national_league_north"
+          ? "NORTH"
+          : movement.toLeague === "national_league_south"
+            ? "SOUTH"
+            : null;
+      const targetTier7Pool = TIER_7_POOLS[movement.toLeague]
+        ? movement.toLeague
+        : null;
+      await connection.query(
+        `UPDATE tb_career_league_teams
+         SET league = ?, tier = ?, region = COALESCE(?, region),
+             target_tier7_pool = COALESCE(?, target_tier7_pool)
+         WHERE save_id = ? AND team_id = ?`,
+        [to.name, to.tier, toRegion, targetTier7Pool, saveId, movement.teamId]
+      );
+      await connection.query(
+        `INSERT INTO tb_season_movements
+          (save_id, season_year, team_id, from_league, to_league, movement, position, reason)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          saveId,
+          seasonYear,
+          movement.teamId,
+          from.name,
+          to.name,
+          movement.movement,
+          movement.position,
+          movement.reason,
+        ]
+      );
+    }
+
+    await connection.query(
+      "UPDATE tb_saves SET game_date = ? WHERE id = ?",
+      [`${seasonYear + 1}-07-01`, saveId]
+    );
+    await connection.commit();
+    return { applied: true, alreadyApplied: false };
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
+module.exports = {
+  ensurePromotionRelegationSchema,
+  createCareerSave,
+  getCareerTeams,
+  applySeasonTransition,
+};

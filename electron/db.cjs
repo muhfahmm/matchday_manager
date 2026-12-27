@@ -1,6 +1,12 @@
 const path = require("path");
 const mysql = require("mysql2/promise");
 require("dotenv").config({ path: path.join(__dirname, "../.env.local") });
+const {
+  ensurePromotionRelegationSchema,
+  createCareerSave,
+  getCareerTeams,
+  applySeasonTransition,
+} = require("./promotionRelegationDb.cjs");
 
 const pool = mysql.createPool({
   host: process.env.DB_HOST || "127.0.0.1",
@@ -44,4 +50,13 @@ async function updateTeamImage(clubId, field, imageData) {
   return { ok: true };
 }
 
-module.exports = { pool, getTeams, getPlayersByClub, updateTeamImage };
+module.exports = {
+  pool,
+  getTeams,
+  getPlayersByClub,
+  updateTeamImage,
+  ensurePromotionRelegationSchema: () => ensurePromotionRelegationSchema(pool),
+  createCareerSave: (input) => createCareerSave(pool, input),
+  getCareerTeams: (saveId) => getCareerTeams(pool, saveId),
+  applySeasonTransition: (input) => applySeasonTransition(pool, input),
+};

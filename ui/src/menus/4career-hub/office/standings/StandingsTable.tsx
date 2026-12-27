@@ -49,6 +49,10 @@ export function StandingsTable({ rows, userClubName }: StandingsTableProps) {
                 ? "border-l-2 border-l-sky-400"
                 : r.zone === "uel"
                 ? "border-l-2 border-l-amber-400"
+                : r.zone === "promotion"
+                ? "border-l-2 border-l-emerald-400"
+                : r.zone === "promotion_playoff"
+                ? "border-l-2 border-l-amber-400"
                 : r.zone === "relegation"
                 ? "border-l-2 border-l-red-400"
                 : "";

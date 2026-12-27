@@ -1,6 +1,9 @@
 import { useTranslation } from "../../../i18n/useTranslation";
 import type { TeamOption } from "../../2team-picker/TeamPickerScreen";
-import { generateLeagueFixtures } from "../office/fixtures/fixturesData";
+import {
+  generateLeagueFixtures,
+  getSeasonStartYear,
+} from "../office/fixtures/fixturesData";
 import { getLeagueStandings, getTeamForm } from "../office/standings/standingsData";
 
 export interface PlayerRow {
@@ -22,6 +25,7 @@ interface HomeTabProps {
   team: TeamOption;
   players: PlayerRow[];
   currentDate?: string;
+  leagueTeams?: string[];
 }
 
 function formatBudget(amount: number): string {
@@ -35,6 +39,7 @@ export function HomeTab({
   team,
   players,
   currentDate = "2026-07-01",
+  leagueTeams,
 }: HomeTabProps) {
   const t = useTranslation("career-hub");
 
@@ -43,11 +48,13 @@ export function HomeTab({
       team?.club_name ?? "Man City",
       team?.league ?? "Premier League",
       team?.cup_competitions ?? "FA Cup | Carabao Cup | Champions League",
-      team?.stadium_name
+      team?.stadium_name,
+      leagueTeams,
+      getSeasonStartYear(currentDate)
     );
     return all.find((f) => f.date >= currentDate) ?? all[all.length - 1];
   })();
-  const leagueStandings = getLeagueStandings();
+  const leagueStandings = getLeagueStandings(leagueTeams ?? [], team.league);
   const normClub = (n: string) =>
     n
       .toLowerCase()

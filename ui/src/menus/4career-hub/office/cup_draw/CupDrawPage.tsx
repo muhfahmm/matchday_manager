@@ -10,12 +10,15 @@ import {
   drawCupRound,
   getStoredCupDraw,
   getCupRoundParticipants,
+  getCupRoundDrawOptions,
   prepareCupRoundParticipants,
   saveCupDraw,
   type CupScheduleSelection,
   type CupDrawMatch,
+  type CupDrawTeamRosterEntry,
 } from "./cupDrawLogic";
 import { normalizeFixtureClubName } from "../fixtures/fixturesData";
+import { UserClubMarker } from "../UserClubMarker";
 
 type DrawPhase = "participants" | "ready" | "drawing" | "complete";
 
@@ -23,6 +26,7 @@ interface CupDrawPageProps {
   initialCupId?: EnglandCupId;
   initialRoundNumber?: number;
   userClubName?: string;
+  teamRoster: CupDrawTeamRosterEntry[];
   onSelectMatch?: (selection: CupScheduleSelection) => void;
 }
 
@@ -30,6 +34,7 @@ export function CupDrawPage({
   initialCupId = "efl_cup",
   initialRoundNumber = 1,
   userClubName,
+  teamRoster,
   onSelectMatch,
 }: CupDrawPageProps) {
   const t = useTranslation("career-hub");
@@ -51,10 +56,12 @@ export function CupDrawPage({
 
   const rules = cupId === "efl_cup" ? EFL_CUP_RULES : FA_CUP_RULES;
   const dict = t as unknown as Record<string, string>;
+  const userTeamMarkerLabel =
+    dict.cupDrawUserTeam ?? "Your club in this draw";
 
   useEffect(() => {
     if (getStoredCupDraw(cupId, roundNumber).length === 0) {
-      prepareCupRoundParticipants(cupId, roundNumber);
+      prepareCupRoundParticipants(cupId, roundNumber, teamRoster);
     }
     setParticipantRevision((revision) => revision + 1);
     const refreshMatches = () => {
@@ -65,21 +72,24 @@ export function CupDrawPage({
         if (stored.length > 0) return "complete";
         return current === "drawing" ? current : "participants";
       });
+      setParticipantRevision((revision) => revision + 1);
     };
     refreshMatches();
     window.addEventListener(CUP_DRAW_UPDATED_EVENT, refreshMatches);
     return () =>
       window.removeEventListener(CUP_DRAW_UPDATED_EVENT, refreshMatches);
-  }, [cupId, roundNumber]);
+  }, [cupId, roundNumber, teamRoster]);
 
   const participants = useMemo(
-    () => getCupRoundParticipants(cupId, roundNumber),
-    [cupId, roundNumber, participantRevision]
+    () => getCupRoundParticipants(cupId, roundNumber, teamRoster),
+    [cupId, roundNumber, participantRevision, teamRoster]
   );
   const participantsToShow = Array.from(
     new Set(
       matches.length > 0
-        ? matches.flatMap((match) => [match.home, match.away])
+        ? matches.flatMap((match) =>
+            match.isBye ? [match.home] : [match.home, match.away]
+          )
         : participants
     )
   );
@@ -98,18 +108,33 @@ export function CupDrawPage({
     t.cupDrawParticipants ?? "Participants ({count})"
   ).replace("{count}", String(participantsToShow.length));
 
-  const startDraw = () => {
+  const createDraw = () => {
     const nextSeed = seasonSeed + 1;
     setSeasonSeed(nextSeed);
-    const drawn = drawCupRound({
+    return drawCupRound({
       competitionId: cupId,
       roundNumber,
       participants,
       seasonSeed: nextSeed,
+      ...getCupRoundDrawOptions(cupId, roundNumber, teamRoster),
     });
+  };
+
+  const startDraw = () => {
+    const drawn = createDraw();
     setAnimationMatches(drawn);
     setVisibleMatches([]);
     setPhase("drawing");
+  };
+
+  const skipDraw = () => {
+    const drawn = phase === "drawing" ? animationMatches : createDraw();
+    if (drawn.length === 0) return;
+    setAnimationMatches(drawn);
+    setVisibleMatches(drawn);
+    saveCupDraw(cupId, roundNumber, drawn);
+    setMatches(drawn);
+    setPhase("complete");
   };
 
   useEffect(() => {
@@ -192,23 +217,42 @@ export function CupDrawPage({
             </button>
           )}
           {phase === "ready" && (
-            <button
-              type="button"
-              disabled={participants.length < 2}
-              onClick={startDraw}
-              className="cursor-pointer rounded-menu bg-emerald-600 px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {t.runCupDraw ?? "Start Draw"}
-            </button>
+            <>
+              <button
+                type="button"
+                disabled={participants.length < 2}
+                onClick={startDraw}
+                className="cursor-pointer rounded-menu bg-emerald-600 px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {t.runCupDraw ?? "Start Draw"}
+              </button>
+              <button
+                type="button"
+                disabled={participants.length < 2}
+                onClick={skipDraw}
+                className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3.5 py-1.5 text-xs font-bold text-ink-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {t.skipCupDraw ?? "Skip Drawing"}
+              </button>
+            </>
           )}
           {phase === "drawing" && (
-            <button
-              type="button"
-              disabled
-              className="cursor-wait rounded-menu bg-emerald-700 px-3.5 py-1.5 text-xs font-extrabold text-white"
-            >
-              {t.cupDrawInProgress ?? "Drawing..."}
-            </button>
+            <>
+              <button
+                type="button"
+                disabled
+                className="cursor-wait rounded-menu bg-emerald-700 px-3.5 py-1.5 text-xs font-extrabold text-white"
+              >
+                {t.cupDrawInProgress ?? "Drawing..."}
+              </button>
+              <button
+                type="button"
+                onClick={skipDraw}
+                className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3.5 py-1.5 text-xs font-bold text-ink-muted hover:text-ink"
+              >
+                {t.skipCupDraw ?? "Skip Drawing"}
+              </button>
+            </>
           )}
           {phase === "complete" && (
             <span className="rounded-menu border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-1.5 text-xs font-bold text-emerald-300">
@@ -248,6 +292,11 @@ export function CupDrawPage({
                     {index + 1}.
                   </span>
                   <span className="truncate font-semibold">{club}</span>
+                  {userClubName &&
+                    normalizeFixtureClubName(club) ===
+                      normalizeFixtureClubName(userClubName) && (
+                      <UserClubMarker label={userTeamMarkerLabel} />
+                    )}
                 </div>
               ))}
             </div>
@@ -308,13 +357,16 @@ export function CupDrawPage({
                   <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
                     {roundMatches.length > 0 ? (
                       roundMatches.map((match) => {
-                        const isUserMatch =
+                        const isUserHome =
                           userClubName !== undefined &&
-                          [match.home, match.away].some(
-                            (club) =>
-                              normalizeFixtureClubName(club) ===
-                              normalizeFixtureClubName(userClubName)
-                          );
+                          normalizeFixtureClubName(match.home) ===
+                            normalizeFixtureClubName(userClubName);
+                        const isUserAway =
+                          !match.isBye &&
+                          userClubName !== undefined &&
+                          normalizeFixtureClubName(match.away) ===
+                            normalizeFixtureClubName(userClubName);
+                        const isUserMatch = isUserHome || isUserAway;
                         return (
                           <button
                             key={match.id}
@@ -326,21 +378,33 @@ export function CupDrawPage({
                                 matchId: match.id,
                               })
                             }
-                            aria-label={`${match.home} vs ${match.away} — ${t.cupDrawOpenSchedule ?? "Open cup schedule"}`}
+                            aria-label={
+                              match.isBye
+                                ? `${match.home} receives a bye`
+                                : `${match.home} vs ${match.away} — ${t.cupDrawOpenSchedule ?? "Open cup schedule"}`
+                            }
                             title={
-                              isUserMatch
+                              isUserMatch && !match.isBye
                                 ? t.cupDrawOpenSchedule ?? "Open cup schedule"
                                 : dict.cupDrawMatchNotMine ??
                                   "This match does not involve your club"
                             }
                             disabled={
-                              !onSelectMatch || !isUserMatch || phase === "drawing"
+                              match.isBye ||
+                              !onSelectMatch ||
+                              !isUserMatch ||
+                              phase === "drawing"
                             }
                             className="w-full cursor-pointer rounded-menu border border-hairline bg-surface p-2 text-left text-[11px] transition hover:border-accent hover:bg-elevated disabled:cursor-default disabled:opacity-60"
                           >
                             <div className="flex items-center justify-between gap-2 py-0.5">
-                              <span className="truncate font-semibold text-ink">
-                                {match.home}
+                              <span className="flex min-w-0 items-center gap-1.5">
+                                <span className="truncate font-semibold text-ink">
+                                  {match.home}
+                                </span>
+                                {isUserHome && (
+                                  <UserClubMarker label={userTeamMarkerLabel} />
+                                )}
                               </span>
                               <span className="text-[10px] text-ink-muted">
                                 {t.cupDrawHome ?? "Home"}
@@ -348,21 +412,46 @@ export function CupDrawPage({
                             </div>
                             <div className="my-1 border-t border-hairline/60" />
                             <div className="flex items-center justify-between gap-2 py-0.5">
-                              <span className="truncate font-semibold text-ink">
-                                {match.away}
+                              <span className="flex min-w-0 items-center gap-1.5">
+                                <span className="truncate font-semibold text-ink">
+                                  {match.isBye ? "BYE" : match.away}
+                                </span>
+                                {isUserAway && (
+                                  <UserClubMarker label={userTeamMarkerLabel} />
+                                )}
                               </span>
                               <span className="text-[10px] text-ink-muted">
-                                {t.cupDrawAway ?? "Away"}
+                                {match.isBye ? "Bye" : t.cupDrawAway ?? "Away"}
                               </span>
                             </div>
                             <div className="mt-2 flex items-center justify-between gap-2">
-                              {match.winner ? (
-                                <span className="truncate text-[10px] font-bold text-emerald-300">
-                                  {t.cupDrawWinner ?? "Winner"}: {match.winner}
-                                </span>
-                              ) : (
-                                <span />
-                              )}
+                              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                {match.score && (
+                                  <span className="shrink-0 rounded bg-accent/10 px-1.5 py-0.5 text-[10px] font-extrabold text-accent-bright">
+                                    {(dict.cupDrawAggregate ?? t.cupDrawScore ?? "Score")} {match.score}
+                                  </span>
+                                )}
+                                {match.firstLegScore && (
+                                  <span className="shrink-0 text-[9px] text-ink-muted">
+                                    {(dict.cupDrawLegOne ?? "Leg 1")} {match.firstLegScore}
+                                  </span>
+                                )}
+                                {match.secondLegScore && (
+                                  <span className="shrink-0 text-[9px] text-ink-muted">
+                                    {(dict.cupDrawLegTwo ?? "Leg 2")} {match.secondLegScore}
+                                  </span>
+                                )}
+                                {match.winner && (
+                                  <span className="truncate text-[10px] font-bold text-emerald-300">
+                                    {match.isBye
+                                      ? (dict.cupDrawByeAdvance ?? "Bye: {club} advances").replace(
+                                          "{club}",
+                                          match.winner
+                                        )
+                                      : `${t.cupDrawWinner ?? "Winner"}: ${match.winner}`}
+                                  </span>
+                                )}
+                              </div>
                               <span className="shrink-0 rounded bg-elevated px-1.5 py-0.5 text-[9px] font-semibold text-accent-bright">
                                 {match.neutralVenue
                                   ? "Wembley"
