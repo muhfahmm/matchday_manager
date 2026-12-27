@@ -7,6 +7,7 @@ const {
   ensurePromotionRelegationSchema,
   createCareerSave,
   getCareerTeams,
+  getSeasonMovements,
   applySeasonTransition,
 } = require("./db.cjs");
 
@@ -47,6 +48,9 @@ function registerDatabaseHandlers() {
   );
   ipcMain.handle("db:getCareerTeams", (_event, saveId) =>
     getCareerTeams(saveId)
+  );
+  ipcMain.handle("db:getSeasonMovements", (_event, input) =>
+    getSeasonMovements(input)
   );
   ipcMain.handle("db:applySeasonTransition", (_event, input) =>
     applySeasonTransition(input)

@@ -43,5 +43,17 @@
   "scoutReportLabel": "Laporan Scout Terbaru",
   "scoutReportValue": "2 target U21 potensial masuk shortlist",
   "youthIntakeLabel": "Youth Intake",
-  "youthIntakeValue": "Dijadwalkan Maret 2027 (Grade A)"
+  "youthIntakeValue": "Dijadwalkan Maret 2027 (Grade A)",
+  "urgent": "Mendesak",
+  "info": "Info",
+  "board": "Manajemen",
+  "homeShort": "Kandang",
+  "awayShort": "Tandang",
+  "bigMatch": "Laga Besar",
+  "rank": "Peringkat",
+  "vs": "VS",
+  "pitchExcellentTv": "Lapangan: Sangat Baik · TV",
+  "weatherClear": "Cerah",
+  "h2hResult": "2M - 2S - 1K",
+  "lastResult": "Terakhir"
 }

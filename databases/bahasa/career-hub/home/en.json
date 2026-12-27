@@ -43,5 +43,17 @@
   "scoutReportLabel": "Latest Scout Report",
   "scoutReportValue": "2 high-potential U21 targets shortlisted",
   "youthIntakeLabel": "Youth Intake",
-  "youthIntakeValue": "Scheduled March 2027 (Grade A)"
+  "youthIntakeValue": "Scheduled March 2027 (Grade A)",
+  "urgent": "URGENT",
+  "info": "INFO",
+  "board": "BOARD",
+  "homeShort": "HOME",
+  "awayShort": "AWAY",
+  "bigMatch": "Big Match",
+  "rank": "Rank",
+  "vs": "VS",
+  "pitchExcellentTv": "Pitch: Excellent · TV",
+  "weatherClear": "Clear",
+  "h2hResult": "2W - 2D - 1L",
+  "lastResult": "Last"
 }

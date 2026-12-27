@@ -4,6 +4,8 @@ import type { StandingRow } from "./standingsData";
 interface StandingsTableProps {
   rows: StandingRow[];
   userClubName?: string;
+  promotedClubs?: Set<string>;
+  relegatedClubs?: Set<string>;
 }
 
 function normalizeClub(name: string): string {
@@ -19,7 +21,18 @@ function normalizeClub(name: string): string {
     .trim();
 }
 
-export function StandingsTable({ rows, userClubName }: StandingsTableProps) {
+function normalizeBadgeClub(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+export function StandingsTable({
+  rows,
+  userClubName,
+  promotedClubs = new Set(),
+  relegatedClubs = new Set(),
+}: StandingsTableProps) {
   const t = useTranslation("career-hub");
   return (
     <div className="overflow-x-auto">
@@ -35,7 +48,7 @@ export function StandingsTable({ rows, userClubName }: StandingsTableProps) {
             <th className="py-2 pr-2 text-center">{t.colGf ?? "GF"}</th>
             <th className="py-2 pr-2 text-center">{t.colGa ?? "GA"}</th>
             <th className="py-2 pr-2 text-center">{t.colGd ?? "GD"}</th>
-            <th className="py-2 pr-2 text-center">Form</th>
+            <th className="py-2 pr-2 text-center">{(t as unknown as Record<string, string>).form ?? "Form"}</th>
             <th className="py-2 text-right">{t.colPts ?? "Pts"}</th>
           </tr>
         </thead>
@@ -74,6 +87,20 @@ export function StandingsTable({ rows, userClubName }: StandingsTableProps) {
                 >
                   <div className="flex items-center gap-2">
                     <span>{r.club}</span>
+                    {Array.from(promotedClubs).some(
+                      (club) => normalizeBadgeClub(club) === normalizeBadgeClub(r.club)
+                    ) && (
+                      <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-extrabold text-emerald-300">
+                        {(t as unknown as Record<string, string>).badgePromoted ?? "PROMOTED"}
+                      </span>
+                    )}
+                    {Array.from(relegatedClubs).some(
+                      (club) => normalizeBadgeClub(club) === normalizeBadgeClub(r.club)
+                    ) && (
+                      <span className="rounded bg-red-500/20 px-1.5 py-0.5 text-[9px] font-extrabold text-red-300">
+                        {(t as unknown as Record<string, string>).badgeRelegated ?? "RELEGATED"}
+                      </span>
+                    )}
                     {isUser && (
                       <span className="rounded bg-accent/20 px-1.5 py-0.5 text-[10px] font-extrabold text-accent-bright">
                         YOU

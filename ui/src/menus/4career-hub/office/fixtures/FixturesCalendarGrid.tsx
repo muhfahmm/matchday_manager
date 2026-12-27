@@ -8,6 +8,7 @@ interface FixturesCalendarGridProps {
   cupDrawEvents?: CupDrawCalendarEvent[];
   rotateIds: Record<string, boolean>;
   currentDate?: string;
+  endOfSeasonDate: string;
   viewDate?: string;
   onSelectDate?: (dateStr: string) => void;
   onSelectFixture: (fixture: FixtureItem) => void;
@@ -25,14 +26,62 @@ export function FixturesCalendarGrid({
   cupDrawEvents = [],
   rotateIds,
   currentDate = "2026-07-01",
+  endOfSeasonDate,
   viewDate,
   onSelectDate,
   onSelectFixture,
   onContextMenu,
 }: FixturesCalendarGridProps) {
   const t = useTranslation("career-hub");
-  const weekdays = (t as unknown as { weekdays?: string[] }).weekdays ?? WEEKDAYS;
-  const monthNames = (t as unknown as { months?: string[] }).months ?? MONTH_NAMES;
+  const dict = t as unknown as Record<string, string>;
+  const weekdays = [
+    dict.calendarMonday,
+    dict.calendarTuesday,
+    dict.calendarWednesday,
+    dict.calendarThursday,
+    dict.calendarFriday,
+    dict.calendarSaturday,
+    dict.calendarSunday,
+  ].some(Boolean)
+    ? [
+        dict.calendarMonday,
+        dict.calendarTuesday,
+        dict.calendarWednesday,
+        dict.calendarThursday,
+        dict.calendarFriday,
+        dict.calendarSaturday,
+        dict.calendarSunday,
+      ]
+    : WEEKDAYS;
+  const monthNames = [
+    dict.monthJanuary,
+    dict.monthFebruary,
+    dict.monthMarch,
+    dict.monthApril,
+    dict.monthMay,
+    dict.monthJune,
+    dict.monthJuly,
+    dict.monthAugust,
+    dict.monthSeptember,
+    dict.monthOctober,
+    dict.monthNovember,
+    dict.monthDecember,
+  ].some(Boolean)
+    ? [
+        dict.monthJanuary,
+        dict.monthFebruary,
+        dict.monthMarch,
+        dict.monthApril,
+        dict.monthMay,
+        dict.monthJune,
+        dict.monthJuly,
+        dict.monthAugust,
+        dict.monthSeptember,
+        dict.monthOctober,
+        dict.monthNovember,
+        dict.monthDecember,
+      ]
+    : MONTH_NAMES;
   const displayDate = viewDate ?? currentDate;
   const [initY, initM] = displayDate.split("-").map(Number);
   const [year, setYear] = useState(initY || 2026);
@@ -135,6 +184,7 @@ export function FixturesCalendarGrid({
           const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
           const isCurrentDay = dateStr === currentDate;
           const isPastDay = dateStr < currentDate;
+          const isEndOfSeasonDay = dateStr === endOfSeasonDate;
           const canSelect = dateStr > currentDate && Boolean(onSelectDate);
           return (
             <div
@@ -153,6 +203,8 @@ export function FixturesCalendarGrid({
                   ? "border-hairline/30 bg-surface/60 opacity-60"
                   : dayFixtures.length > 0 || dayDrawEvents.length > 0
                   ? "border-hairline bg-elevated/70"
+                  : isEndOfSeasonDay
+                  ? "border-amber-500/70 bg-amber-500/10"
                   : "border-hairline/40 bg-surface"
               }`}
             >
@@ -166,6 +218,23 @@ export function FixturesCalendarGrid({
                 </span>
               </div>
               <div className="mt-0.5 flex min-h-0 flex-1 flex-col gap-1">
+                {isEndOfSeasonDay && (
+                  <div
+                    title={
+                      (t as unknown as Record<string, string>)
+                        .seasonEndCalendarLabel ?? "End of season"
+                    }
+                    className="flex min-h-0 items-center gap-1 overflow-hidden rounded border border-amber-500/50 bg-amber-500/15 px-1 py-1 text-[9px] leading-tight text-amber-200"
+                  >
+                    <span aria-hidden="true" className="font-extrabold">
+                      {dict.calendarEndShort ?? "END"}
+                    </span>
+                    <span className="truncate font-bold">
+                      {(t as unknown as Record<string, string>)
+                        .seasonEndCalendarLabel ?? "End of season"}
+                    </span>
+                  </div>
+                )}
                 {dayDrawEvents.map((event) => {
                   const drawColorStyle =
                     event.competitionId === "fa_cup"
@@ -190,7 +259,7 @@ export function FixturesCalendarGrid({
                       className={`flex min-h-0 items-center gap-1 overflow-hidden rounded border px-1 py-1 text-[9px] leading-tight ${drawColorStyle}`}
                     >
                       <span aria-hidden="true" className="font-extrabold">
-                        DRAW
+                        {dictionary.calendarDrawShort ?? "DRAW"}
                       </span>
                       <span className="truncate font-bold">{label}</span>
                     </div>

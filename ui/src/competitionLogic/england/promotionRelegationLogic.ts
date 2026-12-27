@@ -263,7 +263,8 @@ function resolvePlayoff(
   league: EnglandLeagueId,
   standings: FinalLeagueStanding[],
   ratings: Map<string, number>,
-  seed: string
+  seed: string,
+  recordedTies: PlayoffTie[] = []
 ): { winner?: FinalLeagueStanding; ties: PlayoffTie[] } {
   const rules = PROMOTION_RELEGATION_RULES[league];
   if (rules.playoffPositions.length === 0) return { ties: [] };
@@ -283,7 +284,22 @@ function resolvePlayoff(
     stage: PlayoffTie["stage"],
     tieSeed: string
   ) => {
-    const tie = pickWinner(league, stage, home, away, ratings, tieSeed);
+    const recorded = recordedTies.find(
+      (tie) =>
+        tie.league === league &&
+        tie.stage === stage &&
+        tie.homeTeamId === home.teamId &&
+        tie.awayTeamId === away.teamId
+    );
+    const tie = recorded ?? pickWinner(league, stage, home, away, ratings, tieSeed);
+    if (
+      tie.winnerTeamId !== home.teamId &&
+      tie.winnerTeamId !== away.teamId
+    ) {
+      throw new Error(
+        `Recorded playoff winner ${tie.winnerTeamId} is not in the ${rules.name} tie.`
+      );
+    }
     ties.push(tie);
     return standings.find((standing) => standing.teamId === tie.winnerTeamId)!;
   };
@@ -291,9 +307,9 @@ function resolvePlayoff(
   let finalHome: FinalLeagueStanding;
   let finalAway: FinalLeagueStanding;
   if (entrants.length === 4) {
-    const [third, fourth, fifth, sixth] = entrants;
-    const firstWinner = play(third, sixth, "semi_final", `${seed}-semi-1`);
-    const secondWinner = play(fourth, fifth, "semi_final", `${seed}-semi-2`);
+    const [first, second, third, fourth] = entrants;
+    const firstWinner = play(first, fourth, "semi_final", `${seed}-semi-1`);
+    const secondWinner = play(second, third, "semi_final", `${seed}-semi-2`);
     finalHome = firstWinner;
     finalAway = secondWinner;
   } else if (entrants.length === 6) {
@@ -343,10 +359,12 @@ export function calculateSeasonMovements(
   finalTables: Partial<Record<EnglandLeagueId, FinalLeagueStanding[]>>,
   metadataByTeamId: Map<string, ClubMovementMetadata>,
   ratingsByTeamId: Map<string, number>,
-  seed: string
+  seed: string,
+  recordedPlayoffTies: Partial<Record<EnglandLeagueId, PlayoffTie[]>> = {}
 ): SeasonMovementResult {
   const movements: SeasonMovement[] = [];
   const playoffTies: PlayoffTie[] = [];
+  const regionalNationalLeagueAssignments = { NORTH: 0, SOUTH: 0 };
   const move = (
     league: EnglandLeagueId,
     team: FinalLeagueStanding,
@@ -376,7 +394,8 @@ export function calculateSeasonMovements(
       league,
       standings,
       ratingsByTeamId,
-      `${seed}-${league}`
+      `${seed}-${league}`,
+      recordedPlayoffTies[league]
     );
     playoffTies.push(...playoff.ties);
 
@@ -423,15 +442,32 @@ export function calculateSeasonMovements(
         rules.relegationDestination;
       let reason: SeasonMovement["reason"] = "automatic";
       if (rules.relegationDestination === "regional_national_league") {
-        const region = inferClubRegion(
+        const preferredRegion = inferClubRegion(
           league,
           metadataByTeamId.get(team.teamId) ?? {}
         );
-        if (!region) {
+        if (!preferredRegion) {
           throw new Error(
             `Cannot assign ${team.club} to National League North/South without regional metadata.`
           );
         }
+        const basedCity = normalizeCity(
+          metadataByTeamId.get(team.teamId)?.basedCity ?? ""
+        );
+        let region =
+          basedCity === "tamworth" || basedCity === "solihull"
+            ? "SOUTH"
+            : preferredRegion;
+        if (regionalNationalLeagueAssignments[region] >= 2) {
+          region = region === "NORTH" ? "SOUTH" : "NORTH";
+        }
+        if (regionalNationalLeagueAssignments[region] >= 2) {
+          region = regionalNationalLeagueAssignments.NORTH < 2 ? "NORTH" : "SOUTH";
+        }
+        if (regionalNationalLeagueAssignments[region] >= 2) {
+          throw new Error("Could not balance National League relegations 2-2.");
+        }
+        regionalNationalLeagueAssignments[region] += 1;
         destination =
           region === "NORTH" ? "national_league_north" : "national_league_south";
         reason = "regional_assignment";

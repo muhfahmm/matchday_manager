@@ -6,5 +6,9 @@
   "acadTournament": "Youth Tournament",
   "acadSquad": "Youth Squad",
   "acadScouts": "Youth Scouts",
-  "acadDevelopment": "Youth Development Plan"
+  "acadDevelopment": "Youth Development Plan",
+  "youthDevelopmentEmpty": "Track individual growth plans and expected development for your academy players.",
+  "youthScoutsEmpty": "Configure youth scout coverage and assignments.",
+  "youthSquadEmpty": "Youth squad details will appear here.",
+  "youthTournamentEmpty": "Youth tournament fixtures and results will appear here."
 }

@@ -9,8 +9,7 @@ export function ScoutingNetworkView() {
         {t.scoutNetwork ?? "Scouting Network"}
       </h2>
       <p className="text-xs text-ink-muted">
-        0 / 12 Scouts currently deployed. Assign scouts to regions to discover
-        new talent.
+        {t.scoutNetworkEmpty ?? "Configure and monitor your scouting network."}
       </p>
     </section>
   );

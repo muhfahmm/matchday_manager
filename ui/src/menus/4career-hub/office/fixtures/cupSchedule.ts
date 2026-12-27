@@ -115,6 +115,31 @@ export function getCupMatchFixtureDate(
     : firstLegDate;
 }
 
+export function getCupRoundFixtureDates(
+  cupId: EnglandCupId,
+  roundNumber: number,
+  seasonYear = 2026
+): string[] {
+  const offsets = CUP_MATCHDAY_OFFSETS[cupId][roundNumber] ?? [0];
+  const firstLegDates = offsets.map((offset) =>
+    shiftCupScheduleDate(
+      getCupRoundFixtureDate(cupId, roundNumber, seasonYear),
+      offset
+    )
+  );
+  if (getCupRoundLegCount(cupId, roundNumber) !== 2) {
+    return Array.from(new Set(firstLegDates));
+  }
+  return Array.from(
+    new Set([
+      ...firstLegDates,
+      ...firstLegDates.map((date) =>
+        shiftCupScheduleDate(date, SECOND_LEG_GAP_DAYS)
+      ),
+    ])
+  );
+}
+
 function getCupRoundLastFixtureDate(
   cupId: EnglandCupId,
   roundNumber: number,

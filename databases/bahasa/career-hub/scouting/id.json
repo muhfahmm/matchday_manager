@@ -2,5 +2,8 @@
   "scouting": "Pemanduan Bakat",
   "scoutNetwork": "Jaringan Pemandu Bakat",
   "scoutShortlist": "Daftar Pantauan",
-  "scoutAssignments": "Tugas Aktif"
+  "scoutAssignments": "Tugas Aktif",
+  "scoutNetworkEmpty": "Atur dan pantau jaringan pengintaian Anda.",
+  "scoutShortlistEmpty": "Daftar pantauan pengintaian Anda akan muncul di sini.",
+  "scoutAssignmentsEmpty": "Tidak ada penugasan pengintaian aktif."
 }

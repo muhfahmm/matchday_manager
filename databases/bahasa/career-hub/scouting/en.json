@@ -2,5 +2,8 @@
   "scouting": "Scouting",
   "scoutNetwork": "Scouting Network",
   "scoutShortlist": "Shortlist",
-  "scoutAssignments": "Active Assignments"
+  "scoutAssignments": "Active Assignments",
+  "scoutNetworkEmpty": "Configure and monitor your scouting network.",
+  "scoutShortlistEmpty": "Your scouting shortlist will appear here.",
+  "scoutAssignmentsEmpty": "No active scouting assignments."
 }

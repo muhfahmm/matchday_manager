@@ -48,18 +48,19 @@ export function SkipToDateModal({
         <div className="w-full max-w-md rounded-panel border border-amber-500/50 bg-surface p-5 shadow-2xl">
           <div className="flex items-center gap-2 text-amber-400">
             <span className="rounded bg-amber-500/20 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider">
-              Peringatan
+              {dictionary.warning ?? "Warning"}
             </span>
             <h4 className="text-sm font-extrabold text-ink">
-              Melewati Hari Pertandingan
+              {dictionary.matchdaySkipWarningTitle ?? "Matchday Skip Warning"}
             </h4>
           </div>
 
           <p className="mt-2.5 text-xs leading-relaxed text-ink-muted">
-            Melompat dari <span className="font-bold text-ink">{currentDate}</span> ke{" "}
-            <span className="font-bold text-ink">{targetDate}</span> akan melewati{" "}
-            <span className="font-bold text-amber-300">{skippedMatches.length} pertandingan</span>.
-            Pertandingan yang dilewati akan langsung disimulasikan otomatis oleh asisten dan skor akhirnya langsung dikunci ke kalender.
+            {(dictionary.matchdaySkipWarningText ??
+              "Jumping from {from} to {to} will skip {count} matches.")
+              .replace("{from}", currentDate)
+              .replace("{to}", targetDate)
+              .replace("{count}", String(skippedMatches.length))}
           </p>
           {drawPauseNotice && (
             <p className="mt-2 rounded-menu border border-cyan-500/30 bg-cyan-500/10 p-2 text-xs font-semibold text-cyan-200">
@@ -78,7 +79,9 @@ export function SkipToDateModal({
                   <span className="font-bold text-ink">vs {m.opponent}</span>
                 </div>
                 <span className="rounded bg-surface px-1.5 py-0.5 text-[10px] font-bold text-sky-300">
-                  {m.compName} ({m.isHome ? "H" : "A"})
+                  {m.compName} ({m.isHome
+                    ? dictionary.fixtureHomeShort ?? "H"
+                    : dictionary.fixtureAwayShort ?? "A"})
                 </span>
               </div>
             ))}
@@ -90,14 +93,14 @@ export function SkipToDateModal({
               onClick={onCancel}
               className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3.5 py-2 font-semibold text-ink hover:bg-surface"
             >
-              {t.btnCancel ?? "Batal"}
+              {t.btnCancel ?? "Cancel"}
             </button>
             <button
               type="button"
               onClick={() => onConfirm(targetDate)}
               className="cursor-pointer rounded-menu bg-amber-500 px-3.5 py-2 font-extrabold text-slate-950 hover:bg-amber-400"
             >
-              Simulasikan &amp; Lompat
+              {dictionary.simulateAndSkip ?? "Simulate & Skip"}
             </button>
           </div>
         </div>

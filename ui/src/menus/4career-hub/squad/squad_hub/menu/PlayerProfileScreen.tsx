@@ -1,4 +1,5 @@
 import type { PlayerRow } from "../../../home/HomeTab";
+import { useTranslation } from "../../../../../i18n/useTranslation";
 
 interface PlayerProfileScreenProps {
   player: PlayerRow;
@@ -6,6 +7,7 @@ interface PlayerProfileScreenProps {
 }
 
 export function PlayerProfileScreen({ player, onBack }: PlayerProfileScreenProps) {
+  const t = useTranslation("career-hub") as unknown as Record<string,string>;
   const positions = [
     player.position,
     player.secondary_position,
@@ -28,11 +30,11 @@ export function PlayerProfileScreen({ player, onBack }: PlayerProfileScreenProps
           </div>
           <div>
             <span className="text-[10px] font-bold tracking-widest text-accent-bright">
-              PLAYER PROFILE
+              {t.playerProfile ?? "PLAYER PROFILE"}
             </span>
             <h2 className="text-xl font-extrabold text-ink">{player.name}</h2>
             <span className="text-xs text-ink-muted">
-              {positions} · {player.age} yrs · {player.nationality} (
+              {positions} · {player.age} {t.ageYearsShort ?? "yrs"} · {player.nationality} (
               {player.nationality_iso})
             </span>
           </div>
@@ -43,28 +45,28 @@ export function PlayerProfileScreen({ player, onBack }: PlayerProfileScreenProps
           onClick={onBack}
           className="cursor-pointer rounded-menu border border-hairline bg-elevated px-5 py-2.5 text-sm font-semibold text-ink transition hover:border-accent"
         >
-          ‹ Back to Squad
+          ‹ {t.backToSquad ?? "Back to Squad"}
         </button>
       </header>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <section className="rounded-menu border border-hairline bg-surface p-5 text-xs">
           <h3 className="mb-3 text-sm font-bold text-accent-bright">
-            Ability &amp; Potential
+            {t.abilityPotential ?? "Ability & Potential"}
           </h3>
           <div className="flex flex-col gap-2">
             <div className="flex justify-between rounded-menu border border-hairline bg-elevated px-3 py-2">
-              <span className="text-ink-muted">Current Ability (OVR)</span>
+              <span className="text-ink-muted">{t.currentAbility ?? "Current Ability (OVR)"}</span>
               <span className="tabular font-extrabold text-accent-bright">
                 {player.ovr}
               </span>
             </div>
             <div className="flex justify-between rounded-menu border border-hairline bg-elevated px-3 py-2">
-              <span className="text-ink-muted">Potential (POT)</span>
+              <span className="text-ink-muted">{t.potential ?? "Potential (POT)"}</span>
               <span className="tabular font-extrabold text-ink">{player.pot}</span>
             </div>
             <div className="flex justify-between rounded-menu border border-hairline bg-elevated px-3 py-2">
-              <span className="text-ink-muted">Positions</span>
+              <span className="text-ink-muted">{t.positions ?? "Positions"}</span>
               <span className="font-bold text-ink">{positions}</span>
             </div>
           </div>
@@ -72,40 +74,40 @@ export function PlayerProfileScreen({ player, onBack }: PlayerProfileScreenProps
 
         <section className="rounded-menu border border-hairline bg-surface p-5 text-xs">
           <h3 className="mb-3 text-sm font-bold text-accent-bright">
-            Contract &amp; Wages
+            {t.contractWages ?? "Contract & Wages"}
           </h3>
           <div className="flex flex-col gap-2">
             <div className="flex justify-between rounded-menu border border-hairline bg-elevated px-3 py-2">
-              <span className="text-ink-muted">Weekly Wage</span>
+              <span className="text-ink-muted">{t.weeklyWage ?? "Weekly Wage"}</span>
               <span className="tabular font-bold text-ink">{wageFormatted}</span>
             </div>
             <div className="flex justify-between rounded-menu border border-hairline bg-elevated px-3 py-2">
-              <span className="text-ink-muted">Contract Expiry</span>
+              <span className="text-ink-muted">{t.contractExpiry ?? "Contract Expiry"}</span>
               <span className="tabular font-bold text-ink">30 Jun 2028</span>
             </div>
             <div className="flex justify-between rounded-menu border border-hairline bg-elevated px-3 py-2">
-              <span className="text-ink-muted">Squad Role</span>
-              <span className="font-bold text-accent-bright">First Team</span>
+              <span className="text-ink-muted">{t.squadRole ?? "Squad Role"}</span>
+              <span className="font-bold text-accent-bright">{t.firstTeam ?? "First Team"}</span>
             </div>
           </div>
         </section>
 
         <section className="rounded-menu border border-hairline bg-surface p-5 text-xs">
           <h3 className="mb-3 text-sm font-bold text-accent-bright">
-            Fitness &amp; Form
+            {t.fitnessForm ?? "Fitness & Form"}
           </h3>
           <div className="flex flex-col gap-2">
             <div className="flex justify-between rounded-menu border border-hairline bg-elevated px-3 py-2">
-              <span className="text-ink-muted">Condition</span>
+              <span className="text-ink-muted">{t.condition ?? "Condition"}</span>
               <span className="tabular font-bold text-accent-bright">94%</span>
             </div>
             <div className="flex justify-between rounded-menu border border-hairline bg-elevated px-3 py-2">
-              <span className="text-ink-muted">Match Sharpness</span>
+              <span className="text-ink-muted">{t.matchSharpness ?? "Match Sharpness"}</span>
               <span className="tabular font-bold text-ink">86%</span>
             </div>
             <div className="flex justify-between rounded-menu border border-hairline bg-elevated px-3 py-2">
-              <span className="text-ink-muted">Morale</span>
-              <span className="font-bold text-ink">Very Good</span>
+              <span className="text-ink-muted">{t.morale ?? "Morale"}</span>
+              <span className="font-bold text-ink">{t.veryGood ?? "Very Good"}</span>
             </div>
           </div>
         </section>

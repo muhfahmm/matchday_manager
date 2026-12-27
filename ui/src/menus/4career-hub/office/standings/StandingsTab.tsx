@@ -8,12 +8,17 @@ import {
 } from "./standingsData";
 import {
   getCupMatchFixtureDate,
+  getLeaguePlayoffFixtures,
   getSeasonStartYear,
   getRecordedFixtureResult,
+  PLAYOFF_FIXTURES_UPDATED_EVENT,
+  type FixtureItem,
 } from "../fixtures/fixturesData";
 import { getCupRoundLegCount } from "../fixtures/cupSchedule";
 import { StandingsTable } from "./StandingsTable";
 import { CupBracketView } from "./CupBracketView";
+import { PromotionPlayoffPage } from "./PromotionPlayoffPage";
+import { PROMOTION_RELEGATION_RULES } from "../../../../competitionLogic/england/promotionRelegationRules";
 import {
   EFL_CUP_RULES,
   FA_CUP_RULES,
@@ -34,6 +39,7 @@ interface DatabaseLeagueTeam {
 }
 
 interface StandingsTabProps {
+  saveId: string;
   careerTeams: DatabaseLeagueTeam[];
   currentDate?: string;
   team?: {
@@ -45,6 +51,7 @@ interface StandingsTabProps {
 }
 
 export function StandingsTab({
+  saveId,
   careerTeams,
   team,
   currentDate = "2026-07-01",
@@ -57,9 +64,37 @@ export function StandingsTab({
   const [leagueMenuOpen, setLeagueMenuOpen] = useState(false);
   const teamsLoading = careerTeams.length === 0;
   const teamsError = teamsLoading
-    ? "Career league teams are not available."
+    ? ((t as unknown as Record<string, string>).careerLeagueTeamsUnavailable ??
+      "Career league teams are not available.")
     : null;
   const [leagueStandingsVersion, setLeagueStandingsVersion] = useState(0);
+  const [playoffVersion, setPlayoffVersion] = useState(0);
+  const [seasonMovements, setSeasonMovements] = useState<
+    {
+      club_name: string;
+      to_league: string;
+      movement: "promotion" | "relegation";
+    }[]
+  >([]);
+
+  useEffect(() => {
+    const seasonYear = getSeasonStartYear(currentDate);
+    if (!saveId || !window.matchdayApi?.getSeasonMovements) return;
+    window.matchdayApi
+      .getSeasonMovements({ saveId, seasonYear: seasonYear - 1 })
+      .then((movements) => {
+        console.log("Season movement badges", {
+          saveId,
+          seasonYear: seasonYear - 1,
+          count: movements.length,
+        });
+        setSeasonMovements(movements);
+      })
+      .catch((error: unknown) => {
+        console.error("Could not load season movements.", error);
+        setSeasonMovements([]);
+      });
+  }, [saveId, currentDate]);
 
   const countryDivisions = useMemo(() => {
     const divisions = new Map<
@@ -108,20 +143,71 @@ export function StandingsTab({
 
   const activeDivision =
     countryDivisions.find((d) => d.name === selectedLeague);
+  const movementRules = Object.values(PROMOTION_RELEGATION_RULES).find(
+    (rules) => rules.name === selectedLeague
+  );
+  useEffect(() => {
+    if (subTab === "playoff" && !movementRules?.playoffPositions.length) {
+      setSubTab("league");
+    }
+  }, [movementRules, subTab]);
   const premierLeagueTeams = useMemo(
     () =>
       countryDivisions.find((division) => division.name === "Premier League")
         ?.teams ?? [],
     [countryDivisions]
   );
+  const playoffFixtures = useMemo<FixtureItem[]>(
+    () =>
+      getLeaguePlayoffFixtures(
+        selectedLeague,
+        activeDivision?.teams ?? [],
+        getSeasonStartYear(currentDate)
+      ),
+    [
+      activeDivision,
+      currentDate,
+      leagueStandingsVersion,
+      playoffVersion,
+      selectedLeague,
+    ]
+  );
+  const playoffWinnerClub = playoffFixtures.find(
+    (fixture) => fixture.playoffRound === "final"
+  )?.playoffWinner;
   const leagueRows = useMemo(
     () =>
       getLeagueStandings(
         activeDivision?.teams ?? [],
-        activeDivision?.name ?? selectedLeague
+        activeDivision?.name ?? selectedLeague,
+        playoffWinnerClub
       ),
-    [activeDivision, leagueStandingsVersion]
+    [activeDivision, leagueStandingsVersion, playoffWinnerClub, selectedLeague]
   );
+  const matchdayOneComplete =
+    leagueRows.length > 0 && leagueRows.every((row) => row.played >= 1);
+  const promotedClubs = matchdayOneComplete
+    ? new Set<string>()
+    : new Set(
+        seasonMovements
+          .filter(
+            (movement) =>
+              movement.movement === "promotion" &&
+              movement.to_league === selectedLeague
+          )
+          .map((movement) => movement.club_name)
+      );
+  const relegatedClubs = matchdayOneComplete
+    ? new Set<string>()
+    : new Set(
+        seasonMovements
+          .filter(
+            (movement) =>
+              movement.movement === "relegation" &&
+              movement.to_league === selectedLeague
+          )
+          .map((movement) => movement.club_name)
+      );
   const uclRows = useMemo(
     () => getContinentalStandings("ucl", premierLeagueTeams),
     [premierLeagueTeams, leagueStandingsVersion]
@@ -150,6 +236,19 @@ export function StandingsTab({
       window.removeEventListener(
         LEAGUE_STANDINGS_UPDATED_EVENT,
         refreshLeagueStandings
+      );
+  }, []);
+  useEffect(() => {
+    const refreshPlayoffBracket = () =>
+      setPlayoffVersion((version) => version + 1);
+    window.addEventListener(
+      PLAYOFF_FIXTURES_UPDATED_EVENT,
+      refreshPlayoffBracket
+    );
+    return () =>
+      window.removeEventListener(
+        PLAYOFF_FIXTURES_UPDATED_EVENT,
+        refreshPlayoffBracket
       );
   }, []);
   useEffect(() => {
@@ -199,6 +298,9 @@ export function StandingsTab({
 
   const tabs: { key: string; label: string }[] = [
     { key: "league", label: selectedLeague },
+    ...(movementRules && movementRules.playoffPositions.length > 0
+      ? [{ key: "playoff", label: dict.playoffTab ?? "Playoffs" }]
+      : []),
     { key: "ucl", label: "UCL" },
     { key: "uel", label: "UEL" },
     { key: "uecl", label: "UECL" },
@@ -237,7 +339,7 @@ export function StandingsTab({
             {leagueMenuOpen && (
               <div className="absolute left-0 top-full z-30 mt-1.5 w-60 rounded-menu border border-hairline bg-surface p-1.5 shadow-2xl">
                 <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-ink-muted">
-                  England Divisions
+                  {dict.englandDivisions ?? "England Divisions"}
                 </div>
                 {countryDivisions.map((div) => (
                   <button
@@ -256,7 +358,7 @@ export function StandingsTab({
                   >
                     <span>{div.name}</span>
                     <span className="rounded bg-elevated px-1.5 py-0.5 text-[10px] text-ink-muted">
-                      Div {div.tier}
+                      {dict.divisionShort ?? "Div"} {div.tier}
                     </span>
                   </button>
                 ))}
@@ -270,7 +372,7 @@ export function StandingsTab({
 
         {subTab === "league" && teamsLoading && (
           <p className="py-6 text-center text-sm text-ink-muted" role="status">
-            Loading league teams from database…
+            {dict.loadingLeagueTeams ?? "Loading league teams from database…"}
           </p>
         )}
         {subTab === "league" && teamsError && (
@@ -280,11 +382,27 @@ export function StandingsTab({
         )}
         {subTab === "league" && !teamsLoading && !teamsError && !activeDivision && (
           <p className="py-6 text-center text-sm text-ink-muted" role="status">
-            No English league teams were found in the database.
+            {dict.noEnglishLeagueTeams ?? "No English league teams were found in the database."}
           </p>
         )}
         {subTab === "league" && !teamsLoading && !teamsError && activeDivision && (
-          <StandingsTable rows={leagueRows} userClubName={userClubName} />
+          <StandingsTable
+            rows={leagueRows}
+            userClubName={userClubName}
+            promotedClubs={promotedClubs}
+            relegatedClubs={relegatedClubs}
+          />
+        )}
+        {subTab === "playoff" && movementRules && (
+          <PromotionPlayoffPage
+            leagueName={selectedLeague}
+            rows={leagueRows}
+            playoffPositions={movementRules.playoffPositions}
+            automaticPromotionPositions={movementRules.automaticPromotionPositions}
+            teamCount={movementRules.teamCount}
+            fixtures={playoffFixtures}
+            userClubName={userClubName}
+          />
         )}
         {subTab === "ucl" && (
           <StandingsTable rows={uclRows} userClubName={userClubName} />

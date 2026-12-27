@@ -78,17 +78,17 @@ export function SkipCupDrawingModal({
         <div className="flex items-start justify-between gap-4 border-b border-hairline pb-3">
           <div>
             <h4 className="text-base font-extrabold text-ink">
-              {dictionary.skipCupDrawingTitle ?? "Pengaturan Lewati Undian"}
+              {dictionary.skipCupDrawingTitle ?? "Skip Draw Settings"}
             </h4>
             <p className="mt-1 text-xs text-ink-muted">
               {dictionary.skipCupDrawingDescription ??
-                "Preferensi ini hanya disimpan. Undian dilakukan otomatis saat Anda melewati tanggal undian."}
+                "Draws will happen automatically when you skip past their scheduled dates."}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label={dictionary.modalClose ?? "Tutup"}
+            aria-label={dictionary.modalClose ?? "Close"}
             className="cursor-pointer rounded-menu border border-hairline bg-elevated px-2.5 py-1 text-xs font-semibold text-ink hover:bg-surface"
           >
             ✕
@@ -98,10 +98,10 @@ export function SkipCupDrawingModal({
         <div className="mt-4 flex items-center justify-between gap-2">
           <h5 className="text-xs font-bold text-ink">
             {dictionary.skipCupDrawingChoose ??
-              "Pilih kompetisi untuk dilewati saat skip"}
+              "Choose competitions to draw automatically when skipped"}
           </h5>
           <span className="text-[11px] text-ink-muted">
-            {(dictionary.skipCupDrawingSelected ?? "{count} dipilih").replace(
+            {(dictionary.skipCupDrawingSelected ?? "{count} selected").replace(
               "{count}",
               String(selectedCompetitions.length)
             )}
@@ -111,7 +111,7 @@ export function SkipCupDrawingModal({
         {competitions.length === 0 ? (
           <p className="mt-3 rounded-menu border border-hairline bg-elevated/50 p-3 text-xs text-ink-muted">
             {dictionary.skipCupDrawingNoRounds ??
-              "Tidak ada kompetisi cup yang tersedia."}
+              "No cup competitions are available."}
           </p>
         ) : (
           <div className="mt-2 space-y-2">
@@ -158,10 +158,10 @@ export function SkipCupDrawingModal({
                     <span className="mt-1 block text-xs text-ink-muted">
                       {event
                         ? `${roundName(event)} · ${event.date} · ${participantCount} ${
-                            dictionary.skipCupDrawingParticipants ?? "tim peserta"
+                            dictionary.skipCupDrawingParticipants ?? "participating teams"
                           }`
                         : dictionary.skipCupDrawingWaiting ??
-                          "Putaran berikutnya belum tersedia."}
+                          "The next round is not available yet."}
                     </span>
                   </span>
                 </label>
@@ -176,7 +176,7 @@ export function SkipCupDrawingModal({
             onClick={onClose}
             className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface"
           >
-            {dictionary.btnCancel ?? "Batal"}
+            {dictionary.btnCancel ?? "Cancel"}
           </button>
           <button
             type="button"
@@ -184,7 +184,7 @@ export function SkipCupDrawingModal({
             onClick={() => onSave(selectedCompetitions)}
             className="cursor-pointer rounded-menu bg-accent px-4 py-2 text-xs font-bold text-white hover:bg-accent-bright disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {dictionary.skipCupDrawingSave ?? "Simpan"}
+            {dictionary.skipCupDrawingSave ?? "Save"}
           </button>
         </div>
       </div>

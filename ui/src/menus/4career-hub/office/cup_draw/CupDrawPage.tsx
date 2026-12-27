@@ -303,6 +303,7 @@ export function CupDrawPage({
           ) : (
             <p className="text-xs text-ink-muted">
               {t.cupDrawWaiting ??
+                dict.cupDrawWaitingRecorded ??
                 "This round's draw is available after the previous round's results are recorded."}
             </p>
           )}
@@ -312,6 +313,7 @@ export function CupDrawPage({
       {participants.length < 2 && (
         <p className="text-xs text-ink-muted">
           {t.cupDrawWaiting ??
+            dict.cupDrawWaitingRecorded ??
             "This round's draw is available after the previous round's results are recorded."}
         </p>
       )}
@@ -380,8 +382,11 @@ export function CupDrawPage({
                             }
                             aria-label={
                               match.isBye
-                                ? `${match.home} receives a bye`
-                                : `${match.home} vs ${match.away} — ${t.cupDrawOpenSchedule ?? "Open cup schedule"}`
+                                ? (dict.cupDrawReceivesBye ?? "{club} receives a bye").replace("{club}", match.home)
+                                : (dict.cupDrawVs ?? "{home} vs {away}")
+                                    .replace("{home}", match.home)
+                                    .replace("{away}", match.away) +
+                                  ` — ${t.cupDrawOpenSchedule ?? "Open cup schedule"}`
                             }
                             title={
                               isUserMatch && !match.isBye
@@ -414,14 +419,14 @@ export function CupDrawPage({
                             <div className="flex items-center justify-between gap-2 py-0.5">
                               <span className="flex min-w-0 items-center gap-1.5">
                                 <span className="truncate font-semibold text-ink">
-                                  {match.isBye ? "BYE" : match.away}
+                                  {match.isBye ? (dict.cupDrawByeShort ?? "BYE") : match.away}
                                 </span>
                                 {isUserAway && (
                                   <UserClubMarker label={userTeamMarkerLabel} />
                                 )}
                               </span>
                               <span className="text-[10px] text-ink-muted">
-                                {match.isBye ? "Bye" : t.cupDrawAway ?? "Away"}
+                                {match.isBye ? (dict.cupDrawBye ?? "Bye") : t.cupDrawAway ?? "Away"}
                               </span>
                             </div>
                             <div className="mt-2 flex items-center justify-between gap-2">

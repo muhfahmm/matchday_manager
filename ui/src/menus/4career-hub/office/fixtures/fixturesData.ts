@@ -3,7 +3,9 @@ import {
   recordLeagueMatchToStandings,
   resetLeagueTable,
   resetLeagueStandings,
+  getLeagueStandings,
 } from "../standings/standingsData";
+import { PROMOTION_RELEGATION_RULES } from "../../../../competitionLogic/england/promotionRelegationRules";
 import {
   EFL_CUP_RULES,
   FA_CUP_RULES,
@@ -17,15 +19,22 @@ import {
   recordStoredCupDrawWinner,
   type CupDrawMatch,
 } from "../cup_draw/cupDrawLogic";
-import { getCupMatchFixtureDate } from "./cupSchedule";
+import {
+  getCupMatchFixtureDate,
+  getCupRoundDrawDate,
+  getCupRoundFixtureDates,
+} from "./cupSchedule";
 export {
   getCupMatchFixtureDate,
   getCupRoundFixtureDate,
   getSeasonStartYear,
 } from "./cupSchedule";
 
-export type FixtureComp = "league" | "cup" | "continental";
+export type FixtureComp = "league" | "cup" | "continental" | "playoff";
 export type FixtureStatus = "upcoming" | "next" | "played" | "postponed";
+export type PlayoffRound = "eliminator" | "semi_final" | "final";
+export const PLAYOFF_FIXTURES_UPDATED_EVENT =
+  "matchday-playoff-fixtures-updated";
 
 export interface FixtureItem {
   id: string;
@@ -50,6 +59,9 @@ export interface FixtureItem {
   cupId?: EnglandCupId;
   cupRoundNumber?: number;
   cupLeg?: 1 | 2;
+  playoffRound?: PlayoffRound;
+  playoffMatchNumber?: number;
+  playoffWinner?: string;
   leagueTeams?: string[];
 }
 
@@ -110,16 +122,43 @@ function minimumRestDays(fixture: FixtureItem): number {
   return 2;
 }
 
-function rescheduleLeagueFixtures(fixtures: FixtureItem[]): void {
+function rescheduleLeagueFixtures(
+  fixtures: FixtureItem[],
+  seasonStartDate: string,
+  seasonEndDate: string,
+  blockedDates: string[],
+  scheduleKey: string
+): void {
   const leagueFixtures = fixtures
     .filter((fixture) => fixture.comp === "league")
     .sort((a, b) => a.date.localeCompare(b.date));
+  let storedDates: Record<string, string> = {};
+  try {
+    storedDates =
+      JSON.parse(sessionStorage.getItem(scheduleKey) ?? "{}") as Record<string, string>;
+  } catch {
+    storedDates = {};
+  }
+
+  for (const fixture of leagueFixtures) {
+    const storedDate = storedDates[fixture.id];
+    if (
+      storedDate &&
+      storedDate >= seasonStartDate &&
+      storedDate <= seasonEndDate
+    ) {
+      fixture.daysFromNow += daysBetween(fixture.date, storedDate);
+      fixture.date = storedDate;
+    }
+  }
 
   for (let index = 0; index < leagueFixtures.length; index += 1) {
     const leagueFixture = leagueFixtures[index];
     if (playedResults.has(leagueFixture.id)) continue;
+    if (storedDates[leagueFixture.id]) continue;
     const otherFixtures = fixtures.filter((fixture) => fixture !== leagueFixture);
     const conflicts = (date: string) =>
+      blockedDates.includes(date) ||
       otherFixtures.some(
         (other) =>
           Math.abs(daysBetween(date, other.date)) <
@@ -132,14 +171,12 @@ function rescheduleLeagueFixtures(fixtures: FixtureItem[]): void {
     if (!conflicts(leagueFixture.date)) continue;
 
     let replacementDate: string | undefined;
-    for (let distance = 1; distance <= 14 && !replacementDate; distance += 1) {
+    for (let distance = 1; distance <= 90 && !replacementDate; distance += 1) {
       for (const offset of [-distance, distance]) {
         const candidate = shiftDate(leagueFixture.date, offset);
         if (
-          (leagueFixtures[index - 1] &&
-            candidate <= leagueFixtures[index - 1].date) ||
-          (leagueFixtures[index + 1] &&
-            candidate >= leagueFixtures[index + 1].date)
+          candidate < seasonStartDate ||
+          candidate > seasonEndDate
         ) {
           continue;
         }
@@ -162,6 +199,457 @@ function rescheduleLeagueFixtures(fixtures: FixtureItem[]): void {
     );
     leagueFixture.date = replacementDate;
   }
+
+  const schedule = Object.fromEntries(
+    leagueFixtures.map((fixture) => [fixture.id, fixture.date])
+  );
+  try {
+    sessionStorage.setItem(scheduleKey, JSON.stringify(schedule));
+  } catch {
+    // Schedule storage is optional; the in-memory fixture list remains usable.
+  }
+}
+
+function formatLocalDate(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function daysBetweenDates(startDate: Date, endDate: Date): number {
+  const startUtc = Date.UTC(
+    startDate.getFullYear(),
+    startDate.getMonth(),
+    startDate.getDate()
+  );
+  const endUtc = Date.UTC(
+    endDate.getFullYear(),
+    endDate.getMonth(),
+    endDate.getDate()
+  );
+  return Math.round((endUtc - startUtc) / 86_400_000);
+}
+
+function getLeagueMatchDates(seasonYear: number, matchCount: number): Date[] {
+  const seasonStart = new Date(seasonYear, 7, 15);
+  const seasonEnd = new Date(seasonYear + 1, 4, 31);
+  const firstSaturday = new Date(seasonStart);
+  while (firstSaturday.getDay() !== 6) {
+    firstSaturday.setDate(firstSaturday.getDate() + 1);
+  }
+
+  const matchDates: Date[] = [];
+  const usedDates = new Set<string>();
+  for (
+    const saturday = new Date(firstSaturday);
+    saturday <= seasonEnd;
+    saturday.setDate(saturday.getDate() + 7)
+  ) {
+    const date = new Date(saturday);
+    matchDates.push(date);
+    usedDates.add(formatLocalDate(date));
+  }
+
+  const additionalMatchdays = Math.max(0, matchCount - matchDates.length);
+  const seasonDays = daysBetweenDates(seasonStart, seasonEnd);
+  for (let index = 0; index < additionalMatchdays; index += 1) {
+    const offset = Math.round(
+      ((index + 1) * seasonDays) / (additionalMatchdays + 1)
+    );
+    const midweek = new Date(seasonStart);
+    midweek.setDate(midweek.getDate() + offset);
+    while (
+      midweek <= seasonEnd &&
+      ((midweek.getDay() !== 2 && midweek.getDay() !== 3) ||
+        usedDates.has(formatLocalDate(midweek)))
+    ) {
+      midweek.setDate(midweek.getDate() + 1);
+    }
+    if (midweek > seasonEnd) {
+      throw new Error(
+        `Could not schedule all ${matchCount} league matchdays before ${formatLocalDate(seasonEnd)}.`
+      );
+    }
+    matchDates.push(new Date(midweek));
+    usedDates.add(formatLocalDate(midweek));
+  }
+
+  return matchDates
+    .sort((a, b) => a.getTime() - b.getTime())
+    .slice(0, matchCount);
+}
+
+function getScheduledCupDrawDates(
+  cupCompetitions: string,
+  seasonYear: number
+): string[] {
+  const cups = cupCompetitions
+    .split(/[|,]/)
+    .map((cup) => cup.trim().toLowerCase());
+  const includesFaCup = cups.some((cup) => cup.includes("fa cup"));
+  const includesEflCup = cups.some(
+    (cup) => cup.includes("carabao") || cup.includes("efl cup")
+  );
+  return [
+    ...(includesFaCup
+      ? FA_CUP_RULES.rounds.map((round) =>
+          getCupRoundDrawDate("fa_cup", round.round, seasonYear)
+        )
+      : []),
+    ...(includesEflCup
+      ? EFL_CUP_RULES.rounds.map((round) =>
+          getCupRoundDrawDate("efl_cup", round.round, seasonYear)
+        )
+      : []),
+  ];
+}
+
+function getScheduledCupFixtureDates(
+  cupCompetitions: string,
+  seasonYear: number
+): string[] {
+  const cups = cupCompetitions
+    .split(/[|,]/)
+    .map((cup) => cup.trim().toLowerCase());
+  const dates: string[] = [];
+  if (cups.some((cup) => cup.includes("fa cup"))) {
+    for (const round of FA_CUP_RULES.rounds) {
+      dates.push(
+        ...getCupRoundFixtureDates("fa_cup", round.round, seasonYear)
+      );
+    }
+  }
+  if (cups.some((cup) => cup.includes("carabao") || cup.includes("efl cup"))) {
+    for (const round of EFL_CUP_RULES.rounds) {
+      dates.push(
+        ...getCupRoundFixtureDates("efl_cup", round.round, seasonYear)
+      );
+    }
+  }
+  return Array.from(new Set(dates));
+}
+
+export function getPromotionPlayoffFinalDate(
+  leagueName: string,
+  seasonYear: number
+): string | undefined {
+  const rules = Object.values(PROMOTION_RELEGATION_RULES).find(
+    (division) => division.name === leagueName
+  );
+  if (!rules || rules.playoffPositions.length === 0) return undefined;
+  return `${seasonYear + 1}-06-16`;
+}
+
+export function getSeasonEndDate(seasonYear: number): string {
+  return `${seasonYear + 1}-06-30`;
+}
+
+function playoffFixtureId(
+  leagueName: string,
+  seasonYear: number,
+  stage: PlayoffRound,
+  matchNumber: number
+): string {
+  return `playoff-${seasonYear}-${normalizeFixtureClubName(leagueName)}-${stage}-${matchNumber}`;
+}
+
+function getPlayoffMatchDate(
+  seasonYear: number,
+  stage: PlayoffRound,
+  matchNumber: number
+): string {
+  const day =
+    stage === "eliminator"
+      ? 3 + matchNumber
+      : stage === "semi_final"
+        ? (matchNumber <= 2 ? 7 + matchNumber : 6 + matchNumber)
+        : 16;
+  return `${seasonYear + 1}-06-${String(day).padStart(2, "0")}`;
+}
+
+export function getLeaguePlayoffFixtures(
+  leagueName: string,
+  teams: string[],
+  seasonYear: number,
+  userClubName?: string
+): FixtureItem[] {
+  const rules = Object.values(PROMOTION_RELEGATION_RULES).find(
+    (division) => division.name === leagueName
+  );
+  if (!rules || rules.playoffPositions.length === 0) return [];
+
+  const standings = getLeagueStandings(teams, leagueName);
+  const expectedMatches = (rules.teamCount - 1) * 2;
+  if (
+    standings.length !== rules.teamCount ||
+    standings.some((row) => row.played < expectedMatches)
+  ) {
+    return [];
+  }
+
+  const byPosition = new Map(standings.map((row) => [row.pos, row]));
+  const fixtures: FixtureItem[] = [];
+  const winnerOf = (stage: PlayoffRound, matchNumber: number) =>
+    playedResults.get(
+      playoffFixtureId(leagueName, seasonYear, stage, matchNumber)
+    )?.winnerClub;
+
+  const addMatch = (
+    stage: PlayoffRound,
+    matchNumber: number,
+    homeClub: string,
+    awayClub: string,
+    homePosition: number,
+    awayPosition: number
+  ) => {
+    const id = playoffFixtureId(leagueName, seasonYear, stage, matchNumber);
+    const date = getPlayoffMatchDate(
+      seasonYear,
+      stage,
+      matchNumber
+    );
+    const isHome =
+      normalizeFixtureClubName(homeClub) ===
+      normalizeFixtureClubName(userClubName ?? "");
+    const recorded = playedResults.get(id);
+    fixtures.push({
+      id,
+      date,
+      time: "19:45",
+      comp: "playoff",
+      compName: `${leagueName} Play-Offs`,
+      round: stage,
+      homeTeam: homeClub,
+      awayTeam: awayClub,
+      isHome,
+      opponent: isHome ? awayClub : homeClub,
+      opponentPos: isHome ? awayPosition : homePosition,
+      venue: isHome
+        ? CLUB_STADIUMS[userClubName ?? ""] ??
+          `${userClubName ?? homeClub} Stadium`
+        : `${homeClub} Stadium`,
+      status: recorded ? "played" : "upcoming",
+      score: recorded?.score,
+      playoffRound: stage,
+      playoffMatchNumber: matchNumber,
+      playoffWinner: recorded?.winnerClub,
+      restDays: 7,
+      daysFromNow: daysBetween(
+        `${seasonYear}-08-15`,
+        date
+      ),
+      badges: ["PLAYOFF"],
+      weather: "Clear 17°C",
+      leagueTeams: teams,
+    });
+  };
+
+  if (rules.playoffPositions.length === 6) {
+    const position4 = byPosition.get(4)?.club;
+    const position5 = byPosition.get(5)?.club;
+    const position6 = byPosition.get(6)?.club;
+    const position7 = byPosition.get(7)?.club;
+    if (!position4 || !position5 || !position6 || !position7) {
+      throw new Error(`${leagueName} is missing playoff qualifiers.`);
+    }
+    addMatch("eliminator", 1, position4, position7, 4, 7);
+    addMatch("eliminator", 2, position5, position6, 5, 6);
+
+    const eliminator1Winner = winnerOf("eliminator", 1);
+    const eliminator2Winner = winnerOf("eliminator", 2);
+    const position2 = byPosition.get(2)?.club;
+    const position3 = byPosition.get(3)?.club;
+    if (eliminator1Winner && eliminator2Winner && position2 && position3) {
+      addMatch("semi_final", 1, position2, eliminator2Winner, 2, 5);
+      addMatch("semi_final", 2, position3, eliminator1Winner, 3, 4);
+      const semi1Winner = winnerOf("semi_final", 1);
+      const semi2Winner = winnerOf("semi_final", 2);
+      if (semi1Winner && semi2Winner) {
+        addMatch("final", 1, semi1Winner, semi2Winner, 1, 1);
+      }
+    }
+  } else if (rules.playoffPositions.length === 4) {
+    const [first, second, third, fourth] = rules.playoffPositions.map(
+      (position) => byPosition.get(position)
+    );
+    if (!first || !second || !third || !fourth) {
+      throw new Error(`${leagueName} is missing playoff qualifiers.`);
+    }
+    addMatch("semi_final", 1, first.club, fourth.club, first.pos, fourth.pos);
+    addMatch("semi_final", 2, second.club, third.club, second.pos, third.pos);
+    const semi1Winner = winnerOf("semi_final", 1);
+    const semi2Winner = winnerOf("semi_final", 2);
+    if (semi1Winner && semi2Winner) {
+      addMatch("final", 1, semi1Winner, semi2Winner, first.pos, second.pos);
+    }
+  }
+
+  return userClubName
+    ? fixtures.filter(
+        (fixture) =>
+          normalizeFixtureClubName(fixture.homeTeam) ===
+            normalizeFixtureClubName(userClubName) ||
+          normalizeFixtureClubName(fixture.awayTeam) ===
+            normalizeFixtureClubName(userClubName)
+      )
+    : fixtures;
+}
+
+export interface BackgroundLeagueRoster {
+  leagueName: string;
+  teams: string[];
+}
+
+interface BackgroundLeagueFixture {
+  id: string;
+  date: string;
+  homeTeam: string;
+  awayTeam: string;
+}
+
+function getBackgroundLeagueFixtures(
+  leagueName: string,
+  teams: string[],
+  seasonYear: number
+): BackgroundLeagueFixture[] {
+  const rules = Object.values(PROMOTION_RELEGATION_RULES).find(
+    (division) => division.name === leagueName
+  );
+  const roster = [...new Set(teams)].sort((a, b) => a.localeCompare(b));
+  if (!rules || roster.length !== rules.teamCount) return [];
+
+  const dates = getLeagueMatchDates(seasonYear, (roster.length - 1) * 2);
+  const rotation: (string | null)[] = [...roster];
+  if (rotation.length % 2 !== 0) rotation.push(null);
+  const firstLegRounds = rotation.length - 1;
+  const fixtures: BackgroundLeagueFixture[] = [];
+  const rotated = [...rotation];
+
+  for (let roundIndex = 0; roundIndex < firstLegRounds; roundIndex += 1) {
+    for (let matchIndex = 0; matchIndex < rotated.length / 2; matchIndex += 1) {
+      const first = rotated[matchIndex];
+      const second = rotated[rotated.length - 1 - matchIndex];
+      if (!first || !second) continue;
+      const firstLegHome =
+        (roundIndex + matchIndex) % 2 === 0 ? first : second;
+      const firstLegAway = firstLegHome === first ? second : first;
+      const secondLegHome = firstLegAway;
+      const secondLegAway = firstLegHome;
+      const firstLegNumber = roundIndex + 1;
+      const secondLegNumber = firstLegNumber + firstLegRounds;
+
+      fixtures.push(
+        {
+          id: `auto-lg-${seasonYear}-${normalizeFixtureClubName(leagueName)}-${firstLegNumber}-${matchIndex + 1}`,
+          date: formatLocalDate(dates[firstLegNumber - 1]),
+          homeTeam: firstLegHome,
+          awayTeam: firstLegAway,
+        },
+        {
+          id: `auto-lg-${seasonYear}-${normalizeFixtureClubName(leagueName)}-${secondLegNumber}-${matchIndex + 1}`,
+          date: formatLocalDate(dates[secondLegNumber - 1]),
+          homeTeam: secondLegHome,
+          awayTeam: secondLegAway,
+        }
+      );
+    }
+
+    const last = rotated.pop();
+    if (last !== undefined) rotated.splice(1, 0, last);
+  }
+
+  return fixtures;
+}
+
+function simulateBackgroundLeagueFixture(
+  fixture: BackgroundLeagueFixture,
+  notifyStandings: boolean
+): void {
+  let seed = 2166136261;
+  for (const char of fixture.id) {
+    seed = Math.imul(seed ^ char.charCodeAt(0), 16777619) >>> 0;
+  }
+  recordFixtureResult(
+    fixture.id,
+    seed % 4,
+    (seed >>> 8) % 4,
+    true,
+    undefined,
+    {
+      comp: "league",
+      homeClub: fixture.homeTeam,
+      awayClub: fixture.awayTeam,
+      notify: notifyStandings,
+    }
+  );
+}
+
+export function simulateBackgroundLeagueMatchesForDate(
+  date: string,
+  seasonYear: number,
+  divisions: BackgroundLeagueRoster[],
+  excludedLeague: string
+): void {
+  let simulatedAny = false;
+  for (const division of divisions) {
+    if (division.leagueName === excludedLeague) continue;
+    for (const fixture of getBackgroundLeagueFixtures(
+      division.leagueName,
+      division.teams,
+      seasonYear
+    )) {
+      if (fixture.date !== date || playedResults.has(fixture.id)) continue;
+      simulateBackgroundLeagueFixture(fixture, false);
+      simulatedAny = true;
+    }
+  }
+  if (simulatedAny) notifyLeagueStandingsUpdated();
+}
+
+export function rebuildBackgroundLeagueStandingsThroughDate(
+  currentDate: string,
+  seasonYear: number,
+  divisions: BackgroundLeagueRoster[],
+  excludedLeague: string
+): void {
+  let addedAny = false;
+  for (const division of divisions) {
+    if (division.leagueName === excludedLeague) continue;
+    for (const fixture of getBackgroundLeagueFixtures(
+      division.leagueName,
+      division.teams,
+      seasonYear
+    )) {
+      if (fixture.date >= currentDate) continue;
+      const recorded = playedResults.get(fixture.id);
+      if (recorded) {
+        const score =
+          /^(\d+)-(\d+)/.exec(recorded.score) ??
+          (recorded.homeScore !== undefined &&
+          recorded.awayScore !== undefined
+            ? [
+                recorded.score,
+                String(recorded.homeScore),
+                String(recorded.awayScore),
+              ]
+            : null);
+        if (!score) {
+          throw new Error(
+            `Cannot rebuild standings from background result ${fixture.id}.`
+          );
+        }
+        recordLeagueMatchToStandings(
+          recorded.homeClub ?? fixture.homeTeam,
+          recorded.awayClub ?? fixture.awayTeam,
+          Number(score[1]),
+          Number(score[2])
+        );
+        addedAny = true;
+      } else {
+        simulateBackgroundLeagueFixture(fixture, false);
+        addedAny = true;
+      }
+    }
+  }
+  if (addedAny) notifyLeagueStandingsUpdated();
 }
 
 export function normalizeFixtureClubName(name: string): string {
@@ -193,18 +681,23 @@ export function generateLeagueFixtures(
   );
   const fullSeasonOpponents = [...opponents, ...opponents]; // Home & Away
   const startDate = new Date(seasonYear, 7, 15);
+  const seasonEndDate = new Date(seasonYear + 1, 4, 31);
+  const leagueMatchDates = getLeagueMatchDates(
+    seasonYear,
+    fullSeasonOpponents.length
+  );
 
   const allFixtures: FixtureItem[] = fullSeasonOpponents.map((opp, idx) => {
-    const matchDate = new Date(startDate);
-    matchDate.setDate(startDate.getDate() + idx * 7);
-    const yyyy = matchDate.getFullYear();
-    const mm = String(matchDate.getMonth() + 1).padStart(2, "0");
-    const dd = String(matchDate.getDate()).padStart(2, "0");
+    const matchDate = leagueMatchDates[idx];
+    const previousMatchDate = leagueMatchDates[idx - 1];
+    const restDays = previousMatchDate
+      ? daysBetweenDates(previousMatchDate, matchDate)
+      : 7;
 
     const isHome = idx % 2 === 0;
     return {
       id: `fix-lg-${idx + 1}`,
-      date: `${yyyy}-${mm}-${dd}`,
+      date: formatLocalDate(matchDate),
       time: idx % 3 === 0 ? "15:00" : idx % 3 === 1 ? "17:30" : "20:00",
       comp: "league",
       compName: leagueName,
@@ -218,8 +711,8 @@ export function generateLeagueFixtures(
         ? homeStadium ?? CLUB_STADIUMS[clubName] ?? `${clubName} Stadium`
         : CLUB_STADIUMS[opp] ?? `${opp} Stadium`,
       status: "upcoming",
-      restDays: 7,
-      daysFromNow: idx * 7,
+      restDays,
+      daysFromNow: daysBetweenDates(startDate, matchDate),
       badges: idx === 0 ? ["TV"] : [],
       weather: "Clear 17°C",
       leagueTeams: teams,
@@ -369,7 +862,22 @@ export function generateLeagueFixtures(
     }
   });
 
-  rescheduleLeagueFixtures(allFixtures);
+  allFixtures.push(
+    ...getLeaguePlayoffFixtures(leagueName, teams, seasonYear, clubName)
+  );
+
+  rescheduleLeagueFixtures(
+    allFixtures,
+    formatLocalDate(startDate),
+    formatLocalDate(seasonEndDate),
+    Array.from(
+      new Set([
+        ...getScheduledCupDrawDates(cupCompetitions, seasonYear),
+        ...getScheduledCupFixtureDates(cupCompetitions, seasonYear),
+      ])
+    ),
+    `matchday_league_schedule:${seasonYear}:${normalizeFixtureClubName(leagueName)}:${normalizeFixtureClubName(clubName)}`
+  );
   allFixtures.sort((a, b) => a.date.localeCompare(b.date));
   for (let index = 1; index < allFixtures.length; index += 1) {
     const previous = allFixtures[index - 1];
@@ -417,6 +925,7 @@ interface RecordedFixtureResult {
   awayClub?: string;
   homeScore?: number;
   awayScore?: number;
+  winnerClub?: string;
 }
 
 function loadPlayedResults(): Map<string, RecordedFixtureResult> {
@@ -448,6 +957,12 @@ export function resetCareerMatchData(): void {
   clearCupDrawAutoSkipCompetitions();
   try {
     sessionStorage.removeItem(STORAGE_KEY);
+    for (let index = sessionStorage.length - 1; index >= 0; index -= 1) {
+      const key = sessionStorage.key(index);
+      if (key?.startsWith("matchday_league_schedule:")) {
+        sessionStorage.removeItem(key);
+      }
+    }
   } catch {
     // ignore storage errors
   }
@@ -465,20 +980,43 @@ export function recordFixtureResult(
     homeClub?: string;
     awayClub?: string;
     cupId?: EnglandCupId;
+    notify?: boolean;
   }
 ): void {
   if (playedResults.has(fixtureId)) return;
+  let shootout = penalties;
+  if (meta?.comp === "playoff" && homeScore === awayScore && !shootout) {
+    const seed = Array.from(fixtureId).reduce(
+      (value, char) => (Math.imul(value ^ char.charCodeAt(0), 16777619) >>> 0),
+      2166136261
+    );
+    const homePenalties = 3 + (seed % 3);
+    let awayPenalties = 3 + ((seed >>> 5) % 3);
+    if (homePenalties === awayPenalties) {
+      awayPenalties = (awayPenalties % 5) + 1;
+    }
+    shootout = { home: homePenalties, away: awayPenalties };
+  }
   const myScore = isHome ? homeScore : awayScore;
   const oppScore = isHome ? awayScore : homeScore;
-  let result: "W" | "D" | "L" =
-    myScore > oppScore ? "W" : myScore < oppScore ? "L" : "D";
+  let result: "W" | "D" | "L" = myScore > oppScore ? "W" : myScore < oppScore ? "L" : "D";
   let score = `${homeScore}-${awayScore}`;
-  if (penalties && homeScore === awayScore) {
-    const myPen = isHome ? penalties.home : penalties.away;
-    const oppPen = isHome ? penalties.away : penalties.home;
+  if (shootout && homeScore === awayScore) {
+    const myPen = isHome ? shootout.home : shootout.away;
+    const oppPen = isHome ? shootout.away : shootout.home;
     result = myPen > oppPen ? "W" : "L";
-    score = `${homeScore}-${awayScore} (${penalties.home}-${penalties.away}p)`;
+    score = `${homeScore}-${awayScore} (${shootout.home}-${shootout.away}p)`;
   }
+  const winnerClub =
+    meta?.comp === "playoff" && meta.homeClub && meta.awayClub
+      ? homeScore === awayScore
+        ? shootout && shootout.home > shootout.away
+          ? meta.homeClub
+          : meta.awayClub
+        : homeScore > awayScore
+          ? meta.homeClub
+          : meta.awayClub
+      : undefined;
   playedResults.set(fixtureId, {
     score,
     result,
@@ -486,15 +1024,19 @@ export function recordFixtureResult(
     awayClub: meta?.awayClub,
     homeScore,
     awayScore,
+    winnerClub,
   });
   try {
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(playedResults.entries())));
   } catch {
     // ignore storage errors
   }
+  if (meta?.comp === "playoff") {
+    window.dispatchEvent(new Event(PLAYOFF_FIXTURES_UPDATED_EVENT));
+  }
   if (meta?.comp === "league" && meta.homeClub && meta.awayClub) {
     recordLeagueMatchToStandings(meta.homeClub, meta.awayClub, homeScore, awayScore);
-    notifyLeagueStandingsUpdated();
+    if (meta.notify !== false) notifyLeagueStandingsUpdated();
   } else if (meta?.comp === "cup" && meta.homeClub && meta.awayClub) {
     const winner =
       homeScore === awayScore && penalties
@@ -508,9 +1050,165 @@ export function recordFixtureResult(
       fixtureId,
       winner,
       score,
-      penalties
+      shootout
     );
   }
+}
+
+function simulatePlayoffFixture(fixture: FixtureItem): void {
+  const seed = Array.from(fixture.id).reduce(
+    (value, char) => (Math.imul(value ^ char.charCodeAt(0), 16777619) >>> 0),
+    2166136261
+  );
+  const homeScore = seed % 4;
+  let awayScore = (seed >>> 8) % 4;
+  if (homeScore === awayScore) awayScore = (awayScore + 1) % 4;
+  recordFixtureResult(
+    fixture.id,
+    homeScore,
+    awayScore,
+    true,
+    undefined,
+    {
+      comp: "playoff",
+      homeClub: fixture.homeTeam,
+      awayClub: fixture.awayTeam,
+    }
+  );
+}
+
+export function simulateOtherPlayoffMatchesForDate(
+  date: string,
+  leagueName: string,
+  teams: string[],
+  userClubName: string
+): void {
+  const [year, month] = date.split("-").map(Number);
+  const fixtures = getLeaguePlayoffFixtures(
+    leagueName,
+    teams,
+    month >= 7 ? year : year - 1
+  );
+  for (const fixture of fixtures) {
+    if (
+      fixture.date !== date ||
+      playedResults.has(fixture.id) ||
+      normalizeFixtureClubName(fixture.homeTeam) ===
+        normalizeFixtureClubName(userClubName) ||
+      normalizeFixtureClubName(fixture.awayTeam) ===
+        normalizeFixtureClubName(userClubName)
+    ) {
+      continue;
+    }
+    simulatePlayoffFixture(fixture);
+  }
+}
+
+export function simulateBackgroundLeaguePlayoffMatchesForDate(
+  date: string,
+  seasonYear: number,
+  rosters: BackgroundLeagueRoster[],
+  activeLeagueName: string
+): void {
+  for (const roster of rosters) {
+    if (roster.leagueName === activeLeagueName) continue;
+    const fixtures = getLeaguePlayoffFixtures(
+      roster.leagueName,
+      roster.teams,
+      seasonYear
+    );
+    for (const fixture of fixtures) {
+      if (fixture.date === date && fixture.status !== "played") {
+        simulatePlayoffFixture(fixture);
+      }
+    }
+  }
+}
+
+export function simulateLeaguePlayoffsThroughDate(
+  beforeDate: string,
+  seasonYear: number,
+  rosters: BackgroundLeagueRoster[],
+  activeLeagueName: string,
+  userClubName: string
+): number {
+  let settledCount = 0;
+  for (const roster of rosters) {
+    for (let round = 0; round < 4; round += 1) {
+      const overdueFixtures = getLeaguePlayoffFixtures(
+        roster.leagueName,
+        roster.teams,
+        seasonYear
+      ).filter(
+        (fixture) =>
+          fixture.date < beforeDate &&
+          fixture.status !== "played" &&
+          !(
+            roster.leagueName === activeLeagueName &&
+            (normalizeFixtureClubName(fixture.homeTeam) ===
+              normalizeFixtureClubName(userClubName) ||
+              normalizeFixtureClubName(fixture.awayTeam) ===
+                normalizeFixtureClubName(userClubName))
+          )
+      );
+      if (overdueFixtures.length === 0) break;
+      for (const fixture of overdueFixtures) {
+        simulatePlayoffFixture(fixture);
+        settledCount += 1;
+      }
+    }
+  }
+  return settledCount;
+}
+
+export function ensureLeaguePlayoffsCompleteThroughDate(
+  throughDate: string,
+  seasonYear: number,
+  rosters: BackgroundLeagueRoster[],
+  activeLeagueName: string,
+  userClubName: string
+): number {
+  let settledCount = 0;
+  for (const roster of rosters) {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const fixtures = getLeaguePlayoffFixtures(
+        roster.leagueName,
+        roster.teams,
+        seasonYear
+      );
+      const overdue = fixtures.filter(
+        (fixture) =>
+          fixture.date <= throughDate &&
+          fixture.status !== "played" &&
+          !(
+            roster.leagueName === activeLeagueName &&
+            (normalizeFixtureClubName(fixture.homeTeam) ===
+              normalizeFixtureClubName(userClubName) ||
+              normalizeFixtureClubName(fixture.awayTeam) ===
+                normalizeFixtureClubName(userClubName))
+          )
+      );
+      if (overdue.length === 0) break;
+      for (const fixture of overdue) {
+        simulatePlayoffFixture(fixture);
+        settledCount += 1;
+      }
+    }
+  }
+  return settledCount;
+}
+
+export function areAllLeaguePlayoffsComplete(
+  rosters: BackgroundLeagueRoster[],
+  seasonYear: number,
+  activeLeagueName?: string
+): boolean {
+  return Object.values(PROMOTION_RELEGATION_RULES).every((rules) => {
+    if (rules.playoffPositions.length === 0) return true;
+    if (activeLeagueName && rules.name !== activeLeagueName) return true;
+    const finalId = playoffFixtureId(rules.name, seasonYear, "final", 1);
+    return Boolean(playedResults.get(finalId)?.winnerClub);
+  });
 }
 
 export interface OtherMatchItem {
@@ -604,6 +1302,7 @@ export function simulateOtherMatchesForDate(
     false,
     teams
   );
+  let simulatedAny = false;
   for (const m of others) {
     if (playedResults.has(m.id)) continue;
     const homeGoals = Math.floor(Math.random() * 4);
@@ -612,8 +1311,11 @@ export function simulateOtherMatchesForDate(
       comp: "league",
       homeClub: m.home,
       awayClub: m.away,
+      notify: false,
     });
+    simulatedAny = true;
   }
+  if (simulatedAny) notifyLeagueStandingsUpdated();
 }
 
 export function rebuildLeagueStandingsFromResults(

@@ -9,7 +9,7 @@ export function ShortlistView() {
         {t.scoutShortlist ?? "Shortlist"}
       </h2>
       <p className="text-xs text-ink-muted">
-        Your transfer shortlist is currently empty.
+        {t.scoutShortlistEmpty ?? "Your scouting shortlist will appear here."}
       </p>
     </section>
   );

@@ -2,9 +2,14 @@ import { useState, useMemo, useEffect } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
 import {
   generateLeagueFixtures,
+  getSeasonEndDate,
   getSeasonStartYear,
   recordFixtureResult,
+  simulateBackgroundLeagueMatchesForDate,
+  simulateBackgroundLeaguePlayoffMatchesForDate,
+  simulateOtherPlayoffMatchesForDate,
   simulateOtherMatchesForDate,
+  type BackgroundLeagueRoster,
   type FixtureComp,
   type FixtureItem,
   type FixtureStatus,
@@ -38,8 +43,10 @@ interface FixturesTabProps {
     stadium_name?: string;
   } | null;
   leagueTeams?: string[];
+  backgroundLeagueRosters: BackgroundLeagueRoster[];
   cupTeamRoster: CupDrawTeamRosterEntry[];
   currentDate?: string;
+  endOfSeasonDate?: string;
   onDateChange?: (date: string) => void;
   cupScheduleTarget?: CupScheduleSelection | null;
 }
@@ -47,8 +54,10 @@ interface FixturesTabProps {
 export function FixturesTab({
   team,
   leagueTeams,
+  backgroundLeagueRosters,
   cupTeamRoster,
   currentDate: controlledDate,
+  endOfSeasonDate: controlledEndOfSeasonDate,
   onDateChange,
   cupScheduleTarget,
 }: FixturesTabProps) {
@@ -70,6 +79,9 @@ export function FixturesTab({
   const [skippingTo, setSkippingTo] = useState<string | null>(null);
   const [calendarFocusDate, setCalendarFocusDate] = useState<string | undefined>();
   const currentDate = controlledDate ?? localDate;
+  const endOfSeasonDate =
+    controlledEndOfSeasonDate ??
+    getSeasonEndDate(getSeasonStartYear(currentDate));
   const setCurrentDate = (date: string) => {
     setLocalDate(date);
     onDateChange?.(date);
@@ -209,9 +221,9 @@ export function FixturesTab({
       showToast(
         competitionIds.length === 0
           ? dictionary.skipCupDrawingCleared ??
-              "Preferensi otomatis lewati undian dinonaktifkan."
+              "Automatic skip-draw preferences disabled."
           : (dictionary.skipCupDrawingSaved ??
-              "Preferensi lewati undian otomatis berhasil disimpan.")
+              "Automatic skip-draw preferences saved.")
       );
     } catch (error: unknown) {
       console.error("Could not save cup draw preferences.", error);
@@ -220,7 +232,7 @@ export function FixturesTab({
         error instanceof Error
           ? error.message
           : dictionary.skipCupDrawingSaveError ??
-              "Preferensi lewati undian gagal disimpan."
+              "Could not save skip-draw preferences."
       );
     }
   };
@@ -294,6 +306,24 @@ export function FixturesTab({
           );
         }
       }
+      simulateOtherPlayoffMatchesForDate(
+        currentDate,
+        team?.league ?? "Premier League",
+        leagueTeams ?? [],
+        userClubName
+      );
+      simulateBackgroundLeagueMatchesForDate(
+        currentDate,
+        getSeasonStartYear(currentDate),
+        backgroundLeagueRosters,
+        team?.league ?? "Premier League"
+      );
+      simulateBackgroundLeaguePlayoffMatchesForDate(
+        currentDate,
+        getSeasonStartYear(currentDate),
+        backgroundLeagueRosters,
+        team?.league ?? "Premier League"
+      );
       if (todaysUnplayed.length > 0) {
         setResultsVersion((v) => v + 1);
       }
@@ -324,6 +354,9 @@ export function FixturesTab({
     currentDate,
     fixtures,
     userClubName,
+    team?.league,
+    leagueTeams,
+    backgroundLeagueRosters,
     cupDrawEvents,
     cupTeamRoster,
     autoSkipVersion,
@@ -340,11 +373,11 @@ export function FixturesTab({
   };
 
   const subTabs: { key: FixturesSubTab; label: string }[] = [
-    { key: "all", label: "All Competitions" },
-    { key: "league", label: "League Schedule" },
-    { key: "cup", label: "Cup & Brackets" },
-    { key: "results", label: "Results & Archive" },
-    { key: "congestion", label: "Fixture Congestion" },
+    { key: "all", label: (t as unknown as Record<string, string>).allCompetitions ?? "All Competitions" },
+    { key: "league", label: (t as unknown as Record<string, string>).leagueSchedule ?? "League Schedule" },
+    { key: "cup", label: (t as unknown as Record<string, string>).cupAndBrackets ?? "Cup & Brackets" },
+    { key: "results", label: (t as unknown as Record<string, string>).resultsArchive ?? "Results & Archive" },
+    { key: "congestion", label: (t as unknown as Record<string, string>).fixtureCongestion ?? "Fixture Congestion" },
   ];
 
   return (
@@ -357,7 +390,7 @@ export function FixturesTab({
         <div className="flex items-center gap-4">
           <div className="rounded-menu bg-accent/15 px-3 py-2 text-center">
             <div className="text-[10px] font-bold uppercase text-accent-bright">
-              Next Match
+              {(t as unknown as Record<string, string>).nextMatch ?? "Next Match"}
             </div>
             <div className="tabular text-lg font-extrabold text-ink">
               {nextMatch.daysFromNow}d
@@ -365,10 +398,15 @@ export function FixturesTab({
           </div>
           <div>
             <div className="text-[11px] font-semibold text-accent-bright">
-              {nextMatch.compName} · {nextMatch.date} · {nextMatch.weather}
+              {nextMatch.compName} · {nextMatch.date} · {nextMatch.weather.replace(
+                /^Clear(?=\s|$)/,
+                (t as unknown as Record<string, string>).weatherClear ?? "Clear"
+              )}
             </div>
             <div className="mt-0.5 text-base font-extrabold text-ink">
-              {nextMatch.venue === "H" ? "Home" : "Away"} vs {nextMatch.opponent}
+              {nextMatch.venue === "H"
+                ? (t as unknown as Record<string, string>).fixtureHome ?? "Home"
+                : (t as unknown as Record<string, string>).fixtureAway ?? "Away"} vs {nextMatch.opponent}
             </div>
           </div>
         </div>
@@ -378,7 +416,7 @@ export function FixturesTab({
             onClick={() => setShowMatchweeks(true)}
             className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent"
           >
-            Jadwal Pekan
+            {(t as unknown as Record<string, string>).jadwalPekan ?? "Matchweek Schedule"}
           </button>
           {cupDrawEvents.length > 0 && (
             <button
@@ -387,7 +425,7 @@ export function FixturesTab({
               className="cursor-pointer rounded-menu border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:border-cyan-400"
             >
               {(t as unknown as Record<string, string>).skipCupDraw ??
-                "Lewati Undian"}
+                "Skip Drawing"}
             </button>
           )}
           <button
@@ -395,14 +433,17 @@ export function FixturesTab({
             onClick={() => setBriefingFixture(nextMatch)}
             className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent"
           >
-            Preview Briefing
+            {(t as unknown as Record<string, string>).previewBriefing ?? "Preview Briefing"}
           </button>
           <button
             type="button"
-            onClick={() => showToast(`Opened Match Prep for vs ${nextMatch.opponent}`)}
+            onClick={() =>             showToast(
+              ((t as unknown as Record<string, string>).matchPrepToast ??
+                "Opened Match Prep for vs {club}").replace("{club}", nextMatch.opponent)
+            )}
             className="cursor-pointer rounded-menu bg-accent px-3.5 py-1.5 text-xs font-bold text-white hover:bg-accent-bright"
           >
-            Match Prep / Tactics
+            {(t as unknown as Record<string, string>).matchPrep ?? "Match Prep / Tactics"}
           </button>
         </div>
       </div>
@@ -452,6 +493,7 @@ export function FixturesTab({
           cupDrawEvents={cupDrawEvents}
           rotateIds={rotateIds}
           currentDate={currentDate}
+          endOfSeasonDate={endOfSeasonDate}
           viewDate={calendarFocusDate}
           onSelectDate={(dateStr) => setSkipTargetDate(dateStr)}
           onSelectFixture={(f) =>
@@ -480,7 +522,7 @@ export function FixturesTab({
             }}
             className="mt-1 w-full cursor-pointer rounded px-2.5 py-1.5 text-left font-semibold text-ink hover:bg-elevated"
           >
-            Preview Briefing
+            {(t as unknown as Record<string, string>).contextPreviewBriefing ?? "Preview Briefing"}
           </button>
           <button
             type="button"
@@ -491,7 +533,7 @@ export function FixturesTab({
             }}
             className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left text-ink-muted hover:bg-elevated hover:text-ink"
           >
-            Send Reserves / Rotate XI
+            {(t as unknown as Record<string, string>).contextRotateXI ?? "Send Reserves / Rotate XI"}
           </button>
           {contextMenu.fixture.status === "played" && (
             <button
@@ -502,18 +544,24 @@ export function FixturesTab({
               }}
               className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left text-ink-muted hover:bg-elevated hover:text-ink"
             >
-              Inspect Match Report
+              {(t as unknown as Record<string, string>).contextMatchReport ?? "Inspect Match Report"}
             </button>
           )}
           <button
             type="button"
             onClick={() => {
-              showToast(`Loaded Tactics Plan for vs ${contextMenu.fixture.opponent}`);
+              showToast(
+                ((t as unknown as Record<string, string>).tacticsPlanLoaded ??
+                  "Loaded tactics plan for vs {club}").replace(
+                  "{club}",
+                  contextMenu.fixture.opponent
+                )
+              );
               setContextMenu(null);
             }}
             className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left font-semibold text-accent-bright hover:bg-elevated"
           >
-            Jump to Tactics
+            {(t as unknown as Record<string, string>).contextTactics ?? "Jump to Tactics"}
           </button>
         </div>
       )}
@@ -522,7 +570,12 @@ export function FixturesTab({
         <FixtureBriefingModal
           fixture={briefingFixture}
           onClose={() => setBriefingFixture(null)}
-          onJumpToTactics={(f) => showToast(`Loaded Tactics Plan for vs ${f.opponent}`)}
+          onJumpToTactics={(f) =>
+            showToast(
+              ((t as unknown as Record<string, string>).tacticsPlanLoaded ??
+                "Loaded tactics plan for vs {club}").replace("{club}", f.opponent)
+            )
+          }
         />
       )}
 
@@ -534,8 +587,12 @@ export function FixturesTab({
       )}
 
       {skipTargetDate && (() => {
+        const effectiveTargetDate =
+          skipTargetDate > endOfSeasonDate
+            ? endOfSeasonDate
+            : skipTargetDate;
         const skippedMatches = fixtures.filter(
-          (f) => f.status !== "played" && f.date < skipTargetDate
+          (f) => f.status !== "played" && f.date < effectiveTargetDate
         );
         const autoSkipCompetitions = new Set(
           getCupDrawAutoSkipCompetitions()
@@ -543,20 +600,22 @@ export function FixturesTab({
         const skippedDrawEvents = cupDrawEvents.filter(
           (event) =>
             event.date > currentDate &&
-            event.date <= skipTargetDate &&
+            event.date <= effectiveTargetDate &&
             !autoSkipCompetitions.has(event.competitionId) &&
             !isCupDrawCompleted(event)
         );
         return (
           <SkipToDateModal
             currentDate={currentDate}
-            targetDate={skipTargetDate}
+            targetDate={effectiveTargetDate}
             skippedMatches={skippedMatches}
             drawEvents={skippedDrawEvents}
             onCancel={() => setSkipTargetDate(null)}
             onConfirm={(target) => {
               setSkipTargetDate(null);
-              setSkippingTo(target);
+              setSkippingTo(
+                target > endOfSeasonDate ? endOfSeasonDate : target
+              );
             }}
           />
         );

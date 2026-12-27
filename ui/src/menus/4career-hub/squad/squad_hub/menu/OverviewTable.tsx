@@ -147,7 +147,7 @@ export function OverviewTable({
                   <svg
                     viewBox="0 0 22 22"
                     className="inline-block h-5 w-5 -rotate-90"
-                    aria-label={`Stamina ${stamina}%`}
+                    aria-label={`${t.colStamina ?? "Stamina"} ${stamina}%`}
                   >
                     <title>{stamina}%</title>
                     <circle

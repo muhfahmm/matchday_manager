@@ -234,6 +234,7 @@ async function createCareerSave(pool, { clubId, managerName, gameDate, seed }) {
 }
 
 async function getCareerTeams(pool, saveId) {
+  await rebalanceRegionalCareerDivisions(pool, saveId);
   const [rows] = await pool.query(
     `SELECT l.*, c.league AS career_league, c.tier AS career_tier,
             c.region AS career_region, c.target_tier7_pool AS career_target_tier7_pool,
@@ -254,6 +255,149 @@ async function getCareerTeams(pool, saveId) {
   }));
 }
 
+async function getSeasonMovements(pool, { saveId, seasonYear }) {
+  if (!saveId || !Number.isInteger(seasonYear)) {
+    throw new Error("Save ID and season year are required.");
+  }
+  let [rows] = await pool.query(
+    `SELECT m.team_id, m.season_year, m.from_league, m.to_league,
+            m.movement, m.position, m.reason, l.club_name
+     FROM tb_season_movements m
+     JOIN tb_league l ON l.id = m.team_id
+     WHERE m.save_id = ? AND m.season_year = ?
+     ORDER BY m.from_league, m.position`,
+    [saveId, seasonYear]
+  );
+  if (rows.length === 0) {
+    [rows] = await pool.query(
+      `SELECT m.team_id, m.season_year, m.from_league, m.to_league,
+              m.movement, m.position, m.reason, l.club_name
+       FROM tb_season_movements m
+       JOIN tb_league l ON l.id = m.team_id
+       WHERE m.save_id = ? AND m.season_year <= ?
+       ORDER BY m.season_year DESC, m.from_league, m.position`,
+      [saveId, seasonYear]
+    );
+    if (rows.length > 0) {
+      const latestSeason = rows[0].season_year;
+      rows = rows.filter((row) => row.season_year === latestSeason);
+    }
+  }
+  return rows;
+}
+
+async function rebalanceRegionalCareerDivisions(pool, saveId) {
+  const [rows] = await pool.query(
+    `SELECT c.team_id, c.league, c.region, l.based_city
+     FROM tb_career_league_teams c
+     JOIN tb_league l ON l.id = c.team_id
+     WHERE c.save_id = ?
+       AND c.league IN ('National League North', 'National League South')`,
+    [saveId]
+  );
+  const north = rows.filter((row) => row.league === "National League North");
+  const south = rows.filter((row) => row.league === "National League South");
+  if (north.length + south.length !== 48) return;
+
+  const [latest] = await pool.query(
+    `SELECT MAX(season_year) AS season_year
+     FROM tb_season_movements
+     WHERE save_id = ?`,
+    [saveId]
+  );
+  const seasonYear = latest[0]?.season_year;
+  if (!seasonYear) return;
+  const [relegated] = await pool.query(
+    `SELECT m.team_id, m.to_league, l.based_city
+     FROM tb_season_movements m
+     JOIN tb_league l ON l.id = m.team_id
+     WHERE m.save_id = ?
+       AND m.season_year = ?
+       AND m.from_league = 'National League'
+       AND m.movement = 'relegation'
+     ORDER BY m.position`,
+    [saveId, seasonYear]
+  );
+  if (relegated.length !== 4) return;
+
+  const southCities = new Set(["tamworth", "solihull"]);
+  const preferredSouth = relegated.filter((team) =>
+    southCities.has(normalizeCity(team.based_city))
+  );
+  const southTeamIds = new Set(
+    (preferredSouth.length === 2 ? preferredSouth : relegated.slice(0, 2))
+      .map((team) => team.team_id)
+  );
+  const relegatedTeamIds = new Set(relegated.map((team) => team.team_id));
+
+  for (const team of relegated) {
+    const moveToSouth = southTeamIds.has(team.team_id);
+    await pool.query(
+      `UPDATE tb_career_league_teams
+       SET league = ?, tier = 6, region = ?
+       WHERE save_id = ? AND team_id = ?`,
+      [
+        moveToSouth ? "National League South" : "National League North",
+        moveToSouth ? "SOUTH" : "NORTH",
+        saveId,
+        team.team_id,
+      ]
+    );
+  }
+
+  const [balancedRows] = await pool.query(
+    `SELECT c.team_id, c.league
+     FROM tb_career_league_teams c
+     WHERE c.save_id = ?
+       AND c.league IN ('National League North', 'National League South')`,
+    [saveId]
+  );
+  let northCount = balancedRows.filter(
+    (row) => row.league === "National League North"
+  ).length;
+  let southCount = balancedRows.filter(
+    (row) => row.league === "National League South"
+  ).length;
+
+  if (northCount > 24) {
+    const candidates = balancedRows
+      .filter(
+        (row) =>
+          row.league === "National League North" &&
+          !relegatedTeamIds.has(row.team_id)
+      )
+      .slice(0, northCount - 24);
+    for (const team of candidates) {
+      await pool.query(
+        `UPDATE tb_career_league_teams
+         SET league = 'National League South', region = 'SOUTH'
+         WHERE save_id = ? AND team_id = ?`,
+        [saveId, team.team_id]
+      );
+      northCount -= 1;
+      southCount += 1;
+    }
+  } else if (southCount > 24) {
+    const candidates = balancedRows
+      .filter(
+        (row) =>
+          row.league === "National League South" &&
+          !relegatedTeamIds.has(row.team_id)
+      )
+      .slice(0, southCount - 24);
+    for (const team of candidates) {
+      await pool.query(
+        `UPDATE tb_career_league_teams
+         SET league = 'National League North', region = 'NORTH'
+         WHERE save_id = ? AND team_id = ?`,
+        [saveId, team.team_id]
+      );
+      northCount += 1;
+      southCount -= 1;
+    }
+  }
+}
+
 function validateSeasonPayload({ seasonYear, standings, playoffTies, movements }) {
   if (!Number.isInteger(seasonYear) || seasonYear < 1900) {
     throw new Error("Season year must be a valid integer.");
@@ -267,10 +411,13 @@ function validateSeasonPayload({ seasonYear, standings, playoffTies, movements }
       throw new Error(`Team ${movement.teamId} has multiple season movements.`);
     }
     movedTeamIds.add(movement.teamId);
-    getLeagueDescriptor(movement.fromLeague);
+    const from = getLeagueDescriptor(movement.fromLeague);
     getLeagueDescriptor(movement.toLeague);
     if (!["promotion", "relegation"].includes(movement.movement)) {
       throw new Error(`Invalid movement type for team ${movement.teamId}.`);
+    }
+    if (movement.movement === "relegation" && from.tier >= 6) {
+      throw new Error(`${from.name} is in the lowest active tier and cannot relegate.`);
     }
   }
 }
@@ -328,6 +475,40 @@ async function applySeasonTransition(pool, payload) {
       if (rosterLeagueById.get(movement.teamId) !== from.name) {
         throw new Error(
           `Team ${movement.teamId} no longer belongs to ${from.name}.`
+        );
+      }
+    }
+
+    const projectedLeagueCounts = new Map();
+    for (const league of rosterLeagueById.values()) {
+      projectedLeagueCounts.set(league, (projectedLeagueCounts.get(league) || 0) + 1);
+    }
+    for (const movement of movements) {
+      const from = getLeagueDescriptor(movement.fromLeague);
+      const to = getLeagueDescriptor(movement.toLeague);
+      projectedLeagueCounts.set(
+        from.name,
+        (projectedLeagueCounts.get(from.name) || 0) - 1
+      );
+      projectedLeagueCounts.set(
+        to.name,
+        (projectedLeagueCounts.get(to.name) || 0) + 1
+      );
+    }
+    const standardDivisionCounts = {
+      "Premier League": 20,
+      "EFL Championship": 24,
+      "EFL League One": 24,
+      "EFL League Two": 24,
+      "National League": 24,
+      "National League North": 24,
+      "National League South": 24,
+    };
+    for (const [league, expected] of Object.entries(standardDivisionCounts)) {
+      const actual = projectedLeagueCounts.get(league) || 0;
+      if (actual !== expected) {
+        throw new Error(
+          `${league} would have ${actual} clubs after season transition; expected ${expected}.`
         );
       }
     }
@@ -433,5 +614,6 @@ module.exports = {
   ensurePromotionRelegationSchema,
   createCareerSave,
   getCareerTeams,
+  getSeasonMovements,
   applySeasonTransition,
 };

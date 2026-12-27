@@ -15,6 +15,71 @@ interface TacticsTabProps {
   onlyTeamInstructions?: boolean;
 }
 
+const INSTRUCTION_LABEL_KEYS: Record<string, string> = {
+  Narrow: "instructionNarrow",
+  Standard: "instructionStandard",
+  Wide: "instructionWide",
+  Patient: "instructionPatient",
+  High: "instructionHigh",
+  Shorter: "instructionShorter",
+  Direct: "instructionDirect",
+  Mixed: "instructionMixed",
+  "Counter-Press": "instructionCounterPress",
+  Regroup: "instructionRegroup",
+  Low: "instructionLow",
+  "Play Out From Defence": "instructionPlayOutFromDefence",
+  "Be More Expressive": "instructionMoreExpressive",
+  "Be More Disciplined": "instructionMoreDisciplined",
+  "Focus Middle": "instructionFocusMiddle",
+  Balanced: "instructionBalanced",
+  Underlap: "instructionUnderlap",
+  Overlap: "instructionOverlap",
+  "Low Cutbacks": "instructionLowCutbacks",
+  "Whipped/Byline Crosses": "instructionWhippedCrosses",
+  "Counter-Attack": "instructionCounterAttack",
+  "Hold Shape": "instructionHoldShape",
+  Medium: "instructionMedium",
+  "Focus Left": "instructionFocusLeft",
+  "Focus Right": "instructionFocusRight",
+  "Focus Wings": "instructionFocusWings",
+};
+
+const ROLE_LABEL_KEYS: Record<string, string> = {
+  "Sweeper Keeper": "roleSweeperKeeper",
+  "Traditional GK": "roleTraditionalGoalkeeper",
+  "Ball-Playing CB": "roleBallPlayingCentreBack",
+  "Stopper / Aggressive CB": "roleStopperCentreBack",
+  "Cover CB": "roleCoverCentreBack",
+  "Attacking Wingback / Overlap FB": "roleAttackingWingback",
+  "Inverted Fullback (IWB)": "roleInvertedFullback",
+  "Defensive FB": "roleDefensiveFullback",
+  "Anchor / Destroyer": "roleAnchor",
+  "Deep-Lying Playmaker (DLP)": "roleDeepLyingPlaymaker",
+  "Half-Back": "roleHalfBack",
+  "Box-to-Box (B2B)": "roleBoxToBox",
+  Mezzala: "roleMezzala",
+  Carrilero: "roleCarrilero",
+  "Inside Forward / Inverted Winger": "roleInsideForward",
+  "Traditional Touchline Winger": "roleTraditionalWinger",
+  "Shadow Striker / Raumdeuter": "roleShadowStriker",
+  "Advanced Forward (AF)": "roleAdvancedForward",
+  "False 9 / Deep-Lying Forward": "roleFalseNine",
+  "Target Man": "roleTargetMan",
+};
+
+function localizedInstructionOption(
+  option: string,
+  translations: Record<string, string>
+): string {
+  const key = INSTRUCTION_LABEL_KEYS[option];
+  return key ? translations[key] ?? option : option;
+}
+
+function localizedRole(role: string, translations: Record<string, string>): string {
+  const key = ROLE_LABEL_KEYS[role];
+  return key ? translations[key] ?? role : role;
+}
+
 type TacticsSubTab =
   | "pitch"
   | "team"
@@ -26,7 +91,7 @@ type TacticsSubTab =
 interface TacticalPreset {
   id: string;
   label: string;
-  familiarityDelta: string;
+  familiarityDeltaKey: string;
   tradeOffs: [string, string];
   settings: TeamInstructions;
 }
@@ -35,8 +100,8 @@ const TACTICAL_PRESETS: TacticalPreset[] = [
   {
     id: "tiki-taka",
     label: "Tiki-Taka / Positional Play",
-    familiarityDelta: "Familiarity 78% → 72%",
-    tradeOffs: ["Rentan terhadap counter-attack cepat di belakang garis", "Membutuhkan stamina & teknik passing tinggi"],
+    familiarityDeltaKey: "presetTikiDelta",
+    tradeOffs: ["", ""],
     settings: {
       width: "Narrow",
       tempo: "Patient",
@@ -55,8 +120,8 @@ const TACTICAL_PRESETS: TacticalPreset[] = [
   {
     id: "gegenpress",
     label: "Gegenpress",
-    familiarityDelta: "Familiarity 74% → 68%",
-    tradeOffs: ["Konsumsi stamina pemain sangat tinggi", "Ruang di belakang bek sayap mudah dieksploitasi"],
+    familiarityDeltaKey: "presetGegenpressDelta",
+    tradeOffs: ["", ""],
     settings: {
       width: "Standard",
       tempo: "High",
@@ -75,8 +140,8 @@ const TACTICAL_PRESETS: TacticalPreset[] = [
   {
     id: "vertical-tiki-taka",
     label: "Vertical Tiki-Taka",
-    familiarityDelta: "Familiarity 74% → 66%",
-    tradeOffs: ["Risiko kehilangan bola lebih besar di half-space", "Menuntut pergerakan off-the-ball yang konstan"],
+    familiarityDeltaKey: "presetVerticalDelta",
+    tradeOffs: ["", ""],
     settings: {
       width: "Narrow",
       tempo: "High",
@@ -95,8 +160,8 @@ const TACTICAL_PRESETS: TacticalPreset[] = [
   {
     id: "control-possession",
     label: "Control Possession",
-    familiarityDelta: "Familiarity 74% → 71%",
-    tradeOffs: ["Peluang gol bisa melambat melawan low block", "Kurang agresif saat transisi positif"],
+    familiarityDeltaKey: "presetControlDelta",
+    tradeOffs: ["", ""],
     settings: {
       width: "Wide",
       tempo: "Patient",
@@ -115,8 +180,8 @@ const TACTICAL_PRESETS: TacticalPreset[] = [
   {
     id: "direct-counter",
     label: "Direct Counter / Park & Hit",
-    familiarityDelta: "Familiarity 74% → 61%",
-    tradeOffs: ["Penguasaan bola rendah, tekanan konstan di kotak penalti", "Bergantung pada kecepatan penyerang saat transisi"],
+    familiarityDeltaKey: "presetDirectDelta",
+    tradeOffs: ["", ""],
     settings: {
       width: "Standard",
       tempo: "High",
@@ -135,8 +200,8 @@ const TACTICAL_PRESETS: TacticalPreset[] = [
   {
     id: "catenaccio",
     label: "Catenaccio / Mid-Low Block",
-    familiarityDelta: "Familiarity 74% → 63%",
-    tradeOffs: ["Kreativitas serangan terbatas", "Sulit mengejar ketertinggalan jika kebobolan lebih dulu"],
+    familiarityDeltaKey: "presetCatenaccioDelta",
+    tradeOffs: ["", ""],
     settings: {
       width: "Narrow",
       tempo: "Patient",
@@ -265,6 +330,19 @@ export function TacticsTab({
 }: TacticsTabProps) {
   const t = useTranslation("career-hub");
   const tt = t.tacticsTab;
+  const tacticTranslations = tt as unknown as Record<string, string>;
+  const presetLabel = (presetId: string): string => {
+    const dict = tacticTranslations;
+    const keys: Record<string,string> = {
+      "tiki-taka": dict.presetTikiLabel,
+      gegenpress: dict.presetGegenpressLabel,
+      "vertical-tiki-taka": dict.presetVerticalLabel,
+      "control-possession": dict.presetControlLabel,
+      "direct-counter": dict.presetDirectLabel,
+      catenaccio: dict.presetCatenaccioLabel,
+    };
+    return keys[presetId] ?? presetId;
+  };
   const [subTab, setSubTab] = useState<TacticsSubTab>(onlyTeamInstructions ? "team" : "pitch");
   const [formation, setFormation] = useState(
     FORMATIONS[defaultFormation] ? defaultFormation : "4-2-3-1"
@@ -306,7 +384,7 @@ export function TacticsTab({
   const activeStylePreset =
     TACTICAL_PRESETS.find((preset) =>
       (Object.keys(preset.settings) as (keyof TeamInstructions)[]).every((key) => preset.settings[key] === instructions[key])
-    )?.id ?? "Custom / Modified";
+    )?.id ?? "custom";
 
   const applyPreset = (preset: TacticalPreset) => {
     const s = preset.settings;
@@ -330,7 +408,7 @@ export function TacticsTab({
 
   // Player instruction overrides
   const [playerOverrides, setPlayerOverrides] = useState<Record<number, string[]>>({});
-  const [activePreset, setActivePreset] = useState("Main Plan");
+  const [activePreset, setActivePreset] = useState("mainPlan");
 
   const slots = FORMATIONS[formation] ?? FORMATIONS["4-2-3-1"];
 
@@ -839,10 +917,12 @@ export function TacticsTab({
           <div className="rounded-menu border border-hairline bg-surface p-3 text-xs">
             <div className="mb-2 flex items-center justify-between">
               <span className="font-bold uppercase tracking-wider text-ink-muted">
-                Tactical Style Presets
+                {tacticTranslations.tacticalStylePresets ?? "Tactical Style Presets"}
               </span>
               <span className="rounded bg-elevated px-2 py-0.5 text-[11px] font-semibold text-accent-bright">
-                Active: {TACTICAL_PRESETS.find((p) => p.id === activeStylePreset)?.label ?? activeStylePreset}
+                {tacticTranslations.activeLabel ?? "Active"}: {activeStylePreset === "custom"
+                  ? tacticTranslations.customModified ?? "Custom / Modified"
+                  : presetLabel(activeStylePreset)}
               </span>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -862,13 +942,13 @@ export function TacticsTab({
                         : "border-hairline bg-elevated text-ink-muted hover:border-accent hover:text-ink"
                     }`}
                   >
-                    {preset.label}
+                    {presetLabel(preset.id)}
                   </button>
                 );
               })}
-              {activeStylePreset === "Custom / Modified" && (
+              {activeStylePreset === "custom" && (
                 <span className="rounded-menu border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 font-semibold text-amber-300">
-                  Custom / Modified
+                  {(tt as unknown as Record<string,string>).customModified ?? "Custom / Modified"}
                 </span>
               )}
             </div>
@@ -877,13 +957,25 @@ export function TacticsTab({
               <div className="mt-3 flex flex-col justify-between gap-3 rounded-menu border border-accent/40 bg-elevated p-3 md:flex-row md:items-center">
                 <div className="flex flex-col gap-1">
                   <div className="flex items-center gap-2">
-                    <span className="font-bold text-ink">{pendingStylePreset.label}</span>
+                    <span className="font-bold text-ink">{presetLabel(pendingStylePreset.id)}</span>
                     <span className="rounded bg-surface px-2 py-0.5 text-[11px] font-semibold text-amber-300">
-                      {pendingStylePreset.familiarityDelta}
+                      {tacticTranslations[pendingStylePreset.familiarityDeltaKey] ?? ""}
                     </span>
                   </div>
                   <ul className="list-inside list-disc text-[11px] text-ink-muted">
-                    {pendingStylePreset.tradeOffs.map((tItem) => (
+                    {[
+                      pendingStylePreset.id === "tiki-taka"
+                        ? [(tt as unknown as Record<string,string>).presetTiki1, (tt as unknown as Record<string,string>).presetTiki2]
+                        : pendingStylePreset.id === "gegenpress"
+                        ? [(tt as unknown as Record<string,string>).presetGegenpress1, (tt as unknown as Record<string,string>).presetGegenpress2]
+                        : pendingStylePreset.id === "vertical-tiki-taka"
+                        ? [(tt as unknown as Record<string,string>).presetVertical1, (tt as unknown as Record<string,string>).presetVertical2]
+                        : pendingStylePreset.id === "control-possession"
+                        ? [(tt as unknown as Record<string,string>).presetControl1, (tt as unknown as Record<string,string>).presetControl2]
+                        : pendingStylePreset.id === "direct-counter"
+                        ? [(tt as unknown as Record<string,string>).presetDirect1, (tt as unknown as Record<string,string>).presetDirect2]
+                        : [(tt as unknown as Record<string,string>).presetCatenaccio1, (tt as unknown as Record<string,string>).presetCatenaccio2],
+                    ].flat().filter(Boolean).map((tItem) => (
                       <li key={tItem}>{tItem}</li>
                     ))}
                   </ul>
@@ -894,14 +986,14 @@ export function TacticsTab({
                     onClick={() => setPendingStylePreset(null)}
                     className="cursor-pointer rounded-menu border border-hairline bg-surface px-3 py-1.5 font-semibold text-ink-muted hover:text-ink"
                   >
-                    Cancel
+                    {tacticTranslations.cancel ?? "Cancel"}
                   </button>
                   <button
                     type="button"
                     onClick={() => applyPreset(pendingStylePreset)}
                     className="cursor-pointer rounded-menu bg-accent px-3 py-1.5 font-semibold text-white hover:opacity-90"
                   >
-                    Apply Preset
+                    {(tt as unknown as Record<string,string>).applyPreset ?? "Apply Preset"}
                   </button>
                 </div>
               </div>
@@ -910,58 +1002,58 @@ export function TacticsTab({
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <div className="rounded-menu border border-hairline bg-surface p-4 text-xs">
-            <h3 className="mb-3 font-bold text-accent-bright">In Possession</h3>
+            <h3 className="mb-3 font-bold text-accent-bright">{(tt as unknown as Record<string,string>).inPossession ?? "In Possession"}</h3>
             <div className="flex flex-col gap-3">
               <div>
-                <span className="mb-1 block text-ink-muted">Attacking Width</span>
+                <span className="mb-1 block text-ink-muted">{(tt as unknown as Record<string,string>).attackingWidth ?? "Attacking Width"}</span>
                 <select
                   value={width}
                   onChange={(e) => { setWidth(e.target.value); }}
                   className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
                 >
                   {INSTRUCTION_OPTIONS.width.map((option) => (
-                    <option key={option}>{option}</option>
+                    <option key={option} value={option}>{localizedInstructionOption(option, tacticTranslations)}</option>
                   ))}
                 </select>
               </div>
               <div>
-                <span className="mb-1 block text-ink-muted">Tempo</span>
+                <span className="mb-1 block text-ink-muted">{(tt as unknown as Record<string,string>).tempo ?? "Tempo"}</span>
                 <select
                   value={tempo}
                   onChange={(e) => { setTempo(e.target.value); }}
                   className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
                 >
                   {INSTRUCTION_OPTIONS.tempo.map((option) => (
-                    <option key={option}>{option}</option>
+                    <option key={option} value={option}>{localizedInstructionOption(option, tacticTranslations)}</option>
                   ))}
                 </select>
               </div>
               <div>
-                <span className="mb-1 block text-ink-muted">Passing Directness</span>
+                <span className="mb-1 block text-ink-muted">{(tt as unknown as Record<string,string>).passingDirectness ?? "Passing Directness"}</span>
                 <select
                   value={passing}
                   onChange={(e) => { setPassing(e.target.value); }}
                   className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
                 >
                   {INSTRUCTION_OPTIONS.passing.map((option) => (
-                    <option key={option}>{option}</option>
+                    <option key={option} value={option}>{localizedInstructionOption(option, tacticTranslations)}</option>
                   ))}
                 </select>
               </div>
               <div>
-                <span className="mb-1 block text-ink-muted">Build-Up / Distribution</span>
+                <span className="mb-1 block text-ink-muted">{(tt as unknown as Record<string,string>).buildUpDistribution ?? "Build-Up / Distribution"}</span>
                 <select
                   value={buildUp}
                   onChange={(e) => { setBuildUp(e.target.value); }}
                   className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
                 >
                   {INSTRUCTION_OPTIONS.buildUp.map((option) => (
-                    <option key={option}>{option}</option>
+                    <option key={option} value={option}>{localizedInstructionOption(option, tacticTranslations)}</option>
                   ))}
                 </select>
               </div>
               <div>
-                <span className="mb-1 block text-ink-muted">Passing Focus / Risk</span>
+                <span className="mb-1 block text-ink-muted">{(tt as unknown as Record<string,string>).passingRisk ?? "Passing Focus / Risk"}</span>
                 <div className="mb-2 flex flex-wrap gap-2">
                   <button
                     type="button"
@@ -972,7 +1064,7 @@ export function TacticsTab({
                         : "border-hairline bg-elevated text-ink-muted hover:border-accent"
                     }`}
                   >
-                    Work Ball Into Box
+                    {(tt as unknown as Record<string,string>).workBallIntoBox ?? "Work Ball Into Box"}
                   </button>
                   <button
                     type="button"
@@ -983,7 +1075,7 @@ export function TacticsTab({
                         : "border-hairline bg-elevated text-ink-muted hover:border-accent"
                     }`}
                   >
-                    Shoot On Sight
+                    {(tt as unknown as Record<string,string>).shootOnSight ?? "Shoot On Sight"}
                   </button>
                 </div>
                 <select
@@ -992,12 +1084,12 @@ export function TacticsTab({
                   className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
                 >
                   {INSTRUCTION_OPTIONS.creativity.map((option) => (
-                    <option key={option}>{option}</option>
+                    <option key={option} value={option}>{localizedInstructionOption(option, tacticTranslations)}</option>
                   ))}
                 </select>
               </div>
               <div>
-                <span className="mb-1 block text-ink-muted">Attacking Area</span>
+                <span className="mb-1 block text-ink-muted">{(tt as unknown as Record<string,string>).attackingArea ?? "Attacking Area"}</span>
                 <div className="grid grid-cols-2 gap-2">
                   <select
                     value={attackingArea}
@@ -1005,7 +1097,7 @@ export function TacticsTab({
                     className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
                   >
                     {INSTRUCTION_OPTIONS.attackingArea.map((option) => (
-                    <option key={option}>{option}</option>
+                    <option key={option} value={option}>{localizedInstructionOption(option, tacticTranslations)}</option>
                   ))}
                   </select>
                   <select
@@ -1014,20 +1106,20 @@ export function TacticsTab({
                     className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
                   >
                     {INSTRUCTION_OPTIONS.flankRun.map((option) => (
-                    <option key={option}>{option}</option>
+                    <option key={option} value={option}>{localizedInstructionOption(option, tacticTranslations)}</option>
                   ))}
                   </select>
                 </div>
               </div>
               <div>
-                <span className="mb-1 block text-ink-muted">Final Third Delivery</span>
+                <span className="mb-1 block text-ink-muted">{(tt as unknown as Record<string,string>).finalThirdDelivery ?? "Final Third Delivery"}</span>
                 <select
                   value={finalThirdDelivery}
                   onChange={(e) => { setFinalThirdDelivery(e.target.value); }}
                   className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
                 >
                   {INSTRUCTION_OPTIONS.finalThirdDelivery.map((option) => (
-                    <option key={option}>{option}</option>
+                    <option key={option} value={option}>{localizedInstructionOption(option, tacticTranslations)}</option>
                   ))}
                 </select>
               </div>
@@ -1044,7 +1136,7 @@ export function TacticsTab({
                 className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
               >
                 {INSTRUCTION_OPTIONS.pressing.map((option) => (
-                    <option key={option}>{option}</option>
+                    <option key={option} value={option}>{localizedInstructionOption(option, tacticTranslations)}</option>
                   ))}
               </select>
             </div>
@@ -1056,7 +1148,7 @@ export function TacticsTab({
                 className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
               >
                 {INSTRUCTION_OPTIONS.transitionWin.map((option) => (
-                  <option key={option}>{option}</option>
+                  <option key={option} value={option}>{localizedInstructionOption(option, tacticTranslations)}</option>
                 ))}
               </select>
             </div>
@@ -1072,7 +1164,7 @@ export function TacticsTab({
                 className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
               >
                 {INSTRUCTION_OPTIONS.defLine.map((option) => (
-                    <option key={option}>{option}</option>
+                    <option key={option} value={option}>{localizedInstructionOption(option, tacticTranslations)}</option>
                   ))}
               </select>
             </div>
@@ -1084,7 +1176,7 @@ export function TacticsTab({
                 className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
               >
                 {INSTRUCTION_OPTIONS.defendingBlock.map((option) => (
-                    <option key={option}>{option}</option>
+                    <option key={option} value={option}>{localizedInstructionOption(option, tacticTranslations)}</option>
                   ))}
               </select>
             </div>
@@ -1154,7 +1246,7 @@ export function TacticsTab({
                   </span>
                   {activeRole && (
                     <span className="max-w-[120px] truncate rounded bg-accent/90 px-1.5 py-0.5 text-[9px] font-semibold text-white">
-                      {activeRole}
+                      {localizedRole(activeRole, tacticTranslations)}
                     </span>
                   )}
                 </button>
@@ -1260,20 +1352,20 @@ export function TacticsTab({
       {subTab === "setPieces" && (
         <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
           <div className="rounded-menu border border-hairline bg-surface p-4">
-            <span className="block text-[10px] text-ink-muted">Penalty Taker</span>
+            <span className="block text-[10px] text-ink-muted">{(tt as unknown as Record<string,string>).penaltyTaker ?? "Penalty Taker"}</span>
             <span className="font-bold text-ink">
-              {startingXI[10]?.name ?? "Striker"}
+              {startingXI[10]?.name ?? ((tt as unknown as Record<string,string>).striker ?? "Striker")}
             </span>
           </div>
           <div className="rounded-menu border border-hairline bg-surface p-4">
-            <span className="block text-[10px] text-ink-muted">Corners &amp; Free Kicks</span>
+            <span className="block text-[10px] text-ink-muted">{(tt as unknown as Record<string,string>).cornersFreeKicks ?? "Corners & Free Kicks"}</span>
             <span className="font-bold text-ink">
-              {startingXI[8]?.name ?? "Attacking Mid"}
+              {startingXI[8]?.name ?? ((tt as unknown as Record<string,string>).attackingMid ?? "Attacking Mid")}
             </span>
           </div>
           <div className="rounded-menu border border-hairline bg-surface p-4">
-            <span className="block text-[10px] text-ink-muted">Corner Routine</span>
-            <span className="font-bold text-accent-bright">Near Post Overload</span>
+            <span className="block text-[10px] text-ink-muted">{(tt as unknown as Record<string,string>).cornerRoutine ?? "Corner Routine"}</span>
+            <span className="font-bold text-accent-bright">{(tt as unknown as Record<string,string>).nearPostOverload ?? "Near Post Overload"}</span>
           </div>
         </div>
       )}
@@ -1282,18 +1374,18 @@ export function TacticsTab({
         <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
           <div className="rounded-menu border border-hairline bg-surface p-4">
             <span className="block text-[10px] text-ink-muted">
-              Tactical Familiarity
+              {(tt as unknown as Record<string,string>).tacticalFamiliarity ?? "Tactical Familiarity"}
             </span>
             <span className="tabular text-lg font-extrabold text-accent-bright">
-              86% Accomplished
+              86% {(tt as unknown as Record<string,string>).accomplished ?? "Accomplished"}
             </span>
           </div>
           <div className="rounded-menu border border-hairline bg-surface p-4">
             <span className="block text-[10px] text-ink-muted">
-              Space / Vulnerability Note
+              {(tt as unknown as Record<string,string>).spaceVulnerability ?? "Space / Vulnerability Note"}
             </span>
             <span className="font-semibold text-amber-300">
-              Watch space behind advancing Wing-Backs on transitions.
+              {(tt as unknown as Record<string,string>).wingbackVulnerability ?? "Watch space behind advancing Wing-Backs on transitions."}
             </span>
           </div>
         </div>
@@ -1301,19 +1393,24 @@ export function TacticsTab({
 
       {subTab === "presets" && (
         <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
-          {["Main Plan", "Away Low Block", "Chasing Goal", "Time-Wasting"].map(
+          {[
+            { id: "mainPlan", label: tacticTranslations.mainPlan ?? "Main Plan" },
+            { id: "awayLowBlock", label: tacticTranslations.awayLowBlock ?? "Away Low Block" },
+            { id: "chasingGoal", label: tacticTranslations.chasingGoal ?? "Chasing Goal" },
+            { id: "timeWasting", label: tacticTranslations.timeWasting ?? "Time-Wasting" },
+          ].map(
             (preset) => (
               <button
-                key={preset}
+                key={preset.id}
                 type="button"
-                onClick={() => setActivePreset(preset)}
+                onClick={() => setActivePreset(preset.id)}
                 className={`cursor-pointer rounded-menu border p-4 text-left font-bold ${
-                  activePreset === preset
+                  activePreset === preset.id
                     ? "border-accent-bright bg-elevated text-accent-bright ring-1 ring-accent-bright"
                     : "border-hairline bg-surface text-ink hover:border-accent"
                 }`}
               >
-                {preset}
+                {preset.label}
               </button>
             )
           )}
@@ -1350,7 +1447,7 @@ export function TacticsTab({
                         : "text-ink hover:bg-elevated"
                     }`}
                   >
-                    {role}
+                    {localizedRole(role, tacticTranslations)}
                   </button>
                 );
               })}

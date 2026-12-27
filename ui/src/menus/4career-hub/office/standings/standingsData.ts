@@ -141,7 +141,8 @@ export function recordLeagueMatchToStandings(
 
 export function getLeagueStandings(
   teams: string[],
-  leagueName: string
+  leagueName: string,
+  playoffWinnerClub?: string
 ): StandingRow[] {
   const rows = teams.map((club) => {
     const s =
@@ -196,6 +197,12 @@ export function getLeagueStandings(
         pos > rows.length - movementRules.relegationCount
       )
         zone = "relegation";
+    }
+    if (
+      playoffWinnerClub &&
+      normalizeClubName(row.club) === normalizeClubName(playoffWinnerClub)
+    ) {
+      zone = "promotion";
     }
     return { ...row, pos, zone };
   });

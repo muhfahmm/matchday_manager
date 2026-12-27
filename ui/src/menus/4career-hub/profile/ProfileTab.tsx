@@ -7,16 +7,40 @@ interface ProfileTabProps {
   manager?: CustomManagerProfile;
 }
 
-const SEASON_REWARDS = [
-  { label: "Champion / Cup Winner (#1)", points: 20 },
-  { label: "Top 4 / Cup Final (#2–4)", points: 15 },
-  { label: "Top Half / Semi-Final (#5–10)", points: 10 },
-  { label: "League Safety (#11–17)", points: 5 },
-];
-
 export function ProfileTab({ manager }: ProfileTabProps) {
   const t = useTranslation("career-hub");
   const pt = t.profileTab;
+  const profileLabel = (key: string): string => {
+    const map: Record<string, string | undefined> = {
+      Attacking: pt.attacking,
+      Defending: pt.defending,
+      Fitness: pt.fitness,
+      Tactical: pt.tactical,
+      Mental: pt.mental,
+      Goalkeeping: pt.goalkeeping,
+      Youth: pt.youth,
+      Motivating: pt.motivating,
+      "Man Management": pt.manManagement,
+      Discipline: pt.discipline,
+      Negotiating: pt.negotiating,
+      Adaptability: pt.adaptability,
+      "Working with Youngsters": pt.workingWithYoungsters,
+      "Judging Ability / Potential": pt.judgingAbilityPotential,
+      "Media Handling": pt.mediaHandling,
+      "Boardroom Diplomacy": pt.boardroomDiplomacy,
+      Ambition: pt.ambition,
+      Loyalty: pt.loyalty,
+      Determination: pt.determination,
+      Controversy: pt.controversy,
+    };
+    return map[key] ?? key;
+  };
+  const SEASON_REWARDS = [
+    { label: pt.championCup, points: 20 },
+    { label: pt.topFourCup, points: 15 },
+    { label: pt.topHalfCup, points: 10 },
+    { label: pt.leagueSafety, points: 5 },
+  ];
 
   const [attrs, setAttrs] = useState<Record<string, number>>(
     () => manager?.attributes ?? {}
@@ -73,10 +97,10 @@ export function ProfileTab({ manager }: ProfileTabProps) {
         <section className="flex flex-col gap-3 rounded-menu border border-hairline bg-surface p-5 text-xs">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-accent-bright">
-              Season Upgrade
+              {pt.seasonUpgrade}
             </h2>
             <span className="tabular rounded-menu border border-accent/40 bg-accent/15 px-2.5 py-0.5 font-bold text-accent-bright">
-              +{upgradePoints} pts
+              +{upgradePoints} {pt.points}
             </span>
           </div>
 
@@ -90,7 +114,7 @@ export function ProfileTab({ manager }: ProfileTabProps) {
                   : "border-hairline bg-elevated text-ink-muted"
               }`}
             >
-              Mid-Season
+              {pt.midSeason}
             </button>
             <button
               type="button"
@@ -101,7 +125,7 @@ export function ProfileTab({ manager }: ProfileTabProps) {
                   : "border-hairline bg-elevated text-ink-muted"
               }`}
             >
-              End of Season
+              {pt.endSeason}
             </button>
           </div>
 
@@ -109,7 +133,7 @@ export function ProfileTab({ manager }: ProfileTabProps) {
             value={String(selectedTier)}
             options={SEASON_REWARDS.map((r) => ({
               value: String(r.points),
-              label: `${r.label} (+${r.points} pts)`,
+              label: `${r.label} (+${r.points} ${pt.points})`,
             }))}
             onChange={(val) => setSelectedTier(Number(val))}
             menuWidthClass="w-56"
@@ -120,8 +144,8 @@ export function ProfileTab({ manager }: ProfileTabProps) {
             onClick={() => setUpgradePoints((p) => p + selectedTier)}
             className="cursor-pointer rounded-menu border border-accent bg-accent px-4 py-2 font-bold text-white transition hover:border-accent-bright hover:bg-accent-bright"
           >
-            Claim {milestone === "mid" ? "Mid-Season" : "End-of-Season"} (+
-            {selectedTier} pts)
+            {pt.claim} {milestone === "mid" ? pt.midSeason : pt.endSeason} (+
+            {selectedTier} {pt.points})
           </button>
         </section>
       </div>
@@ -133,7 +157,7 @@ export function ProfileTab({ manager }: ProfileTabProps) {
               {pt.attributesTitle}
             </h2>
             <span className="tabular text-xs font-semibold text-ink-muted">
-              Available: {upgradePoints} pts
+              {pt.available}: {upgradePoints} {pt.points}
             </span>
           </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -142,7 +166,7 @@ export function ProfileTab({ manager }: ProfileTabProps) {
                 key={key}
                 className="flex items-center justify-between rounded-menu border border-hairline bg-elevated px-3 py-2 text-xs"
               >
-                <span className="text-ink">{key}</span>
+                <span className="text-ink">{profileLabel(key)}</span>
                 <div className="flex items-center gap-2">
                   <span className="tabular font-extrabold text-accent-bright">
                     {val}/20
@@ -171,7 +195,7 @@ export function ProfileTab({ manager }: ProfileTabProps) {
                 key={key}
                 className="flex items-center justify-between rounded-menu border border-hairline bg-elevated px-3 py-2 text-xs"
               >
-                <span className="text-ink-muted">{key}</span>
+                <span className="text-ink-muted">{profileLabel(key)}</span>
                 <span className="tabular font-bold text-ink">{val}</span>
               </div>
             ))}

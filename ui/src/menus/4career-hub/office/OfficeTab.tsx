@@ -5,6 +5,7 @@ import type {
   CupDrawTeamRosterEntry,
   CupScheduleSelection,
 } from "./cup_draw/cupDrawLogic";
+import type { BackgroundLeagueRoster } from "./fixtures/fixturesData";
 import { ObjectivesView } from "./objectives/ObjectivesView";
 import { StandingsTab } from "./standings/StandingsTab";
 import { FixturesTab } from "./fixtures/FixturesTab";
@@ -26,6 +27,7 @@ type OfficeSection =
   | "cup-draw";
 
 interface OfficeTabProps {
+  saveId: string;
   careerTeams: {
     country: string;
     league: string;
@@ -39,8 +41,10 @@ interface OfficeTabProps {
     stadium_name?: string;
   } | null;
   leagueTeams?: string[];
+  backgroundLeagueRosters: BackgroundLeagueRoster[];
   cupTeamRoster: CupDrawTeamRosterEntry[];
   currentDate?: string;
+  endOfSeasonDate?: string;
   onDateChange?: (date: string) => void;
   cupDrawTarget?: { competitionId: EnglandCupId; roundNumber: number } | null;
   cupScheduleTarget?: CupScheduleSelection | null;
@@ -49,11 +53,14 @@ interface OfficeTabProps {
 }
 
 export function OfficeTab({
+  saveId,
   careerTeams,
   team,
   leagueTeams,
+  backgroundLeagueRosters,
   cupTeamRoster,
   currentDate,
+  endOfSeasonDate,
   onDateChange,
   cupDrawTarget,
   cupScheduleTarget,
@@ -95,6 +102,7 @@ export function OfficeTab({
             careerTeams={careerTeams}
             team={team}
             currentDate={currentDate}
+            saveId={saveId}
           />
         )}
         {section === "budget" && <BudgetOverviewView />}
@@ -116,8 +124,10 @@ export function OfficeTab({
             key={cupScheduleTarget?.matchId ?? "calendar"}
             team={team}
             leagueTeams={leagueTeams}
+            backgroundLeagueRosters={backgroundLeagueRosters}
             cupTeamRoster={cupTeamRoster}
             currentDate={currentDate}
+            endOfSeasonDate={endOfSeasonDate}
             onDateChange={onDateChange}
             cupScheduleTarget={cupScheduleTarget}
           />
@@ -143,10 +153,10 @@ export function OfficeTab({
         </div>
         <div className="my-6 text-center">
           <div className="tabular text-3xl font-extrabold text-ink">0 / 3</div>
-          <div className="mt-1 text-xs text-ink-muted">Short Term</div>
+          <div className="mt-1 text-xs text-ink-muted">{t.shortTerm ?? "Short Term"}</div>
         </div>
         <div className="text-center text-xs font-bold text-accent-bright">
-          Open Objectives →
+          {t.openObjectives ?? "Open Objectives"} →
         </div>
       </button>
 
@@ -164,10 +174,10 @@ export function OfficeTab({
           </p>
         </div>
         <div className="my-6 text-center text-xs text-ink-muted">
-          League, Continental &amp; Cup Brackets
+          {t.leagueContinentalCup ?? "League, Continental & Cup Brackets"}
         </div>
         <div className="text-center text-xs font-bold text-accent-bright">
-          Open Standings →
+          {t.openStandings ?? "Open Standings"} →
         </div>
       </button>
 
@@ -181,14 +191,14 @@ export function OfficeTab({
             {t.offCalendar ?? "Calendar"}
           </h3>
           <p className="mt-1 text-xs font-semibold text-emerald-400">
-            Schedule
+            {t.schedule ?? "Schedule"}
           </p>
         </div>
         <div className="my-6 text-center text-xs text-ink-muted">
-          View your team&apos;s upcoming schedule.
+          {t.upcomingSchedule ?? "View your team's upcoming schedule."}
         </div>
         <div className="text-center text-xs font-bold text-accent-bright">
-          Open Calendar →
+          {t.openCalendar ?? "Open Calendar"} →
         </div>
       </button>
 
@@ -202,14 +212,14 @@ export function OfficeTab({
             {t.offBudget ?? "Budget Overview"}
           </h3>
           <p className="mt-1 text-xs font-semibold text-emerald-400">
-            Finances
+            {t.finances ?? "Finances"}
           </p>
         </div>
         <div className="my-6 text-center text-xs text-ink-muted">
-          Current Budget &amp; Seasonal Spending
+          {t.currentBudgetSeason ?? "Current Budget & Seasonal Spending"}
         </div>
         <div className="text-center text-xs font-bold text-accent-bright">
-          Open Budget →
+          {t.openBudget ?? "Open Budget"} →
         </div>
       </button>
 
@@ -223,14 +233,14 @@ export function OfficeTab({
             {t.offCareer ?? "My Career"}
           </h3>
           <p className="mt-1 text-xs font-semibold text-emerald-400">
-            Trophies &amp; Records
+            {t.trophiesRecords ?? "Trophies & Records"}
           </p>
         </div>
         <div className="my-6 text-center text-xs text-ink-muted">
-          Look back at what you&apos;ve achieved so far.
+          {t.lookBackCareer ?? "Look back at what you've achieved so far."}
         </div>
         <div className="text-center text-xs font-bold text-accent-bright">
-          Open My Career →
+          {t.openCareer ?? "Open My Career"} →
         </div>
       </button>
 
@@ -244,14 +254,14 @@ export function OfficeTab({
             {t.offMarket ?? "Manager Market"}
           </h3>
           <p className="mt-1 text-xs font-semibold text-emerald-400">
-            Available Jobs
+            {t.availableJobs ?? "Available Jobs"}
           </p>
         </div>
         <div className="my-6 text-center text-xs text-ink-muted">
           Europe · Asia · N. America · S. America
         </div>
         <div className="text-center text-xs font-bold text-accent-bright">
-          Open Market →
+          {t.openMarket ?? "Open Market"} →
         </div>
       </button>
 
@@ -265,14 +275,14 @@ export function OfficeTab({
             {t.offStats ?? "Player Stats"}
           </h3>
           <p className="mt-1 text-xs font-semibold text-emerald-400">
-            No Stats Available
+            {t.noStatsAvailable ?? "No Stats Available"}
           </p>
         </div>
         <div className="my-6 text-center text-xs text-ink-muted">
-          Statistics aren&apos;t available yet as no tournament has started.
+          {t.statsUnavailableShort ?? "Statistics aren't available yet as no tournament has started."}
         </div>
         <div className="text-center text-xs font-bold text-accent-bright">
-          Open Player Stats →
+          {t.openPlayerStats ?? "Open Player Stats"} →
         </div>
       </button>
     </div>

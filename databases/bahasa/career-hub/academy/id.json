@@ -6,5 +6,9 @@
   "acadTournament": "Turnamen Muda",
   "acadSquad": "Skuad Akademi",
   "acadScouts": "Pemandu Bakat Muda",
-  "acadDevelopment": "Rencana Pengembangan"
+  "acadDevelopment": "Rencana Pengembangan",
+  "youthDevelopmentEmpty": "Pantau rencana pertumbuhan individual dan perkiraan perkembangan pemain akademi Anda.",
+  "youthScoutsEmpty": "Atur cakupan dan penugasan pengintai muda.",
+  "youthSquadEmpty": "Detail skuad muda akan muncul di sini.",
+  "youthTournamentEmpty": "Jadwal dan hasil turnamen muda akan muncul di sini."
 }

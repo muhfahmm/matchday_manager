@@ -72,6 +72,10 @@ export function HomeTab({
   const userPos = getClubPos(team?.club_name ?? "Man City");
   const oppPos = nextMatch ? getClubPos(nextMatch.opponent) : 1;
   const isToday = nextMatch?.date === currentDate;
+  const nextMatchWeather = nextMatch?.weather.replace(
+    /^Clear(?=\s|$)/,
+    (t as unknown as Record<string, string>).weatherClear ?? "Clear"
+  );
 
   const totalPlayers = players.length || 25;
   const fitCount = Math.max(0, totalPlayers - 2);
@@ -103,7 +107,7 @@ export function HomeTab({
               </span>
             </div>
             <span className="shrink-0 rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-300">
-              URGENT
+              {(t as unknown as Record<string,string>).urgent ?? "URGENT"}
             </span>
           </div>
 
@@ -117,7 +121,7 @@ export function HomeTab({
               </span>
             </div>
             <span className="shrink-0 rounded border border-hairline bg-surface px-2 py-0.5 text-[10px] font-semibold text-ink-muted">
-              INFO
+              {(t as unknown as Record<string,string>).info ?? "INFO"}
             </span>
           </div>
 
@@ -131,7 +135,7 @@ export function HomeTab({
               </span>
             </div>
             <span className="shrink-0 rounded border border-accent/40 bg-accent/15 px-2 py-0.5 text-[10px] font-bold text-accent-bright">
-              BOARD
+              {(t as unknown as Record<string,string>).board ?? "BOARD"}
             </span>
           </div>
         </div>
@@ -157,10 +161,14 @@ export function HomeTab({
             <div className="rounded-menu border border-hairline bg-elevated p-3.5">
               <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-ink-muted">
                 <span>
-                  {nextMatch.isHome ? "HOME" : "AWAY"} · {nextMatch.venue}
+                  {nextMatch.isHome
+                    ? (t as unknown as Record<string,string>).homeShort ?? "HOME"
+                    : (t as unknown as Record<string,string>).awayShort ?? "AWAY"} · {nextMatch.venue}
                 </span>
                 <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
-                  {oppPos <= 6 ? "Big Match" : `Rank #${oppPos}`}
+                  {oppPos <= 6
+                    ? (t as unknown as Record<string,string>).bigMatch ?? "Big Match"
+                    : `${(t as unknown as Record<string,string>).rank ?? "Rank"} #${oppPos}`}
                 </span>
               </div>
 
@@ -197,7 +205,7 @@ export function HomeTab({
                   </div>
                 </div>
 
-                <span className="text-xs font-extrabold text-ink-muted">VS</span>
+                <span className="text-xs font-extrabold text-ink-muted">{(t as unknown as Record<string,string>).vs ?? "VS"}</span>
 
                 <div className="flex items-center gap-2 text-right">
                   <div>
@@ -248,7 +256,7 @@ export function HomeTab({
                   {(t as unknown as Record<string, string>).h2hLast5 ?? "Head-to-Head (Last 5)"}
                 </span>
                 <span className="tabular font-bold text-ink">
-                  2W - 2D - 1L · <span className="text-accent-bright">Last: 2-1</span>
+                  {(t as unknown as Record<string,string>).h2hResult ?? "2W - 2D - 1L"} · <span className="text-accent-bright">{(t as unknown as Record<string,string>).lastResult ?? "Last"}: 2-1</span>
                 </span>
               </div>
               <div className="flex items-center justify-between rounded-menu border border-hairline bg-elevated px-3.5 py-2">
@@ -256,7 +264,7 @@ export function HomeTab({
                   {(t as unknown as Record<string, string>).conditionsLabel ?? "Conditions"}
                 </span>
                 <span className="font-semibold text-ink">
-                  {nextMatch.weather} · Pitch: Excellent · TV
+                  {nextMatchWeather} · {(t as unknown as Record<string,string>).pitchExcellentTv ?? "Pitch: Excellent · TV"}
                 </span>
               </div>
             </div>

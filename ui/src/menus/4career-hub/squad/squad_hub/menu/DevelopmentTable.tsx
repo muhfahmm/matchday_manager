@@ -10,15 +10,6 @@ interface DevelopmentTableProps {
   onContextMenu: (e: React.MouseEvent, player: PlayerRow) => void;
 }
 
-const FOCUS_OPTIONS = [
-  "Balanced",
-  "Finishing & Attacking",
-  "Passing & Vision",
-  "Defensive Positioning",
-  "Pace & Stamina",
-  "Goalkeeping",
-];
-
 export function DevelopmentTable({
   players,
   selectedPlayerId,
@@ -26,6 +17,14 @@ export function DevelopmentTable({
   onContextMenu,
 }: DevelopmentTableProps) {
   const t = useTranslation("career-hub");
+  const focusOptions = [
+    { value: "balanced", label: t.focusBalanced ?? "Balanced" },
+    { value: "finishing", label: t.focusFinishing ?? "Finishing & Attacking" },
+    { value: "passing", label: t.focusPassing ?? "Passing & Vision" },
+    { value: "defensive", label: t.focusDefensive ?? "Defensive Positioning" },
+    { value: "pace", label: t.focusPace ?? "Pace & Stamina" },
+    { value: "goalkeeping", label: t.focusGoalkeeping ?? "Goalkeeping" },
+  ];
   const [focusMap, setFocusMap] = useState<Record<string, string>>({});
   const [intensityMap, setIntensityMap] = useState<Record<string, string>>({});
 
@@ -60,7 +59,7 @@ export function DevelopmentTable({
             const gap = Math.max(0, p.pot - p.ovr);
             const progressPct = Math.min(100, Math.max(25, 100 - gap * 8));
             const currentFocus =
-              focusMap[p.id] ?? (p.position === "GK" ? "Goalkeeping" : "Balanced");
+              focusMap[p.id] ?? (p.position === "GK" ? "goalkeeping" : "balanced");
             const currentIntensity = intensityMap[p.id] ?? "normal";
 
             return (
@@ -91,10 +90,7 @@ export function DevelopmentTable({
                 >
                   <CustomSelect
                     value={currentFocus}
-                    options={FOCUS_OPTIONS.map((opt) => ({
-                      value: opt,
-                      label: opt,
-                    }))}
+                    options={focusOptions}
                     onChange={(val) =>
                       setFocusMap((prev) => ({ ...prev, [p.id]: val }))
                     }

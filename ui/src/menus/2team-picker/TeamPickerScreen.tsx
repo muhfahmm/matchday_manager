@@ -77,6 +77,18 @@ declare global {
         seed: number;
       }) => Promise<{ saveId: string }>;
       getCareerTeams: (saveId: string) => Promise<TeamOption[]>;
+      getSeasonMovements: (input: {
+        saveId: string;
+        seasonYear: number;
+      }) => Promise<{
+        team_id: string;
+        club_name: string;
+        from_league: string;
+        to_league: string;
+        movement: "promotion" | "relegation";
+        position: number;
+        reason: string;
+      }[]>;
       applySeasonTransition: (input: {
         saveId: string;
         seasonYear: number;

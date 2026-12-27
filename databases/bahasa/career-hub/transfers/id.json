@@ -3,5 +3,9 @@
   "trNegotiations": "Negosiasi Aktif",
   "trLists": "Daftar Pantauan",
   "trContracts": "Kontrak & Klausul",
-  "trHistory": "Riwayat Transfer"
+  "trHistory": "Riwayat Transfer",
+  "activeNegotiationsEmpty": "Belum ada negosiasi transfer masuk atau keluar yang aktif.",
+  "listsEmpty": "Daftar transfer dan pinjaman tersimpan akan muncul di sini.",
+  "contractsEmpty": "Pengelolaan kontrak dan klausul akan muncul di sini.",
+  "historyEmpty": "Riwayat transfer yang selesai akan muncul di sini."
 }

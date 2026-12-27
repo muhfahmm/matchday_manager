@@ -5,6 +5,7 @@ const {
   ensurePromotionRelegationSchema,
   createCareerSave,
   getCareerTeams,
+  getSeasonMovements,
   applySeasonTransition,
 } = require("./promotionRelegationDb.cjs");
 
@@ -58,5 +59,6 @@ module.exports = {
   ensurePromotionRelegationSchema: () => ensurePromotionRelegationSchema(pool),
   createCareerSave: (input) => createCareerSave(pool, input),
   getCareerTeams: (saveId) => getCareerTeams(pool, saveId),
+  getSeasonMovements: (input) => getSeasonMovements(pool, input),
   applySeasonTransition: (input) => applySeasonTransition(pool, input),
 };

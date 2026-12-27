@@ -1,5 +1,5 @@
 import type { BracketRound } from "./standingsData";
-import { getActiveLang } from "../../../../i18n/useTranslation";
+import { getActiveLang, useTranslation } from "../../../../i18n/useTranslation";
 import { UserClubMarker } from "../UserClubMarker";
 
 interface CupBracketViewProps {
@@ -35,10 +35,10 @@ export function CupBracketView({
       timeZone: "UTC",
     }
   );
+  const t = useTranslation("career-hub");
+  const dict = t as unknown as Record<string, string>;
   const userClubMarkerLabel =
-    getActiveLang() === "id"
-      ? "Klub Anda di undian ini"
-      : "Your club in this draw";
+    dict.cupDrawUserTeam ?? "Your club in this draw";
 
   return (
     <div className="overflow-x-auto pb-2">

@@ -9,8 +9,7 @@ export function AssignmentsView() {
         {t.scoutAssignments ?? "Active Assignments"}
       </h2>
       <p className="text-xs text-ink-muted">
-        No active scouting assignments. Create a new assignment to track
-        specific positions or leagues.
+        {t.scoutAssignmentsEmpty ?? "No active scouting assignments."}
       </p>
     </section>
   );

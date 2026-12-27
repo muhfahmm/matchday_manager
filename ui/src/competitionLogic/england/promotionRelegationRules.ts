@@ -112,9 +112,8 @@ export const PROMOTION_RELEGATION_RULES: Record<
     automaticPromotionPositions: [1],
     playoffPositions: [2, 3, 4, 5, 6, 7],
     playoffPromotionSpots: 1,
-    relegationCount: 4,
+    relegationCount: 0,
     promotionDestination: "national_league",
-    relegationDestination: "regional_tier_7",
   },
   national_league_south: {
     id: "national_league_south",
@@ -124,9 +123,8 @@ export const PROMOTION_RELEGATION_RULES: Record<
     automaticPromotionPositions: [1],
     playoffPositions: [2, 3, 4, 5, 6, 7],
     playoffPromotionSpots: 1,
-    relegationCount: 4,
+    relegationCount: 0,
     promotionDestination: "national_league",
-    relegationDestination: "regional_tier_7",
   },
 };
 

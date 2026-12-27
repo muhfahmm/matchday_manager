@@ -3,5 +3,9 @@
   "trNegotiations": "Active Negotiations",
   "trLists": "Lists",
   "trContracts": "Contract & Clauses",
-  "trHistory": "Transfer History"
+  "trHistory": "Transfer History",
+  "activeNegotiationsEmpty": "No active incoming or outgoing transfer negotiations at the moment.",
+  "listsEmpty": "Saved transfer and loan lists will appear here.",
+  "contractsEmpty": "Contract and clause management will appear here.",
+  "historyEmpty": "Completed transfer history will appear here."
 }

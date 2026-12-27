@@ -4,6 +4,7 @@ import { getOtherMatchesForDate, type FixtureItem } from "./fixturesData";
 
 function OtherMatchesSection({ fixture }: { fixture: FixtureItem }) {
   if (fixture.comp !== "league") return null;
+  const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const userClub = fixture.isHome ? fixture.homeTeam : fixture.awayTeam;
   const others = getOtherMatchesForDate(
     fixture.date,
@@ -17,7 +18,8 @@ function OtherMatchesSection({ fixture }: { fixture: FixtureItem }) {
   return (
     <div className="mt-4">
       <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-muted">
-        Laga Lain di Pekan Ini ({fixture.compName})
+        {(t.otherMatchesThisWeek ?? "Other matches this matchweek ({competition})")
+          .replace("{competition}", fixture.compName)}
       </div>
       <div className="max-h-40 space-y-1 overflow-y-auto rounded-menu border border-hairline bg-elevated/60 p-2.5 text-xs">
         {others.map((m) => (
@@ -165,6 +167,7 @@ export function MatchweeksModal({
   fixtures: FixtureItem[];
   onClose: () => void;
 }) {
+  const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const leagueFixtures = fixtures.filter((f) => f.comp === "league");
   const [selectedIdx, setSelectedIdx] = useState(0);
   const current = leagueFixtures[selectedIdx];
@@ -189,10 +192,12 @@ export function MatchweeksModal({
         <div className="flex items-center justify-between border-b border-hairline pb-3">
           <div>
             <h4 className="text-base font-extrabold text-ink">
-              Jadwal Lengkap Liga (Week 1 - {leagueFixtures.length})
+              {(t.fullLeagueSchedule ?? "Full League Schedule (Week 1 - {count})")
+                .replace("{count}", String(leagueFixtures.length))}
             </h4>
             <p className="text-[11px] text-ink-muted">
-              Pilih pekan untuk melihat seluruh 10 pertandingan Premier League
+              {(t.selectMatchweek ?? "Select a matchweek to view {count} league matches.")
+                .replace("{count}", String(Math.max(0, others.length + 1)))}
             </p>
           </div>
           <button
@@ -215,7 +220,7 @@ export function MatchweeksModal({
           </button>
           <div className="text-center">
             <div className="text-xs font-extrabold text-ink">
-              Matchday {selectedIdx + 1}
+              {(t.matchday ?? "Matchday")} {selectedIdx + 1}
             </div>
             {current && (
               <div className="text-[10px] text-ink-muted">{current.compName}</div>
