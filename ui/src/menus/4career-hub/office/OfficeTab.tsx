@@ -1,8 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "../../../i18n/useTranslation";
+import type { EnglandCupId } from "../../../competitionLogic/england/rulesLogic";
+import type { CupScheduleSelection } from "./cup_draw/cupDrawLogic";
 import { ObjectivesView } from "./objectives/ObjectivesView";
 import { StandingsTab } from "./standings/StandingsTab";
 import { FixturesTab } from "./fixtures/FixturesTab";
+import { CupDrawPage } from "./cup_draw/CupDrawPage";
 import { BudgetOverviewView } from "./budget_overview/BudgetOverviewView";
 import { MyCareerView } from "./my_career/MyCareerView";
 import { ManagerMarketView } from "./manager_market/ManagerMarketView";
@@ -16,7 +19,8 @@ type OfficeSection =
   | "budget"
   | "career"
   | "market"
-  | "stats";
+  | "stats"
+  | "cup-draw";
 
 interface OfficeTabProps {
   team?: {
@@ -27,23 +31,45 @@ interface OfficeTabProps {
   } | null;
   currentDate?: string;
   onDateChange?: (date: string) => void;
+  cupDrawTarget?: { competitionId: EnglandCupId; roundNumber: number } | null;
+  cupScheduleTarget?: CupScheduleSelection | null;
+  onOpenCupSchedule?: (selection: CupScheduleSelection) => void;
+  onCloseCupDraw?: () => void;
 }
 
 export function OfficeTab({
   team,
   currentDate,
   onDateChange,
+  cupDrawTarget,
+  cupScheduleTarget,
+  onOpenCupSchedule,
+  onCloseCupDraw,
 }: OfficeTabProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
-  const [section, setSection] = useState<OfficeSection>("hub");
+  const [section, setSection] = useState<OfficeSection>(
+    cupDrawTarget ? "cup-draw" : "hub"
+  );
+
+  useEffect(() => {
+    if (cupDrawTarget) setSection("cup-draw");
+    else if (cupScheduleTarget) setSection("calendar");
+  }, [cupDrawTarget, cupScheduleTarget]);
 
   if (section !== "hub") {
     return (
-      <div className="flex flex-col gap-3">
-        <div>
+      <div
+        className={`flex flex-col gap-3 ${
+          section === "cup-draw" ? "h-full min-h-0" : ""
+        }`}
+      >
+        <div className="shrink-0">
           <button
             type="button"
-            onClick={() => setSection("hub")}
+            onClick={() => {
+              setSection("hub");
+              if (section === "cup-draw") onCloseCupDraw?.();
+            }}
             className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent"
           >
             ← {t.office ?? "Office"}
@@ -51,17 +77,28 @@ export function OfficeTab({
         </div>
         {section === "objectives" && <ObjectivesView />}
         {section === "standings" && <StandingsTab team={team} />}
-        {section === "calendar" && (
-          <FixturesTab
-            team={team}
-            currentDate={currentDate}
-            onDateChange={onDateChange}
-          />
-        )}
         {section === "budget" && <BudgetOverviewView />}
         {section === "career" && <MyCareerView />}
         {section === "market" && <ManagerMarketView />}
         {section === "stats" && <PlayerStatsView />}
+        {section === "cup-draw" && cupDrawTarget && (
+          <CupDrawPage
+            key={`${cupDrawTarget.competitionId}-${cupDrawTarget.roundNumber}`}
+            initialCupId={cupDrawTarget.competitionId}
+            initialRoundNumber={cupDrawTarget.roundNumber}
+            userClubName={team?.club_name}
+            onSelectMatch={onOpenCupSchedule}
+          />
+        )}
+        {section === "calendar" && (
+          <FixturesTab
+            key={cupScheduleTarget?.matchId ?? "calendar"}
+            team={team}
+            currentDate={currentDate}
+            onDateChange={onDateChange}
+            cupScheduleTarget={cupScheduleTarget}
+          />
+        )}
       </div>
     );
   }
