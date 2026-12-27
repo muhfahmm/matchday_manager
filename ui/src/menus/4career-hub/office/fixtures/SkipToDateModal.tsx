@@ -1,10 +1,12 @@
 import { useTranslation } from "../../../../i18n/useTranslation";
 import type { FixtureItem } from "./fixturesData";
+import type { CupDrawCalendarEvent } from "../cup_draw/cupDrawLogic";
 
 interface SkipToDateModalProps {
   currentDate: string;
   targetDate: string;
   skippedMatches?: FixtureItem[];
+  drawEvents?: CupDrawCalendarEvent[];
   onCancel: () => void;
   onConfirm: (targetDate: string) => void;
 }
@@ -13,11 +15,21 @@ export function SkipToDateModal({
   currentDate,
   targetDate,
   skippedMatches = [],
+  drawEvents = [],
   onCancel,
   onConfirm,
 }: SkipToDateModalProps) {
   const t = useTranslation("career-hub");
   const hasMatches = skippedMatches.length > 0;
+  const firstDrawEvent = drawEvents[0];
+  const drawPauseNotice = firstDrawEvent
+    ? (t.cupDrawSkipNotice ?? "Skipping will stop on {date} for the {cup} draw.")
+        .replace("{date}", firstDrawEvent.date)
+        .replace(
+          "{cup}",
+          firstDrawEvent.competitionId === "fa_cup" ? "FA Cup" : "Carabao Cup"
+        )
+    : null;
   const desc = (t.skipDateDesc ?? "Advance calendar from {from} to {to}?")
     .replace("{from}", currentDate)
     .replace("{to}", targetDate);
@@ -41,6 +53,11 @@ export function SkipToDateModal({
             <span className="font-bold text-amber-300">{skippedMatches.length} pertandingan</span>.
             Pertandingan yang dilewati akan langsung disimulasikan otomatis oleh asisten dan skor akhirnya langsung dikunci ke kalender.
           </p>
+          {drawPauseNotice && (
+            <p className="mt-2 rounded-menu border border-cyan-500/30 bg-cyan-500/10 p-2 text-xs font-semibold text-cyan-200">
+              {drawPauseNotice}
+            </p>
+          )}
 
           <div className="mt-3 flex max-h-36 flex-col gap-1.5 overflow-y-auto rounded-menu border border-hairline bg-elevated/60 p-2.5">
             {skippedMatches.map((m) => (
@@ -87,6 +104,11 @@ export function SkipToDateModal({
           {t.skipDateTitle ?? "Skip to Date"}
         </h4>
         <p className="mt-2 text-xs leading-relaxed text-ink-muted">{desc}</p>
+        {drawPauseNotice && (
+          <p className="mt-3 rounded-menu border border-cyan-500/30 bg-cyan-500/10 p-2 text-xs font-semibold text-cyan-200">
+            {drawPauseNotice}
+          </p>
+        )}
 
         <div className="mt-5 flex justify-end gap-2 text-xs">
           <button
