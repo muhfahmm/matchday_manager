@@ -1,3 +1,4 @@
+﻿import type React from "react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../i18n/useTranslation";
 import { CustomSelect } from "../../components/CustomSelect";
@@ -64,6 +65,51 @@ interface PlayerSummary {
   wage: number;
 }
 
+function countryMark(country: string): string {
+  const words = country.trim().split(/\s+/);
+  const initials =
+    words.length > 1
+      ? words.slice(0, 2).map((word) => Array.from(word)[0]).join("")
+      : Array.from(words[0] ?? "").slice(0, 2).join("");
+  return initials.toLocaleUpperCase();
+}
+
+function getCountries(teams: TeamOption[]) {
+  const counts = new Map<string, number>();
+  teams.forEach((team) =>
+    counts.set(team.country, (counts.get(team.country) ?? 0) + 1)
+  );
+
+  return Array.from(counts, ([name, count]) => ({ name, count })).sort(
+    (a, b) =>
+      b.count - a.count ||
+      a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
+  );
+}
+
+function getCountryLeagues(teams: TeamOption[], country: string) {
+  const leagueCounts = new Map<string, { tier: number; count: number }>();
+  teams
+    .filter((team) => team.country === country)
+    .forEach((team) => {
+      const league = leagueCounts.get(team.league);
+      if (league) {
+        league.count += 1;
+      } else {
+        leagueCounts.set(team.league, { tier: team.tier, count: 1 });
+      }
+    });
+
+  return Array.from(leagueCounts, ([name, details]) => ({ name, ...details }))
+    .sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name));
+}
+
+function sortTeams(teams: TeamOption[]): TeamOption[] {
+  return [...teams].sort((a, b) =>
+    a.club_name.localeCompare(b.club_name, undefined, { sensitivity: "base" })
+  );
+}
+
 declare global {
   interface Window {
     matchdayApi?: {
@@ -124,29 +170,66 @@ interface TeamPickerScreenProps {
 type DetailTab = "overview" | "squad" | "finances" | "history" | "academy";
 
 function formatBudget(amount: number): string {
-  if (amount >= 1_000_000) {
-    return `€${(amount / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
-  }
-  return `€${amount.toLocaleString()}`;
+  const short = (n: number) => n.toFixed(1).replace(/\.0$/, "");
+  if (amount >= 1_000_000) return `€${short(amount / 1_000_000)}M`;
+  if (amount >= 1_000) return `€${short(amount / 1_000)}K`;
+  return `€${amount}`;
 }
 
-function renderStars(count: number): string {
-  const clamped = Math.max(1, Math.min(10, count));
-  return "★".repeat(clamped) + "☆".repeat(10 - clamped);
+type ImageField = "logo_image" | "kit_home_image" | "kit_away_image" | "kit_third_image";
+
+const CARD = "rounded-2xl border border-hairline bg-surface p-4";
+const LABEL = "block text-[11px] font-medium text-ink-muted";
+const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright";
+
+/** Warna kit dicampur transparan supaya teks tetap terbaca, termasuk untuk kit putih. */
+function tint(color: string, percent: number): string {
+  return `color-mix(in srgb, ${color} ${percent}%, transparent)`;
+}
+
+function Stat({ label, value, accent }: { label: string; value: React.ReactNode; accent?: boolean }) {
+  return (
+    <div className={`${CARD} min-w-0`}>
+      <span className={LABEL}>{label}</span>
+      <span
+        className={`tabular mt-1 block break-words text-xl font-extrabold ${
+          accent ? "text-accent-bright" : "text-ink"
+        }`}
+      >
+        {value}
+      </span>
+    </div>
+  );
+}
+
+function Rating({ label, value }: { label: string; value: number }) {
+  const score = Math.max(1, Math.min(10, value || 1));
+  return (
+    <div className={`${CARD} min-w-0`}>
+      <div className="flex items-baseline justify-between gap-3">
+        <span className={LABEL}>{label}</span>
+        <span className="tabular shrink-0 text-sm font-extrabold text-ink">{score}/10</span>
+      </div>
+      <div className="mt-3 flex gap-1" aria-hidden="true">
+        {Array.from({ length: 10 }, (_, i) => (
+          <span
+            key={i}
+            className={`h-2 flex-1 rounded-full ${i < score ? "bg-amber-400" : "bg-elevated"}`}
+          />
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function JerseyIcon({ color }: { color: string }) {
   return (
-    <svg
-      viewBox="0 0 64 64"
-      className="h-11 w-11"
-      aria-hidden="true"
-    >
+    <svg viewBox="0 0 64 64" className="h-16 w-16 drop-shadow-lg" aria-hidden="true">
       <path
         d="M20 10 L26 14 C29 16 35 16 38 14 L44 10 L56 18 L51 30 L44 27 L44 54 L20 54 L20 27 L13 30 L8 18 Z"
         fill={color}
-        stroke="#2b3441"
-        strokeWidth="2.5"
+        stroke="rgba(255,255,255,0.35)"
+        strokeWidth="1.5"
         strokeLinejoin="round"
       />
     </svg>
@@ -169,10 +252,14 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
   };
 
   const [teams, setTeams] = useState<TeamOption[]>([]);
-  const [players, setPlayers] = useState<PlayerSummary[]>([]);
+  const [squad, setSquad] = useState<{ clubId: string; players: PlayerSummary[] }>({
+    clubId: "",
+    players: [],
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedLeague, setSelectedLeague] = useState("All");
+  const [selectedCountry, setSelectedCountry] = useState("");
+  const [selectedLeague, setSelectedLeague] = useState("");
   const [search, setSearch] = useState("");
   const [showBudgetInList, setShowBudgetInList] = useState(false);
   const [selectedId, setSelectedId] = useState<string>("");
@@ -192,7 +279,17 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
       .then((rows) => {
         if (!active) return;
         setTeams(rows);
-        if (rows.length > 0) setSelectedId(rows[0].id);
+        const firstCountry = getCountries(rows)[0]?.name ?? "";
+        const firstLeague = getCountryLeagues(rows, firstCountry)[0]?.name ?? "";
+        const firstTeam = sortTeams(
+          rows.filter(
+            (team) =>
+              team.country === firstCountry && team.league === firstLeague
+          )
+        )[0];
+        setSelectedCountry(firstCountry);
+        setSelectedLeague(firstLeague);
+        setSelectedId(firstTeam?.id ?? "");
         setLoading(false);
       })
       .catch((err: unknown) => {
@@ -206,32 +303,74 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
     };
   }, []);
 
-  const leagues = useMemo(() => {
-    const unique = Array.from(new Set(teams.map((item) => item.league)));
-    return ["All", ...unique];
-  }, [teams]);
+  const countries = useMemo(() => getCountries(teams), [teams]);
+
+  const countryLeagues = useMemo(
+    () => getCountryLeagues(teams, selectedCountry),
+    [teams, selectedCountry]
+  );
 
   const filteredTeams = useMemo(() => {
-    return teams.filter((team) => {
-      const matchesLeague =
-        selectedLeague === "All" || team.league === selectedLeague;
-      const matchesSearch = team.club_name
-        .toLowerCase()
-        .includes(search.toLowerCase());
-      return matchesLeague && matchesSearch;
-    });
-  }, [teams, selectedLeague, search]);
+    const query = search.trim().toLocaleLowerCase();
+    return sortTeams(
+      teams.filter(
+        (team) =>
+          team.country === selectedCountry &&
+          team.league === selectedLeague &&
+          (!query || team.club_name.toLocaleLowerCase().includes(query))
+      )
+    );
+  }, [teams, selectedCountry, selectedLeague, search]);
+
+  const selectedLeagueInfo = countryLeagues.find(
+    (league) => league.name === selectedLeague
+  );
+  const selectedLeagueIndex = countryLeagues.findIndex(
+    (league) => league.name === selectedLeague
+  );
 
   const selectedTeam =
     teams.find((item) => item.id === selectedId) ?? filteredTeams[0] ?? null;
 
+  const selectLeague = (league: string) => {
+    setSelectedLeague(league);
+    const firstTeam = sortTeams(
+      teams.filter(
+        (team) => team.country === selectedCountry && team.league === league
+      )
+    )[0];
+    setSelectedId(firstTeam?.id ?? "");
+  };
+
+  const selectCountry = (country: string) => {
+    const firstLeague = getCountryLeagues(teams, country)[0]?.name ?? "";
+    const firstTeam = sortTeams(
+      teams.filter(
+        (team) => team.country === country && team.league === firstLeague
+      )
+    )[0];
+    setSelectedCountry(country);
+    setSelectedLeague(firstLeague);
+    setSelectedId(firstTeam?.id ?? "");
+    setSearch("");
+  };
+
+  const moveLeague = (direction: -1 | 1) => {
+    if (countryLeagues.length < 2) return;
+    const nextIndex =
+      (selectedLeagueIndex + direction + countryLeagues.length) %
+      countryLeagues.length;
+    selectLeague(countryLeagues[nextIndex].name);
+  };
+
   useEffect(() => {
     if (!selectedTeam || !window.matchdayApi?.getPlayersByClub) return;
     let active = true;
+    const clubId = selectedTeam.id;
     window.matchdayApi
-      .getPlayersByClub(selectedTeam.id)
+      .getPlayersByClub(clubId)
       .then((rows) => {
-        if (active) setPlayers(rows as PlayerSummary[]);
+        if (active) setSquad({ clubId, players: rows as PlayerSummary[] });
       })
       .catch(() => {});
     return () => {
@@ -239,16 +378,14 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
     };
   }, [selectedTeam?.id]);
 
-  const avgAge = useMemo(() => {
-    if (players.length === 0) return "25.4";
-    const total = players.reduce((s, p) => s + p.age, 0);
-    return (total / players.length).toFixed(1);
-  }, [players]);
-
-  const totalWeeklyWage = useMemo(() => {
-    if (players.length === 0) return 1_850_000;
-    return players.reduce((s, p) => s + p.wage, 0);
-  }, [players]);
+  const players = squad.clubId === selectedTeam?.id ? squad.players : [];
+  const avgAge = players.length
+    ? (players.reduce((s, p) => s + p.age, 0) / players.length).toFixed(1)
+    : "—";
+  const weeklyWage = players.length
+    ? formatBudget(players.reduce((s, p) => s + p.wage, 0))
+    : "—";
+  const keyPlayers = [...players].sort((a, b) => b.ovr - a.ovr).slice(0, 5);
 
   const handleRandomTeam = () => {
     if (filteredTeams.length === 0) return;
@@ -285,65 +422,152 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
     { key: "academy", label: isId ? "Akademi & Staf" : "Academy & Staff" },
   ];
 
+  const clubColor = selectedTeam?.kit_home_style || "#3b82f6";
+
+  const uploadInput = (field: ImageField) => (
+    <input
+      type="file"
+      accept="image/*"
+      className="sr-only"
+      onChange={(e) => {
+        if (selectedTeam) handleImageUpload(selectedTeam.id, field, e.target.files?.[0]);
+        e.target.value = "";
+      }}
+    />
+  );
+
+  const cultureCard = (title: string, dict: unknown, key: string | undefined, fallback: string) => (
+    <div className={CARD}>
+      <h3 className="mb-2 text-xs font-bold text-ink">{title}</h3>
+      <ul className="space-y-2 text-xs leading-relaxed text-ink-muted">
+        {((dict as Record<string, string>)[key ?? "med"] ?? fallback).split("|").map((item) => (
+          <li key={item.trim()} className="flex gap-2">
+            <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent-bright" />
+            <span>{item.trim()}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+
+  const roundButton = `flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-hairline bg-surface text-lg text-ink-muted transition hover:border-accent hover:text-ink disabled:cursor-not-allowed disabled:opacity-30 ${FOCUS}`;
+
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-canvas text-ink">
-      <div className="grid flex-1 grid-cols-1 overflow-hidden lg:grid-cols-[370px_1fr]">
-        {/* Left Column: Choose Team */}
-        <aside className="flex flex-col overflow-hidden border-b border-hairline bg-surface p-4 lg:border-r lg:border-b-0">
-          <div className="mb-3 flex items-center justify-between">
-            <h1 className="text-lg font-extrabold text-ink">{t.chooseTeam}</h1>
-            <div className="flex items-center gap-1.5">
+      {/* Top bar: judul + negara */}
+      <header className="flex shrink-0 flex-col gap-2 border-b border-hairline bg-surface px-4 py-3 sm:flex-row sm:items-center sm:gap-6 sm:px-6">
+        <h1 className="shrink-0 text-lg font-extrabold text-ink">{t.chooseTeam}</h1>
+        <nav
+          aria-label={t.countries}
+          className="team-picker-scroll flex min-w-0 gap-2 overflow-x-auto p-0.5"
+        >
+          {countries.map((country) => {
+            const active = selectedCountry === country.name;
+            return (
+              <button
+                key={country.name}
+                type="button"
+                aria-pressed={active}
+                onClick={() => selectCountry(country.name)}
+                className={`flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full border pl-1.5 pr-3.5 text-xs font-semibold transition ${FOCUS} ${
+                  active
+                    ? "border-accent bg-accent/15 text-ink"
+                    : "border-hairline text-ink-muted hover:bg-elevated hover:text-ink"
+                }`}
+              >
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-canvas text-[10px] font-bold text-accent-bright">
+                  {countryMark(country.name)}
+                </span>
+                <span className="whitespace-nowrap">{tr(country.name)}</span>
+                <span className="tabular text-[10px] text-ink-muted">{country.count}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </header>
+
+      <div className="team-picker-scroll min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[340px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden 2xl:grid-cols-[380px_minmax(0,1fr)]">
+        {/* Daftar klub */}
+        <section className="flex h-[420px] min-w-0 flex-col border-b border-hairline bg-surface lg:h-auto lg:min-h-0 lg:border-b-0 lg:border-r">
+          <div className="shrink-0 space-y-3 p-4 pb-3">
+            <div className="flex items-center gap-2 rounded-2xl border border-hairline bg-elevated p-2">
               <button
                 type="button"
-                onClick={() => setShowBudgetInList((v) => !v)}
-                className="cursor-pointer rounded-menu border border-hairline bg-elevated px-2.5 py-1.5 text-[11px] font-semibold text-ink-muted transition hover:border-accent hover:text-ink"
+                aria-label={t.previousLeague}
+                title={t.previousLeague}
+                disabled={countryLeagues.length < 2}
+                onClick={() => moveLeague(-1)}
+                className={roundButton}
               >
-                {showBudgetInList ? "OVR" : "Budget"}
+                ‹
               </button>
+              <div className="min-w-0 flex-1 text-center">
+                <span className="block truncate text-sm font-extrabold text-ink">
+                  {selectedLeague || "—"}
+                </span>
+                {selectedLeagueInfo && (
+                  <span className="block text-[11px] text-ink-muted">
+                    {t.tier} {selectedLeagueInfo.tier} · {selectedLeagueInfo.count} {t.teamsLabel}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                aria-label={t.nextLeague}
+                title={t.nextLeague}
+                disabled={countryLeagues.length < 2}
+                onClick={() => moveLeague(1)}
+                className={roundButton}
+              >
+                ›
+              </button>
+            </div>
+
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t.searchPlaceholder}
+              aria-label={t.searchPlaceholder}
+              className="h-10 w-full rounded-xl border border-hairline bg-elevated px-3 text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+            />
+
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex rounded-xl border border-hairline bg-elevated p-1">
+                {[false, true].map((budget) => (
+                  <button
+                    key={String(budget)}
+                    type="button"
+                    aria-pressed={showBudgetInList === budget}
+                    onClick={() => setShowBudgetInList(budget)}
+                    className={`cursor-pointer rounded-lg px-3 py-1.5 text-[11px] font-bold transition ${FOCUS} ${
+                      showBudgetInList === budget ? "bg-accent text-white" : "text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    {budget ? "Budget" : t.ovr}
+                  </button>
+                ))}
+              </div>
               <button
                 type="button"
                 onClick={handleRandomTeam}
-                className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-accent"
+                disabled={filteredTeams.length === 0}
+                className={`min-w-0 cursor-pointer truncate rounded-xl border border-hairline bg-elevated px-3 py-2 text-[11px] font-bold text-ink transition hover:border-accent disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`}
               >
-                {t.randomTeam} ⇄
+                ⇄ {t.randomTeam}
               </button>
             </div>
           </div>
 
-          <div className="mb-3 grid grid-cols-[1fr_1fr] gap-2">
-            <CustomSelect
-              value={selectedLeague}
-              options={leagues.map((lg) => ({
-                value: lg,
-                label: lg === "All" ? t.allLeagues : lg,
-              }))}
-              onChange={setSelectedLeague}
-              className="w-full"
-              menuWidthClass="w-full"
-            />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t.searchPlaceholder}
-              className="rounded-menu border border-hairline bg-elevated px-2.5 py-2 text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
-            />
-          </div>
-
-          <div className="grid grid-cols-[1fr_auto_auto] gap-3 border-b border-hairline px-2 pb-1.5 text-[11px] font-semibold text-ink-muted">
-            <span>{t.teamCol}</span>
-            <span>{t.boardExpectation}</span>
-            <span>{showBudgetInList ? "Budget" : "OVR"}</span>
-          </div>
-
-          <div className="flex-1 overflow-y-auto py-1">
-            {loading && (
-              <p className="py-6 text-center text-xs text-ink-muted">{t.loading}</p>
-            )}
+          <div className="team-picker-scroll min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 pb-3 pt-0.5">
+            {loading && <p className="py-8 text-center text-xs text-ink-muted">{t.loading}</p>}
             {error && (
-              <p className="rounded-menu border border-red-500/40 bg-red-950/30 p-3 text-xs text-red-200">
+              <p className="rounded-xl border border-red-500/40 bg-red-950/30 p-3 text-xs text-red-200">
                 {error}
               </p>
+            )}
+            {!loading && !error && filteredTeams.length === 0 && (
+              <p className="py-8 text-center text-xs text-ink-muted">{t.noClubsFound}</p>
             )}
             {!loading &&
               !error &&
@@ -353,166 +577,114 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
                   <button
                     key={team.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setSelectedId(team.id)}
-                    className={`grid w-full cursor-pointer grid-cols-[auto_auto_1fr_auto_auto] items-center gap-2 rounded-menu px-2 py-2 text-left text-xs transition ${
+                    className={`flex min-h-[56px] w-full shrink-0 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 text-left transition ${FOCUS} ${
                       active
-                        ? "bg-elevated text-ink ring-1 ring-accent-bright"
-                        : "text-ink-muted hover:bg-elevated/60 hover:text-ink"
+                        ? "border-accent bg-accent/15"
+                        : "border-transparent hover:border-hairline hover:bg-elevated"
                     }`}
                   >
                     <span
-                      className={`h-3 w-3 rounded-full border ${
-                        active
-                          ? "border-accent-bright bg-accent-bright"
-                          : "border-hairline"
-                      }`}
-                    />
-                    <span className="flex h-6 w-6 items-center justify-center overflow-hidden rounded border border-hairline bg-canvas text-[9px] font-extrabold text-accent-bright">
+                      className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 bg-canvas text-[10px] font-extrabold text-ink"
+                      style={{ borderColor: team.kit_home_style }}
+                    >
                       {team.logo_image ? (
-                        <img
-                          src={team.logo_image}
-                          alt={team.club_name}
-                          className="h-full w-full object-cover"
-                        />
+                        <img src={team.logo_image} alt="" className="h-full w-full object-contain" />
                       ) : (
                         team.shortname
                       )}
                     </span>
-                    <span className="truncate font-semibold text-ink">
-                      {team.club_name}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-bold text-ink">
+                        {team.club_name}
+                      </span>
+                      <span className="block truncate text-[11px] text-ink-muted">
+                        {tr(team.board_expectation ?? "Mid-table")}
+                      </span>
                     </span>
-                    <span className="text-[10px] text-ink-muted">
-                      {tr(team.board_expectation ?? "Mid-table")}
-                    </span>
-                    <span className="tabular w-10 text-right text-[11px] font-bold text-accent-bright">
+                    <span className="tabular shrink-0 rounded-lg bg-canvas px-2 py-1 text-xs font-extrabold text-accent-bright">
                       {showBudgetInList ? formatBudget(team.transfer_budget) : team.ovr}
                     </span>
                   </button>
                 );
               })}
           </div>
+        </section>
 
-          <div className="mt-3 border-t border-hairline pt-3">
-            <button
-              type="button"
-              onClick={onBack}
-              className="cursor-pointer rounded-menu border border-hairline bg-elevated px-5 py-2.5 text-sm font-semibold text-ink transition hover:border-accent"
-            >
-              ‹ {t.back}
-            </button>
-          </div>
-        </aside>
-
-        {/* Right Column: Club Detail + Sub-Tabs */}
-        <main className="overflow-y-auto p-5 sm:p-6">
+        {/* Detail klub */}
+        <main className="team-picker-scroll min-w-0 p-4 sm:p-6 lg:min-h-0 lg:overflow-y-auto">
           {selectedTeam && (
-            <div className="flex flex-col gap-5">
-              {/* Header */}
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-hairline pb-4">
-                <div className="flex items-center gap-4">
+            <div className="mx-auto flex max-w-5xl flex-col gap-4">
+              {/* Hero */}
+              <div
+                className="relative overflow-hidden rounded-3xl border border-hairline bg-surface p-5 sm:p-6"
+                style={{
+                  backgroundImage: `linear-gradient(120deg, ${tint(clubColor, 42)}, ${tint(clubColor, 8)} 65%)`,
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-12 -top-16 h-56 w-56 rounded-full border-[28px]"
+                  style={{ borderColor: tint(clubColor, 18) }}
+                />
+                <div className="relative flex flex-wrap items-center gap-4">
                   <label
                     title="Upload club logo"
-                    className="flex h-14 w-14 cursor-pointer items-center justify-center overflow-hidden rounded-menu border border-hairline bg-surface text-base font-extrabold text-accent-bright transition hover:border-accent"
+                    className="flex h-20 w-20 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-2xl border border-hairline bg-canvas text-xl font-extrabold text-ink transition hover:border-accent focus-within:ring-2 focus-within:ring-accent-bright"
                   >
                     {selectedTeam.logo_image ? (
                       <img
                         src={selectedTeam.logo_image}
                         alt={selectedTeam.club_name}
-                        className="h-full w-full object-cover"
+                        className="h-full w-full object-contain p-1"
                       />
                     ) : (
                       selectedTeam.shortname
                     )}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) =>
-                        handleImageUpload(
-                          selectedTeam.id,
-                          "logo_image",
-                          e.target.files?.[0]
-                        )
-                      }
-                    />
+                    {uploadInput("logo_image")}
                   </label>
-                  <div>
-                    <h2 className="text-2xl font-extrabold text-ink">
+                  <div className="min-w-0 flex-1 basis-52">
+                    <h2 className="break-words text-2xl font-black leading-tight text-ink sm:text-3xl">
                       {selectedTeam.club_name}
                     </h2>
-                    <p className="text-xs text-ink-muted">
+                    <p className="mt-1 text-sm text-ink-muted">
                       {tr(selectedTeam.prediction ?? `${selectedTeam.ovr} ${t.ovr}`)}
                     </p>
                   </div>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-6 text-xs">
-                  <div>
-                    <span className="block text-[10px] text-ink-muted">{t.nation}</span>
-                    <span className="font-bold text-ink">{tr(selectedTeam.country)}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] text-ink-muted">{t.based}</span>
-                    <span className="font-bold text-ink">
-                      {selectedTeam.based_city ?? "—"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] text-ink-muted">{t.reputation}</span>
-                    <span className="font-bold text-accent-bright">
-                      {tr(selectedTeam.reputation_label ?? "National")}
-                    </span>
-                  </div>
-                </div>
+                <dl className="relative mt-4 flex flex-wrap gap-2 text-xs">
+                  {[
+                    [t.nation, tr(selectedTeam.country)],
+                    [t.based, selectedTeam.based_city ?? "—"],
+                    [t.reputation, tr(selectedTeam.reputation_label ?? "National")],
+                  ].map(([label, value]) => (
+                    <div key={label} className="flex gap-1.5 rounded-full border border-hairline bg-canvas/70 px-3 py-1.5">
+                      <dt className="text-ink-muted">{label}</dt>
+                      <dd className="font-bold text-ink">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
               </div>
 
-              {/* KPI Strip */}
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div className="rounded-menu border border-hairline bg-surface p-3">
-                  <span className="block text-[10px] text-ink-muted">
-                    {isId ? "OVR Skuad" : "Squad OVR"}
-                  </span>
-                  <span className="tabular text-lg font-extrabold text-accent-bright">
-                    {selectedTeam.ovr}
-                  </span>
-                </div>
-                <div className="rounded-menu border border-hairline bg-surface p-3">
-                  <span className="block text-[10px] text-ink-muted">
-                    {t.transferBudget}
-                  </span>
-                  <span className="tabular text-lg font-extrabold text-ink">
-                    {formatBudget(selectedTeam.transfer_budget)}
-                  </span>
-                </div>
-                <div className="rounded-menu border border-hairline bg-surface p-3">
-                  <span className="block text-[10px] text-ink-muted">
-                    {isId ? "Tagihan Gaji/Mgg" : "Weekly Wage"}
-                  </span>
-                  <span className="tabular text-lg font-extrabold text-ink">
-                    {formatBudget(totalWeeklyWage)}
-                  </span>
-                </div>
-                <div className="rounded-menu border border-hairline bg-surface p-3">
-                  <span className="block text-[10px] text-ink-muted">
-                    {isId ? "Rata-rata Usia" : "Avg Age"}
-                  </span>
-                  <span className="tabular text-lg font-extrabold text-ink">
-                    {avgAge}
-                  </span>
-                </div>
+              <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+                <Stat label={isId ? "OVR Skuad" : "Squad OVR"} value={selectedTeam.ovr} accent />
+                <Stat label={t.transferBudget} value={formatBudget(selectedTeam.transfer_budget)} />
+                <Stat label={isId ? "Tagihan Gaji/Mgg" : "Weekly Wage"} value={weeklyWage} />
+                <Stat label={isId ? "Rata-rata Usia" : "Avg Age"} value={avgAge} />
               </div>
 
-              {/* Sub-Tabs */}
-              <div className="flex flex-wrap gap-1.5 border-b border-hairline pb-3">
+              <div className="team-picker-scroll flex shrink-0 gap-1 overflow-x-auto rounded-2xl border border-hairline bg-surface p-1">
                 {subTabs.map((tab) => (
                   <button
                     key={tab.key}
                     type="button"
+                    aria-pressed={detailTab === tab.key}
                     onClick={() => setDetailTab(tab.key)}
-                    className={`cursor-pointer rounded-menu border px-3.5 py-1.5 text-xs font-semibold transition ${
+                    className={`shrink-0 grow cursor-pointer whitespace-nowrap rounded-xl px-4 py-2.5 text-xs font-bold transition ${FOCUS} ${
                       detailTab === tab.key
-                        ? "border-accent bg-accent text-white"
-                        : "border-hairline bg-surface text-ink-muted hover:border-accent hover:text-ink"
+                        ? "bg-accent text-white"
+                        : "text-ink-muted hover:bg-elevated hover:text-ink"
                     }`}
                   >
                     {tab.label}
@@ -520,178 +692,79 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
                 ))}
               </div>
 
-              {/* Tab 1: Overview */}
               {detailTab === "overview" && (
-                <div className="flex flex-col gap-5">
-                  <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-                    <div className="flex flex-col gap-4">
-                      <div className="flex gap-8 text-xs">
+                <div className="flex flex-col gap-3">
+                  <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+                    <div className={`${CARD} flex flex-col gap-4`}>
+                      <div className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
                         <div>
-                          <span className="block text-[10px] text-ink-muted">{t.founded}</span>
+                          <span className={LABEL}>{t.founded}</span>
                           <span className="tabular font-bold text-ink">
-                            {selectedTeam.founded && selectedTeam.founded > 0
-                              ? selectedTeam.founded
-                              : "—"}
+                            {selectedTeam.founded && selectedTeam.founded > 0 ? selectedTeam.founded : "—"}
                           </span>
                         </div>
                         <div>
-                          <span className="block text-[10px] text-ink-muted">{t.nickname}</span>
-                          <span className="font-bold text-ink">
-                            {selectedTeam.nickname ?? "—"}
-                          </span>
+                          <span className={LABEL}>{t.nickname}</span>
+                          <span className="font-bold text-ink">{selectedTeam.nickname ?? "—"}</span>
                         </div>
                       </div>
-
                       <div>
-                        <span className="mb-2 block text-[11px] font-semibold text-ink-muted">
-                          {t.kits}
-                        </span>
-                        <div className="grid grid-cols-3 gap-2 text-center text-[11px]">
+                        <h3 className="mb-2 text-xs font-bold text-ink">{t.kits}</h3>
+                        <div className="grid grid-cols-3 gap-2">
                           {(
                             [
-                              {
-                                field: "kit_home_image",
-                                label: t.home,
-                                color: selectedTeam.kit_home_style,
-                                image: selectedTeam.kit_home_image,
-                              },
-                              {
-                                field: "kit_away_image",
-                                label: t.away,
-                                color: selectedTeam.kit_away_style,
-                                image: selectedTeam.kit_away_image,
-                              },
-                              {
-                                field: "kit_third_image",
-                                label: t.third,
-                                color: selectedTeam.kit_third_style ?? "#1f2630",
-                                image: selectedTeam.kit_third_image,
-                              },
+                              { field: "kit_home_image", label: t.home, color: selectedTeam.kit_home_style, image: selectedTeam.kit_home_image },
+                              { field: "kit_away_image", label: t.away, color: selectedTeam.kit_away_style, image: selectedTeam.kit_away_image },
+                              { field: "kit_third_image", label: t.third, color: selectedTeam.kit_third_style ?? "#64748b", image: selectedTeam.kit_third_image },
                             ] as const
                           ).map((kit) => (
                             <label
                               key={kit.field}
                               title={`Upload ${kit.label} kit`}
-                              className="flex cursor-pointer flex-col items-center gap-1.5 rounded-menu border border-hairline bg-surface p-2.5 transition hover:border-accent"
+                              className="flex min-w-0 cursor-pointer flex-col items-center gap-2 rounded-xl border border-hairline bg-elevated p-3 transition hover:-translate-y-0.5 hover:border-accent focus-within:ring-2 focus-within:ring-accent-bright motion-reduce:transform-none"
                             >
                               {kit.image ? (
-                                <img
-                                  src={kit.image}
-                                  alt={`${selectedTeam.club_name} ${kit.label}`}
-                                  className="h-11 w-11 object-contain"
-                                />
+                                <img src={kit.image} alt={`${selectedTeam.club_name} ${kit.label}`} className="h-16 w-16 object-contain" />
                               ) : (
                                 <JerseyIcon color={kit.color} />
                               )}
-                              <span className="block font-bold text-ink">
-                                {kit.label}
-                              </span>
-                              <input
-                                type="file"
-                                accept="image/*"
-                                className="hidden"
-                                onChange={(e) =>
-                                  handleImageUpload(
-                                    selectedTeam.id,
-                                    kit.field,
-                                    e.target.files?.[0]
-                                  )
-                                }
-                              />
+                              <span className="text-[11px] font-bold text-ink">{kit.label}</span>
+                              {uploadInput(kit.field)}
                             </label>
                           ))}
                         </div>
                       </div>
                     </div>
-
-                    <div className="flex flex-col gap-3 text-xs">
-                      <div className="rounded-menu border border-hairline bg-surface p-3.5">
-                        <span className="mb-1.5 block text-[11px] font-semibold text-ink-muted">
-                          {t.boardCulture}
-                        </span>
-                        <ul className="space-y-1 text-ink">
-                          {((t.tiers.board_culture as Record<string, string>)[
-                            selectedTeam.board_culture ?? "med"
-                          ] ?? "Play entertaining football")
-                            .split("|")
-                            .map((item) => (
-                              <li key={item.trim()}>• {item.trim()}</li>
-                            ))}
-                        </ul>
-                      </div>
-
-                      <div className="rounded-menu border border-hairline bg-surface p-3.5">
-                        <span className="mb-1.5 block text-[11px] font-semibold text-ink-muted">
-                          {t.supporterCulture}
-                        </span>
-                        <ul className="space-y-1 text-ink">
-                          {((t.tiers.supporter_culture as Record<string, string>)[
-                            selectedTeam.supporter_culture ?? "med"
-                          ] ?? "Play attacking football")
-                            .split("|")
-                            .map((item) => (
-                              <li key={item.trim()}>• {item.trim()}</li>
-                            ))}
-                        </ul>
-                      </div>
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-1">
+                      {cultureCard(t.boardCulture, t.tiers.board_culture, selectedTeam.board_culture, "Play entertaining football")}
+                      {cultureCard(t.supporterCulture, t.tiers.supporter_culture, selectedTeam.supporter_culture, "Play attacking football")}
                     </div>
                   </div>
 
-                  {/* 3-Column Facility Star Ratings */}
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div className="rounded-menu border border-hairline bg-surface p-3.5 text-xs">
-                      <span className="block text-[10px] text-ink-muted">
-                        {t.stadium}
-                      </span>
-                      <span className="block truncate font-bold text-ink">
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                    <div className={`${CARD} min-w-0`}>
+                      <span className={LABEL}>{t.stadium}</span>
+                      <span className="mt-1 block break-words text-sm font-bold text-ink">
                         {selectedTeam.stadium_name}
                       </span>
-                      <span className="block text-[10px] text-ink-muted">
+                      <span className="block text-[11px] text-ink-muted">
                         {selectedTeam.stadium_capacity ?? ""}
                       </span>
                     </div>
-
-                    {[
-                      {
-                        label: t.trainingFacilities,
-                        stars: Number(selectedTeam.training_facilities ?? 7),
-                      },
-                      {
-                        label: t.youthFacilities,
-                        stars: Number(selectedTeam.youth_facilities ?? 7),
-                      },
-                    ].map((fac) => (
-                      <div
-                        key={fac.label}
-                        className="rounded-menu border border-hairline bg-surface p-3.5 text-xs"
-                      >
-                        <div className="mb-1 flex justify-between">
-                          <span className="text-[10px] text-ink-muted">{fac.label}</span>
-                          <span className="tabular text-[10px] font-bold text-accent-bright">
-                            {fac.stars}/10
-                          </span>
-                        </div>
-                        <span className="block text-sm tracking-tight text-amber-300">
-                          {renderStars(fac.stars)}
-                        </span>
-                      </div>
-                    ))}
+                    <Rating label={t.trainingFacilities} value={Number(selectedTeam.training_facilities ?? 7)} />
+                    <Rating label={t.youthFacilities} value={Number(selectedTeam.youth_facilities ?? 7)} />
                   </div>
 
-                  <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
-                    <div className="rounded-menu border border-hairline bg-surface p-3.5">
-                      <span className="block text-[10px] text-ink-muted">
-                        {t.cupCompetitions}
-                      </span>
-                      <span className="font-semibold text-ink">
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    <div className={CARD}>
+                      <span className={LABEL}>{t.cupCompetitions}</span>
+                      <span className="text-sm font-semibold text-ink">
                         {selectedTeam.cup_competitions ?? "FA Cup | Carabao Cup"}
                       </span>
                     </div>
-                    <div className="rounded-menu border border-hairline bg-surface p-3.5">
-                      <span className="block text-[10px] text-ink-muted">
-                        {t.notableRivals}
-                      </span>
-                      <span className="font-semibold text-ink">
+                    <div className={CARD}>
+                      <span className={LABEL}>{t.notableRivals}</span>
+                      <span className="text-sm font-semibold text-ink">
                         {selectedTeam.notable_rivals ?? "—"}
                       </span>
                     </div>
@@ -699,137 +772,64 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
                 </div>
               )}
 
-              {/* Tab 2: Squad & Tactics */}
               {detailTab === "squad" && (
-                <div className="flex flex-col gap-4 text-xs">
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                    <div className="rounded-menu border border-hairline bg-surface p-3.5">
-                      <span className="block text-[10px] text-ink-muted">
-                        {isId ? "Formasi Default" : "Default Formation"}
-                      </span>
-                      <span className="tabular text-sm font-extrabold text-accent-bright">
-                        4-2-3-1
-                      </span>
-                    </div>
-                    <div className="rounded-menu border border-hairline bg-surface p-3.5">
-                      <span className="block text-[10px] text-ink-muted">
-                        {isId ? "Total Pemain" : "Squad Size"}
-                      </span>
-                      <span className="tabular text-sm font-extrabold text-ink">
-                        {players.length}
-                      </span>
-                    </div>
-                    <div className="rounded-menu border border-hairline bg-surface p-3.5">
-                      <span className="block text-[10px] text-ink-muted">
-                        {isId ? "Cedera / Pinjaman" : "Injured / Loan"}
-                      </span>
-                      <span className="tabular text-sm font-extrabold text-ink">
-                        1 / 2
-                      </span>
-                    </div>
+                <div className="flex flex-col gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <Stat label={isId ? "Formasi Default" : "Default Formation"} value="4-2-3-1" accent />
+                    <Stat label={isId ? "Total Pemain" : "Squad Size"} value={players.length || "—"} />
+                    <Stat label={isId ? "Cedera / Pinjaman" : "Injured / Loan"} value="1 / 2" />
                   </div>
-
-                  <div className="rounded-menu border border-hairline bg-surface p-4">
-                    <h3 className="mb-3 font-bold text-accent-bright">
+                  <div className={CARD}>
+                    <h3 className="mb-3 text-sm font-bold text-ink">
                       {isId ? "Pemain Kunci (Top 5)" : "Key Players (Top 5)"}
                     </h3>
-                    <div className="flex flex-col gap-2">
-                      {players.slice(0, 5).map((p) => (
-                        <div
-                          key={p.id}
-                          className="flex items-center justify-between rounded-menu border border-hairline bg-elevated px-3 py-2"
-                        >
-                          <div>
-                            <span className="font-bold text-ink">{p.name}</span>
-                            <span className="ml-2 text-[11px] text-ink-muted">
-                              {p.position} · {p.age}y
-                            </span>
-                          </div>
-                          <span className="tabular font-extrabold text-accent-bright">
-                            {p.ovr} OVR
+                    {keyPlayers.length === 0 && (
+                      <p className="text-xs text-ink-muted">
+                        {isId ? "Belum ada data pemain." : "No player data yet."}
+                      </p>
+                    )}
+                    <ul className="flex flex-col gap-2">
+                      {keyPlayers.map((p) => (
+                        <li key={p.id} className="flex items-center gap-3 rounded-xl bg-elevated px-3 py-2.5">
+                          <span className="flex h-9 w-12 shrink-0 items-center justify-center rounded-lg bg-canvas text-[10px] font-bold text-ink-muted">
+                            {p.position}
                           </span>
-                        </div>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-bold text-ink">{p.name}</span>
+                            <span className="block text-[11px] text-ink-muted">
+                              {p.age} {isId ? "tahun" : "years"}
+                            </span>
+                          </span>
+                          <span className="tabular shrink-0 text-base font-extrabold text-accent-bright">
+                            {p.ovr}
+                          </span>
+                        </li>
                       ))}
-                    </div>
+                    </ul>
                   </div>
                 </div>
               )}
 
-              {/* Tab 3: Finances */}
               {detailTab === "finances" && (
-                <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
-                  <div className="rounded-menu border border-hairline bg-surface p-4">
-                    <span className="block text-[10px] text-ink-muted">
-                      {t.transferBudget}
-                    </span>
-                    <span className="tabular text-lg font-extrabold text-accent-bright">
-                      {formatBudget(selectedTeam.transfer_budget)}
-                    </span>
-                  </div>
-                  <div className="rounded-menu border border-hairline bg-surface p-4">
-                    <span className="block text-[10px] text-ink-muted">
-                      {isId ? "Status Keuangan" : "Financial Status"}
-                    </span>
-                    <span className="text-lg font-extrabold text-ink">
-                      {tr(selectedTeam.finances ?? "Secure")}
-                    </span>
-                  </div>
-                  <div className="rounded-menu border border-hairline bg-surface p-4">
-                    <span className="block text-[10px] text-ink-muted">
-                      {isId ? "Status FFP / PSR" : "FFP / PSR Status"}
-                    </span>
-                    <span className="font-bold text-ink">Compliant (+€24M headroom)</span>
-                  </div>
-                  <div className="rounded-menu border border-hairline bg-surface p-4">
-                    <span className="block text-[10px] text-ink-muted">
-                      {isId ? "Sponsor Utama" : "Main Sponsor"}
-                    </span>
-                    <span className="font-bold text-ink">Until June 2028</span>
-                  </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <Stat label={t.transferBudget} value={formatBudget(selectedTeam.transfer_budget)} accent />
+                  <Stat label={isId ? "Status Keuangan" : "Financial Status"} value={tr(selectedTeam.finances ?? "Secure")} />
+                  <Stat label={isId ? "Status FFP / PSR" : "FFP / PSR Status"} value="Compliant (+€24M headroom)" />
+                  <Stat label={isId ? "Sponsor Utama" : "Main Sponsor"} value="Until June 2028" />
                 </div>
               )}
 
-              {/* Tab 4: History & Rivals */}
               {detailTab === "history" && (
-                <div className="flex flex-col gap-3 text-xs">
-                  <div className="rounded-menu border border-hairline bg-surface p-4">
-                    <span className="block text-[10px] text-ink-muted">
-                      {t.notableRivals}
-                    </span>
-                    <span className="text-sm font-bold text-ink">
-                      {selectedTeam.notable_rivals ?? "—"}
-                    </span>
-                  </div>
-                  <div className="rounded-menu border border-hairline bg-surface p-4">
-                    <span className="block text-[10px] text-ink-muted">
-                      {isId ? "Prediksi Musim Ini" : "Season Prediction"}
-                    </span>
-                    <span className="font-bold text-accent-bright">
-                      {tr(selectedTeam.prediction ?? "Mid-table")}
-                    </span>
-                  </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <Stat label={t.notableRivals} value={selectedTeam.notable_rivals ?? "—"} />
+                  <Stat label={isId ? "Prediksi Musim Ini" : "Season Prediction"} value={tr(selectedTeam.prediction ?? "Mid-table")} accent />
                 </div>
               )}
 
-              {/* Tab 5: Academy & Staff */}
               {detailTab === "academy" && (
-                <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
-                  <div className="rounded-menu border border-hairline bg-surface p-4">
-                    <span className="block text-[10px] text-ink-muted">
-                      {t.youthFacilities}
-                    </span>
-                    <span className="text-sm text-amber-300">
-                      {renderStars(Number(selectedTeam.youth_facilities ?? 7))}
-                    </span>
-                  </div>
-                  <div className="rounded-menu border border-hairline bg-surface p-4">
-                    <span className="block text-[10px] text-ink-muted">
-                      {isId ? "Jaringan Scouting" : "Scouting Network"}
-                    </span>
-                    <span className="font-bold text-accent-bright">
-                      Europe &amp; South America
-                    </span>
-                  </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <Rating label={t.youthFacilities} value={Number(selectedTeam.youth_facilities ?? 7)} />
+                  <Stat label={isId ? "Jaringan Scouting" : "Scouting Network"} value="Europe & South America" />
                 </div>
               )}
             </div>
@@ -837,18 +837,18 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
         </main>
       </div>
 
-      {/* Footer: Start Date + Confirm */}
-      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline bg-surface px-6 py-4">
-        <div className="flex items-center gap-3">
-          <span className="text-xs text-ink-muted">{t.selected}</span>
-          <span className="text-sm font-bold text-accent-bright">
-            {selectedTeam ? selectedTeam.club_name : "—"}
-          </span>
-        </div>
+      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-4 py-3 sm:px-6">
+        <button
+          type="button"
+          onClick={onBack}
+          className={`h-11 cursor-pointer rounded-xl border border-hairline bg-elevated px-5 text-sm font-semibold text-ink transition hover:border-accent ${FOCUS}`}
+        >
+          ‹<span className="sr-only sm:not-sr-only sm:ml-1">{t.back}</span>
+        </button>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="text-xs font-medium text-ink-muted">{t.startDate}</span>
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 sm:gap-3">
+          <div className="flex items-center gap-2">
+            <span className="hidden text-xs font-medium text-ink-muted sm:inline">{t.startDate}</span>
             <CustomSelect
               value={startDate}
               ariaLabel="Game Start Date"
@@ -857,14 +857,13 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
               menuWidthClass="w-56"
             />
           </div>
-
           <button
             type="button"
             disabled={!selectedTeam}
             onClick={() => selectedTeam && onConfirmTeam?.(selectedTeam, startDate)}
-            className="cursor-pointer rounded-menu border border-accent bg-accent px-6 py-2.5 text-sm font-bold text-white transition hover:border-accent-bright hover:bg-accent-bright disabled:cursor-not-allowed disabled:opacity-40"
+            className={`h-11 cursor-pointer rounded-xl bg-accent px-4 text-sm font-extrabold sm:px-6 text-white transition hover:bg-accent-bright disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`}
           >
-            {t.confirmButton}
+            {t.confirmButton} ›
           </button>
         </div>
       </footer>

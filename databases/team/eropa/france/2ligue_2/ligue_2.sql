@@ -1,0 +1,67 @@
+﻿-- France - Ligue 2
+-- Source: roster transcribed from user-provided screenshots.
+-- Gameplay ratings and venue details are estimates or marked unavailable.
+CREATE TABLE IF NOT EXISTS tb_league (
+  id VARCHAR(32) PRIMARY KEY,
+  country VARCHAR(64) NOT NULL,
+  league VARCHAR(100) NOT NULL,
+  tier INT NOT NULL,
+  club_name VARCHAR(100) NOT NULL,
+  shortname VARCHAR(10) NOT NULL,
+  ovr INT NOT NULL,
+  transfer_budget BIGINT NOT NULL,
+  stadium_name VARCHAR(100) NOT NULL,
+  kit_home_style VARCHAR(50) NOT NULL,
+  kit_away_style VARCHAR(50) NOT NULL,
+  kit_third_style VARCHAR(50) NOT NULL,
+  logo_image MEDIUMTEXT DEFAULT NULL,
+  kit_home_image MEDIUMTEXT DEFAULT NULL,
+  kit_away_image MEDIUMTEXT DEFAULT NULL,
+  kit_third_image MEDIUMTEXT DEFAULT NULL,
+  board_expectation VARCHAR(64) NOT NULL,
+  prediction VARCHAR(64) NOT NULL,
+  based_city VARCHAR(64) NOT NULL,
+  region ENUM('NORTH', 'SOUTH') DEFAULT NULL,
+  target_tier7_pool VARCHAR(48) DEFAULT NULL,
+  region_override ENUM('NORTH', 'SOUTH') DEFAULT NULL,
+  ucl BOOLEAN NOT NULL DEFAULT FALSE,
+  uel BOOLEAN NOT NULL DEFAULT FALSE,
+  uecl BOOLEAN NOT NULL DEFAULT FALSE,
+  reputation_label VARCHAR(32) NOT NULL,
+  founded INT NOT NULL,
+  nickname VARCHAR(64) NOT NULL,
+  board_culture TEXT NOT NULL,
+  supporter_culture TEXT NOT NULL,
+  club_status VARCHAR(32) NOT NULL,
+  owner_status VARCHAR(64) NOT NULL,
+  finances VARCHAR(32) NOT NULL,
+  stadium_capacity VARCHAR(64) NOT NULL,
+  training_facilities INT NOT NULL,
+  youth_facilities INT NOT NULL,
+  cup_competitions VARCHAR(128) NOT NULL,
+  notable_rivals VARCHAR(128) NOT NULL,
+  transfer_policy TEXT NOT NULL
+);
+
+-- France - Ligue 2 (tier 2)
+INSERT IGNORE INTO tb_league
+  (id, country, league, tier, club_name, shortname, ovr, transfer_budget, stadium_name, kit_home_style, kit_away_style, kit_third_style, board_expectation, prediction, based_city, reputation_label, founded, nickname, board_culture, supporter_culture, club_status, owner_status, finances, stadium_capacity, training_facilities, youth_facilities, cup_competitions, notable_rivals, transfer_policy)
+VALUES
+('fra-l2-saintetienne', 'France', 'Ligue 2', 2, 'Saint-Etienne', 'SAI', 57, 6000000, 'Not listed', '#C8102E', '#F8FAFC', '#1D4ED8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Saint-Etienne', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-l2-asnancylorraine', 'France', 'Ligue 2', 2, 'AS Nancy-Lorraine', 'ASN', 57, 6000000, 'Not listed', '#1D4ED8', '#FACC15', '#111827', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'AS Nancy-Lorraine', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-l2-reims', 'France', 'Ligue 2', 2, 'Reims', 'REI', 57, 6000000, 'Not listed', '#15803D', '#F8FAFC', '#F97316', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Reims', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-l2-montpellier', 'France', 'Ligue 2', 2, 'Montpellier', 'MON', 57, 6000000, 'Not listed', '#F97316', '#111827', '#38BDF8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Montpellier', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-l2-usldunkerque', 'France', 'Ligue 2', 2, 'USL Dunkerque', 'USL', 57, 6000000, 'Not listed', '#7C3AED', '#F8FAFC', '#DC2626', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'USL Dunkerque', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-l2-metz', 'France', 'Ligue 2', 2, 'Metz', 'MET', 57, 6000000, 'Not listed', '#111827', '#F97316', '#38BDF8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Metz', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-l2-redstar', 'France', 'Ligue 2', 2, 'Red Star', 'RED', 57, 6000000, 'Not listed', '#C8102E', '#F8FAFC', '#1D4ED8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Red Star', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-l2-dijon', 'France', 'Ligue 2', 2, 'Dijon', 'DIJ', 57, 6000000, 'Not listed', '#1D4ED8', '#FACC15', '#111827', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Dijon', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-l2-pau', 'France', 'Ligue 2', 2, 'Pau', 'PAU', 57, 6000000, 'Not listed', '#15803D', '#F8FAFC', '#F97316', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Pau', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-l2-annecyfc', 'France', 'Ligue 2', 2, 'Annecy FC', 'ANN', 57, 6000000, 'Not listed', '#F97316', '#111827', '#38BDF8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Annecy FC', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-l2-boulogne', 'France', 'Ligue 2', 2, 'Boulogne', 'BOU', 57, 6000000, 'Not listed', '#7C3AED', '#F8FAFC', '#DC2626', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Boulogne', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-l2-nantes', 'France', 'Ligue 2', 2, 'Nantes', 'NAN', 57, 6000000, 'Not listed', '#111827', '#F97316', '#38BDF8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Nantes', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-l2-guingamp', 'France', 'Ligue 2', 2, 'Guingamp', 'GUI', 57, 6000000, 'Not listed', '#C8102E', '#F8FAFC', '#1D4ED8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Guingamp', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-l2-rodezaf', 'France', 'Ligue 2', 2, 'Rodez AF', 'ROD', 57, 6000000, 'Not listed', '#1D4ED8', '#FACC15', '#111827', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Rodez AF', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-l2-sochaux', 'France', 'Ligue 2', 2, 'Sochaux', 'SOC', 57, 6000000, 'Not listed', '#15803D', '#F8FAFC', '#F97316', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Sochaux', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-l2-laval', 'France', 'Ligue 2', 2, 'Laval', 'LAV', 57, 6000000, 'Not listed', '#F97316', '#111827', '#38BDF8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Laval', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-l2-clermont', 'France', 'Ligue 2', 2, 'Clermont', 'CLE', 57, 6000000, 'Not listed', '#7C3AED', '#F8FAFC', '#DC2626', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Clermont', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-l2-grenoblefoot38', 'France', 'Ligue 2', 2, 'Grenoble Foot 38', 'GRE', 57, 6000000, 'Not listed', '#111827', '#F97316', '#38BDF8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Grenoble Foot 38', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.');

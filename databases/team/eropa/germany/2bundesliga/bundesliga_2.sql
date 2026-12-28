@@ -1,0 +1,67 @@
+﻿-- Germany - 2. Bundesliga
+-- Source: roster transcribed from user-provided screenshots.
+-- Gameplay ratings and venue details are estimates or marked unavailable.
+CREATE TABLE IF NOT EXISTS tb_league (
+  id VARCHAR(32) PRIMARY KEY,
+  country VARCHAR(64) NOT NULL,
+  league VARCHAR(100) NOT NULL,
+  tier INT NOT NULL,
+  club_name VARCHAR(100) NOT NULL,
+  shortname VARCHAR(10) NOT NULL,
+  ovr INT NOT NULL,
+  transfer_budget BIGINT NOT NULL,
+  stadium_name VARCHAR(100) NOT NULL,
+  kit_home_style VARCHAR(50) NOT NULL,
+  kit_away_style VARCHAR(50) NOT NULL,
+  kit_third_style VARCHAR(50) NOT NULL,
+  logo_image MEDIUMTEXT DEFAULT NULL,
+  kit_home_image MEDIUMTEXT DEFAULT NULL,
+  kit_away_image MEDIUMTEXT DEFAULT NULL,
+  kit_third_image MEDIUMTEXT DEFAULT NULL,
+  board_expectation VARCHAR(64) NOT NULL,
+  prediction VARCHAR(64) NOT NULL,
+  based_city VARCHAR(64) NOT NULL,
+  region ENUM('NORTH', 'SOUTH') DEFAULT NULL,
+  target_tier7_pool VARCHAR(48) DEFAULT NULL,
+  region_override ENUM('NORTH', 'SOUTH') DEFAULT NULL,
+  ucl BOOLEAN NOT NULL DEFAULT FALSE,
+  uel BOOLEAN NOT NULL DEFAULT FALSE,
+  uecl BOOLEAN NOT NULL DEFAULT FALSE,
+  reputation_label VARCHAR(32) NOT NULL,
+  founded INT NOT NULL,
+  nickname VARCHAR(64) NOT NULL,
+  board_culture TEXT NOT NULL,
+  supporter_culture TEXT NOT NULL,
+  club_status VARCHAR(32) NOT NULL,
+  owner_status VARCHAR(64) NOT NULL,
+  finances VARCHAR(32) NOT NULL,
+  stadium_capacity VARCHAR(64) NOT NULL,
+  training_facilities INT NOT NULL,
+  youth_facilities INT NOT NULL,
+  cup_competitions VARCHAR(128) NOT NULL,
+  notable_rivals VARCHAR(128) NOT NULL,
+  transfer_policy TEXT NOT NULL
+);
+
+-- Germany - 2. Bundesliga (tier 2)
+INSERT IGNORE INTO tb_league
+  (id, country, league, tier, club_name, shortname, ovr, transfer_budget, stadium_name, kit_home_style, kit_away_style, kit_third_style, board_expectation, prediction, based_city, reputation_label, founded, nickname, board_culture, supporter_culture, club_status, owner_status, finances, stadium_capacity, training_facilities, youth_facilities, cup_competitions, notable_rivals, transfer_policy)
+VALUES
+('ger-2bl-herthaberlin', 'Germany', '2. Bundesliga', 2, 'Hertha Berlin', 'HER', 57, 6000000, 'Not listed', '#C8102E', '#F8FAFC', '#1D4ED8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Hertha Berlin', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'DFB-Pokal', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('ger-2bl-magdeburg', 'Germany', '2. Bundesliga', 2, 'Magdeburg', 'MAG', 57, 6000000, 'Not listed', '#1D4ED8', '#FACC15', '#111827', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Magdeburg', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'DFB-Pokal', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('ger-2bl-wolfsburg', 'Germany', '2. Bundesliga', 2, 'Wolfsburg', 'WOL', 57, 6000000, 'Not listed', '#15803D', '#F8FAFC', '#F97316', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Wolfsburg', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'DFB-Pokal', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('ger-2bl-nuernberg', 'Germany', '2. Bundesliga', 2, 'Nürnberg', 'NUR', 57, 6000000, 'Not listed', '#F97316', '#111827', '#38BDF8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Nürnberg', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'DFB-Pokal', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('ger-2bl-kaiserslautern', 'Germany', '2. Bundesliga', 2, 'Kaiserslautern', 'KAI', 57, 6000000, 'Not listed', '#7C3AED', '#F8FAFC', '#DC2626', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Kaiserslautern', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'DFB-Pokal', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('ger-2bl-bochum', 'Germany', '2. Bundesliga', 2, 'Bochum', 'BOC', 57, 6000000, 'Not listed', '#111827', '#F97316', '#38BDF8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Bochum', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'DFB-Pokal', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('ger-2bl-dresden', 'Germany', '2. Bundesliga', 2, 'Dresden', 'DRE', 57, 6000000, 'Not listed', '#C8102E', '#F8FAFC', '#1D4ED8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Dresden', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'DFB-Pokal', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('ger-2bl-heidenheim', 'Germany', '2. Bundesliga', 2, 'Heidenheim', 'HEI', 57, 6000000, 'Not listed', '#1D4ED8', '#FACC15', '#111827', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Heidenheim', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'DFB-Pokal', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('ger-2bl-hannover', 'Germany', '2. Bundesliga', 2, 'Hannover', 'HAN', 57, 6000000, 'Not listed', '#15803D', '#F8FAFC', '#F97316', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Hannover', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'DFB-Pokal', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('ger-2bl-bielefeld', 'Germany', '2. Bundesliga', 2, 'Bielefeld', 'BIE', 57, 6000000, 'Not listed', '#F97316', '#111827', '#38BDF8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Bielefeld', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'DFB-Pokal', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('ger-2bl-stpauli', 'Germany', '2. Bundesliga', 2, 'St. Pauli', 'STP', 57, 6000000, 'Not listed', '#7C3AED', '#F8FAFC', '#DC2626', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'St. Pauli', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'DFB-Pokal', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('ger-2bl-darmstadt', 'Germany', '2. Bundesliga', 2, 'Darmstadt', 'DAR', 57, 6000000, 'Not listed', '#111827', '#F97316', '#38BDF8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Darmstadt', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'DFB-Pokal', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('ger-2bl-braunschweig', 'Germany', '2. Bundesliga', 2, 'Braunschweig', 'BRA', 57, 6000000, 'Not listed', '#C8102E', '#F8FAFC', '#1D4ED8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Braunschweig', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'DFB-Pokal', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('ger-2bl-holsteinkiel', 'Germany', '2. Bundesliga', 2, 'Holstein Kiel', 'HOL', 57, 6000000, 'Not listed', '#1D4ED8', '#FACC15', '#111827', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Holstein Kiel', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'DFB-Pokal', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('ger-2bl-energiecottbus', 'Germany', '2. Bundesliga', 2, 'Energie Cottbus', 'ENE', 57, 6000000, 'Not listed', '#15803D', '#F8FAFC', '#F97316', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Energie Cottbus', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'DFB-Pokal', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('ger-2bl-osnabrueck', 'Germany', '2. Bundesliga', 2, 'Osnabrück', 'OSN', 57, 6000000, 'Not listed', '#F97316', '#111827', '#38BDF8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Osnabrück', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'DFB-Pokal', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('ger-2bl-greutherfuerth', 'Germany', '2. Bundesliga', 2, 'Greuther Fürth', 'GRE', 57, 6000000, 'Not listed', '#7C3AED', '#F8FAFC', '#DC2626', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Greuther Fürth', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'DFB-Pokal', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('ger-2bl-karlsruhersc', 'Germany', '2. Bundesliga', 2, 'Karlsruher SC', 'KAR', 57, 6000000, 'Not listed', '#111827', '#F97316', '#38BDF8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Karlsruher SC', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'DFB-Pokal', 'Not listed', 'Estimated gameplay profile; official club data unavailable.');

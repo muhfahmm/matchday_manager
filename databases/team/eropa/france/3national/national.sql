@@ -1,0 +1,67 @@
+﻿-- France - Championnat National
+-- Source: roster transcribed from user-provided screenshots.
+-- Gameplay ratings and venue details are estimates or marked unavailable.
+CREATE TABLE IF NOT EXISTS tb_league (
+  id VARCHAR(32) PRIMARY KEY,
+  country VARCHAR(64) NOT NULL,
+  league VARCHAR(100) NOT NULL,
+  tier INT NOT NULL,
+  club_name VARCHAR(100) NOT NULL,
+  shortname VARCHAR(10) NOT NULL,
+  ovr INT NOT NULL,
+  transfer_budget BIGINT NOT NULL,
+  stadium_name VARCHAR(100) NOT NULL,
+  kit_home_style VARCHAR(50) NOT NULL,
+  kit_away_style VARCHAR(50) NOT NULL,
+  kit_third_style VARCHAR(50) NOT NULL,
+  logo_image MEDIUMTEXT DEFAULT NULL,
+  kit_home_image MEDIUMTEXT DEFAULT NULL,
+  kit_away_image MEDIUMTEXT DEFAULT NULL,
+  kit_third_image MEDIUMTEXT DEFAULT NULL,
+  board_expectation VARCHAR(64) NOT NULL,
+  prediction VARCHAR(64) NOT NULL,
+  based_city VARCHAR(64) NOT NULL,
+  region ENUM('NORTH', 'SOUTH') DEFAULT NULL,
+  target_tier7_pool VARCHAR(48) DEFAULT NULL,
+  region_override ENUM('NORTH', 'SOUTH') DEFAULT NULL,
+  ucl BOOLEAN NOT NULL DEFAULT FALSE,
+  uel BOOLEAN NOT NULL DEFAULT FALSE,
+  uecl BOOLEAN NOT NULL DEFAULT FALSE,
+  reputation_label VARCHAR(32) NOT NULL,
+  founded INT NOT NULL,
+  nickname VARCHAR(64) NOT NULL,
+  board_culture TEXT NOT NULL,
+  supporter_culture TEXT NOT NULL,
+  club_status VARCHAR(32) NOT NULL,
+  owner_status VARCHAR(64) NOT NULL,
+  finances VARCHAR(32) NOT NULL,
+  stadium_capacity VARCHAR(64) NOT NULL,
+  training_facilities INT NOT NULL,
+  youth_facilities INT NOT NULL,
+  cup_competitions VARCHAR(128) NOT NULL,
+  notable_rivals VARCHAR(128) NOT NULL,
+  transfer_policy TEXT NOT NULL
+);
+
+-- France - Championnat National (tier 3)
+INSERT IGNORE INTO tb_league
+  (id, country, league, tier, club_name, shortname, ovr, transfer_budget, stadium_name, kit_home_style, kit_away_style, kit_third_style, board_expectation, prediction, based_city, reputation_label, founded, nickname, board_culture, supporter_culture, club_status, owner_status, finances, stadium_capacity, training_facilities, youth_facilities, cup_competitions, notable_rivals, transfer_policy)
+VALUES
+('fra-nat-laroche', 'France', 'Championnat National', 3, 'La Roche', 'LAR', 53, 4000000, 'Not listed', '#C8102E', '#F8FAFC', '#1D4ED8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'La Roche', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-nat-amienssc', 'France', 'Championnat National', 3, 'Amiens SC', 'AMI', 53, 4000000, 'Not listed', '#1D4ED8', '#FACC15', '#111827', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Amiens SC', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-nat-rouen', 'France', 'Championnat National', 3, 'Rouen', 'ROU', 53, 4000000, 'Not listed', '#15803D', '#F8FAFC', '#F97316', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Rouen', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-nat-fcversailles78', 'France', 'Championnat National', 3, 'FC Versailles 78', 'FCV', 53, 4000000, 'Not listed', '#F97316', '#111827', '#38BDF8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'FC Versailles 78', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-nat-ascannes', 'France', 'Championnat National', 3, 'AS Cannes', 'ASC', 53, 4000000, 'Not listed', '#7C3AED', '#F8FAFC', '#DC2626', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'AS Cannes', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-nat-fleury91', 'France', 'Championnat National', 3, 'Fleury 91', 'FLE', 53, 4000000, 'Not listed', '#111827', '#F97316', '#38BDF8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Fleury 91', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-nat-concarneau', 'France', 'Championnat National', 3, 'Concarneau', 'CON', 53, 4000000, 'Not listed', '#C8102E', '#F8FAFC', '#1D4ED8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Concarneau', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-nat-caen', 'France', 'Championnat National', 3, 'Caen', 'CAE', 53, 4000000, 'Not listed', '#1D4ED8', '#FACC15', '#111827', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Caen', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-nat-quevilly', 'France', 'Championnat National', 3, 'Quevilly', 'QUE', 53, 4000000, 'Not listed', '#15803D', '#F8FAFC', '#F97316', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Quevilly', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-nat-orleans', 'France', 'Championnat National', 3, 'Orléans', 'ORL', 53, 4000000, 'Not listed', '#F97316', '#111827', '#38BDF8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Orléans', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-nat-lepuyfoot43', 'France', 'Championnat National', 3, 'Le Puy Foot 43', 'LEP', 53, 4000000, 'Not listed', '#7C3AED', '#F8FAFC', '#DC2626', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Le Puy Foot 43', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-nat-thionville', 'France', 'Championnat National', 3, 'Thionville', 'THI', 53, 4000000, 'Not listed', '#111827', '#F97316', '#38BDF8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Thionville', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-nat-bastia', 'France', 'Championnat National', 3, 'Bastia', 'BAS', 53, 4000000, 'Not listed', '#C8102E', '#F8FAFC', '#1D4ED8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Bastia', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-nat-paris13atletico', 'France', 'Championnat National', 3, 'Paris 13 Atletico', 'PAR', 53, 4000000, 'Not listed', '#1D4ED8', '#FACC15', '#111827', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Paris 13 Atletico', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-nat-valenciennes', 'France', 'Championnat National', 3, 'Valenciennes', 'VAL', 53, 4000000, 'Not listed', '#15803D', '#F8FAFC', '#F97316', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Valenciennes', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-nat-villefranche', 'France', 'Championnat National', 3, 'Villefranche', 'VIL', 53, 4000000, 'Not listed', '#F97316', '#111827', '#38BDF8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Villefranche', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-nat-aubagne', 'France', 'Championnat National', 3, 'Aubagne', 'AUB', 53, 4000000, 'Not listed', '#7C3AED', '#F8FAFC', '#DC2626', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Aubagne', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.'),
+('fra-nat-bourgperonnas', 'France', 'Championnat National', 3, 'Bourg-Péronnas', 'BOU', 53, 4000000, 'Not listed', '#111827', '#F97316', '#38BDF8', 'Mid-table', 'Domestic league participant', 'Not listed', 'Regional', 0, 'Bourg-Péronnas', 'low', 'med', 'Professional', 'Community', 'Okay', 'Not listed', 3, 3, 'Coupe de France', 'Not listed', 'Estimated gameplay profile; official club data unavailable.');
