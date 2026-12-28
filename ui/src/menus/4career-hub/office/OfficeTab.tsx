@@ -62,7 +62,11 @@ interface OfficeTabProps {
     cupName?: string;
   } | null;
   europeanDrawTarget?: EuropeanCompetitionId | null;
-  europeanDrawTargetStage?: "playoff" | "round_of_16";
+  europeanDrawTargetStage?:
+    | "playoff"
+    | "round_of_16"
+    | "quarter_final"
+    | "semi_final";
   cupScheduleTarget?: CupScheduleSelection | null;
   onOpenCupSchedule?: (selection: CupScheduleSelection) => void;
   onCloseCupDraw?: () => void;
@@ -120,7 +124,7 @@ export function OfficeTab({
           }}
         />
         <div
-          className={`min-h-0 flex-1 ${
+          className={`flex min-h-0 flex-1 flex-col ${
             section === "cup-draw" || section === "calendar"
               ? "overflow-hidden"
               : "overflow-y-auto"
@@ -134,13 +138,22 @@ export function OfficeTab({
               careerTeamsError={careerTeamsError}
               team={team}
               currentDate={currentDate}
+              isSecondSeason={isSecondSeason}
+              europeanTeamRoster={europeanTeamRoster}
               saveId={saveId}
               europeanDrawTarget={europeanDrawTarget}
               europeanDrawTargetStage={europeanDrawTargetStage}
             />
           )}
           {section === "budget" && <BudgetOverviewView />}
-          {section === "career" && <MyCareerView />}
+          {section === "career" && (
+            <MyCareerView
+              saveId={saveId}
+              currentClub={team?.club_name ?? "Club"}
+              currentLeague={team?.league ?? "League"}
+              currentDate={currentDate ?? "2026-07-01"}
+            />
+          )}
           {section === "market" && <ManagerMarketView />}
           {section === "stats" && <PlayerStatsView />}
           {section === "cup-draw" && cupDrawTarget && (
@@ -162,7 +175,7 @@ export function OfficeTab({
               }
               userClubName={team?.club_name}
               teamRoster={
-                cupDrawTarget.competitionId === "ucl_qualifying"
+                cupDrawTarget.competitionId.endsWith("_qualifying")
                   ? europeanTeamRoster
                   : cupTeamRoster
               }
@@ -171,6 +184,7 @@ export function OfficeTab({
           )}
           {section === "calendar" && (
             <FixturesTab
+              saveId={saveId}
               key={cupScheduleTarget?.matchId ?? "calendar"}
               team={team}
               leagueTeams={leagueTeams}

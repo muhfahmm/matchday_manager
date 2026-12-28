@@ -344,6 +344,14 @@ export function getContinentalStandings(
 ): StandingRow[] {
   return teams
     .filter((team) => team[comp])
+    .filter(
+      (team, index, competitionTeams) =>
+        competitionTeams.findIndex(
+          (candidate) =>
+            normalizeClubName(candidate.club_name) ===
+            normalizeClubName(team.club_name)
+        ) === index
+    )
     .map((team) => team.club_name)
     .map((club) => {
       const stats = continentalStatsMap.get(comp);

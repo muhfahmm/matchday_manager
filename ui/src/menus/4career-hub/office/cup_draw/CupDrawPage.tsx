@@ -5,6 +5,7 @@ import {
   FA_CUP_RULES,
   getDomesticCupRules,
   getEuropeanQualificationRules,
+  isEuropeanQualificationCupId,
   type CupCompetitionId,
 } from "../../../../competitionLogic/england/rulesLogic";
 import {
@@ -13,6 +14,7 @@ import {
   getStoredCupDraw,
   getCupRoundParticipants,
   getCupRoundDrawOptions,
+  getQualificationCupName,
   prepareCupRoundParticipants,
   saveCupDraw,
   type CupScheduleSelection,
@@ -63,8 +65,8 @@ export function CupDrawPage({
       ? EFL_CUP_RULES
       : cupId === "fa_cup"
         ? FA_CUP_RULES
-        : cupId === "ucl_qualifying"
-          ? getEuropeanQualificationRules(teamRoster.length)
+        : isEuropeanQualificationCupId(cupId)
+          ? getEuropeanQualificationRules(teamRoster.length, cupId)
           : getDomesticCupRules(cupName ?? "Domestic Cup", teamRoster.length);
   const dict = t as unknown as Record<string, string>;
   const userTeamMarkerLabel =
@@ -105,7 +107,7 @@ export function CupDrawPage({
     )
   );
   const getRoundName = (round: number, fallback: string) =>
-    cupId === "domestic_cup" || cupId === "ucl_qualifying"
+    cupId === "domestic_cup" || isEuropeanQualificationCupId(cupId)
       ? fallback
       : dict[`${cupId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${round}`] ??
         fallback;
@@ -135,6 +137,9 @@ export function CupDrawPage({
       roundNumber,
       participants,
       seasonSeed: nextSeed,
+      ...(isEuropeanQualificationCupId(cupId)
+        ? { stage: "QUALIFYING_PLAYOFF" as const }
+        : {}),
       ...getCupRoundDrawOptions(cupId, roundNumber, teamRoster),
     });
   };
@@ -178,8 +183,8 @@ export function CupDrawPage({
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
         <div>
           <h3 className="text-sm font-extrabold text-ink">
-            {cupId === "ucl_qualifying"
-              ? "UEFA Champions League Qualification Draw"
+            {isEuropeanQualificationCupId(cupId)
+              ? `${getQualificationCupName(cupId)} Draw`
               : t.cupDrawPageTitle ?? "Cup Knockout Draw"}
           </h3>
           <p className="text-[11px] text-ink-muted">
@@ -187,7 +192,7 @@ export function CupDrawPage({
               ? t.cupDrawHelpFa
               : cupId === "efl_cup"
                 ? t.cupDrawHelpEfl
-                : cupId === "ucl_qualifying"
+                : isEuropeanQualificationCupId(cupId)
                   ? "Draw clubs from different countries into qualifying ties."
                   : "Each round is decided by aggregate score."}
           </p>
@@ -197,8 +202,8 @@ export function CupDrawPage({
             ? "Carabao Cup"
             : cupId === "fa_cup"
               ? "FA Cup"
-              : cupId === "ucl_qualifying"
-                ? "UEFA Champions League Qualification"
+              : isEuropeanQualificationCupId(cupId)
+                ? getQualificationCupName(cupId)
                 : cupName ?? "Domestic Cup"}
         </span>
       </div>

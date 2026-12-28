@@ -17,6 +17,12 @@ interface SkipCupDrawingModalProps {
     date: string;
     competition: EuropeanCompetitionId;
     roundOf16Date?: string;
+    quarterFinalDate?: string;
+    semiFinalDate?: string;
+    playoffDateLabel: string;
+    roundOf16DateLabel: string;
+    quarterFinalDateLabel: string;
+    semiFinalDateLabel: string;
   }[];
   teamRoster: CupDrawTeamRosterEntry[];
   europeanTeamRoster: CupDrawTeamRosterEntry[];
@@ -29,7 +35,7 @@ interface DrawOption {
   name: string;
   date: string;
   round: string;
-  secondaryDate?: string;
+  scheduledDates?: string[];
   participantCount: number;
   waiting: boolean;
 }
@@ -40,7 +46,7 @@ function getCupRoundName(
 ): string {
   if (
     event.competitionId === "domestic_cup" ||
-    event.competitionId === "ucl_qualifying"
+    event.competitionId.endsWith("_qualifying")
   ) {
     return event.roundName;
   }
@@ -76,10 +82,11 @@ export function SkipCupDrawingModal({
           getCupRoundParticipants(
             event.competitionId,
             event.roundNumber,
-            event.competitionId === "ucl_qualifying"
+            event.competitionId.endsWith("_qualifying")
               ? europeanTeamRoster
               : teamRoster
-          ).length < 2
+          ).length <
+            (event.competitionId.endsWith("_qualifying") ? 1 : 2)
         ) {
           return false;
         }
@@ -113,7 +120,7 @@ export function SkipCupDrawingModal({
           ? getCupRoundParticipants(
               event.competitionId,
               event.roundNumber,
-              event.competitionId === "ucl_qualifying"
+              event.competitionId.endsWith("_qualifying")
                 ? europeanTeamRoster
                 : teamRoster
             ).length
@@ -134,8 +141,25 @@ export function SkipCupDrawingModal({
         date: event.date,
         round:
           dictionary.europeanDrawsLabel ??
-          "Play-off and Round of 16 draws",
-        secondaryDate: event.roundOf16Date,
+          "European knockout draws",
+        scheduledDates: [
+          event.playoffDateLabel.replace("{date}", event.date),
+          event.roundOf16Date
+            ? event.roundOf16DateLabel.replace("{date}", event.roundOf16Date)
+            : undefined,
+          event.quarterFinalDate
+            ? event.quarterFinalDateLabel.replace(
+                "{date}",
+                event.quarterFinalDate
+              )
+            : undefined,
+          event.semiFinalDate
+            ? event.semiFinalDateLabel.replace(
+                "{date}",
+                event.semiFinalDate
+              )
+            : undefined,
+        ].filter((date): date is string => Boolean(date)),
         participantCount: europeanTeamRoster.filter(
           (team) => team[event.competition] === true
         ).length,
@@ -160,11 +184,17 @@ export function SkipCupDrawingModal({
     setSelectedCompetitions((selected) => {
       const availableIds = new Set(optionIds.split("|"));
       const filtered = selected.filter((competitionId) =>
-        availableIds.has(competitionId)
+        availableIds.has(competitionId) ||
+        competitionId === "european_ucl" ||
+        competitionId === "european_uel" ||
+        competitionId === "european_uecl"
       );
       return filtered.length === selected.length ? selected : filtered;
     });
   }, [optionIds]);
+  const visibleSelectedCount = options.filter((option) =>
+    selectedCompetitions.includes(option.id)
+  ).length;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
@@ -197,7 +227,7 @@ export function SkipCupDrawingModal({
           <span className="text-[11px] text-ink-muted">
             {(dictionary.skipCupDrawingSelected ?? "{count} selected").replace(
               "{count}",
-              String(selectedCompetitions.length)
+              String(visibleSelectedCount)
             )}
           </span>
         </div>
@@ -240,13 +270,8 @@ export function SkipCupDrawingModal({
                     </span>
                     <span className="mt-1 block text-xs text-ink-muted">
                       {!option.waiting
-                        ? `${option.round} · ${option.date}${
-                            option.secondaryDate
-                              ? ` · ${(
-                                  dictionary.europeanRoundOf16DateShort ??
-                                  "Round of 16: {date}"
-                                ).replace("{date}", option.secondaryDate)}`
-                              : ""
+                        ? `${option.round} · ${
+                            option.scheduledDates?.join(" · ") ?? option.date
                           } · ${option.participantCount} ${
                               dictionary.skipCupDrawingParticipants ?? "participating teams"
                             }`

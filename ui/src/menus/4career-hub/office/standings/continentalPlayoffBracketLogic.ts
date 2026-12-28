@@ -1,6 +1,8 @@
 import {
   UCL_LEAGUE_PHASE_RULES,
+  getEuropeanKnockoutDrawDate,
   getEuropeanPlayoffDrawDate,
+  type EuropeanKnockoutDrawRound,
   type EuropeanCompetitionId,
 } from "../../../../competitionLogic/europe/europeanScheduleLogic";
 import type { StandingRow } from "./standingsData";
@@ -8,6 +10,8 @@ import type { StandingRow } from "./standingsData";
 const PLAYOFF_DRAWS_STORAGE_KEY = "matchday_continental_playoff_draws";
 const ROUND_OF_16_DRAWS_STORAGE_KEY =
   "matchday_continental_round_of_16_draws";
+const KNOCKOUT_DRAWS_STORAGE_KEY =
+  "matchday_continental_knockout_draws";
 export const CONTINENTAL_PLAYOFF_DRAW_UPDATED_EVENT =
   "matchday-continental-playoff-draw-updated";
 
@@ -36,6 +40,21 @@ export interface ContinentalRoundOf16Draw {
   drawDate: string;
   conducted: boolean;
   ties: DrawnContinentalRoundOf16Tie[];
+}
+
+export interface DrawnContinentalKnockoutTie {
+  id: string;
+  firstTeam: { club: string; pos: number };
+  secondTeam: { club: string; pos: number };
+}
+
+export interface ContinentalKnockoutDraw {
+  competition: EuropeanCompetitionId;
+  seasonYear: number;
+  round: "quarter_final" | "semi_final";
+  drawDate: string;
+  conducted: boolean;
+  ties: DrawnContinentalKnockoutTie[];
 }
 
 export interface ContinentalPlayoffSeedGroup {
@@ -82,6 +101,26 @@ function getStoredRoundOf16Draws(): Record<string, ContinentalRoundOf16Draw> {
   }
 }
 
+function getStoredKnockoutDraws(): Record<string, ContinentalKnockoutDraw> {
+  try {
+    const stored = sessionStorage.getItem(KNOCKOUT_DRAWS_STORAGE_KEY);
+    return stored
+      ? (JSON.parse(stored) as Record<string, ContinentalKnockoutDraw>)
+      : {};
+  } catch (error) {
+    console.error("Could not read saved continental knockout draws.", error);
+    throw new Error("Could not read saved continental knockout draws.");
+  }
+}
+
+function knockoutDrawStorageId(
+  competition: EuropeanCompetitionId,
+  seasonYear: number,
+  round: "quarter_final" | "semi_final"
+): string {
+  return `${drawStorageId(competition, seasonYear)}-${round}`;
+}
+
 export function getStoredContinentalPlayoffDraw(
   competition: EuropeanCompetitionId,
   seasonYear: number
@@ -95,6 +134,75 @@ export function getStoredContinentalRoundOf16Draw(
 ): ContinentalRoundOf16Draw | undefined {
   const draw = getStoredRoundOf16Draws()[drawStorageId(competition, seasonYear)];
   return draw?.conducted === true ? draw : undefined;
+}
+
+export function getStoredContinentalKnockoutDraw(
+  competition: EuropeanCompetitionId,
+  seasonYear: number,
+  round: "quarter_final" | "semi_final"
+): ContinentalKnockoutDraw | undefined {
+  const draw = getStoredKnockoutDraws()[
+    knockoutDrawStorageId(competition, seasonYear, round)
+  ];
+  return draw?.conducted === true ? draw : undefined;
+}
+
+export function performContinentalKnockoutDraw(
+  competition: EuropeanCompetitionId,
+  seasonYear: number,
+  currentDate: string,
+  round: "quarter_final" | "semi_final",
+  qualifiedTeams: Array<{ club: string; pos: number }>
+): ContinentalKnockoutDraw {
+  const existingDraw = getStoredContinentalKnockoutDraw(
+    competition,
+    seasonYear,
+    round
+  );
+  if (existingDraw) return existingDraw;
+  const drawDate = getEuropeanKnockoutDrawDate(seasonYear, round);
+  if (currentDate < drawDate) {
+    throw new Error(`The scheduled ${round} draw date has not been reached.`);
+  }
+  const teamCount = round === "quarter_final" ? 8 : 4;
+  if (
+    qualifiedTeams.length !== teamCount ||
+    new Set(qualifiedTeams.map((team) => team.club)).size !== teamCount
+  ) {
+    throw new Error(`All ${teamCount} teams must qualify before the ${round} draw.`);
+  }
+
+  const shuffledTeams = [...qualifiedTeams];
+  for (let index = shuffledTeams.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(Math.random() * (index + 1));
+    [shuffledTeams[index], shuffledTeams[swapIndex]] = [
+      shuffledTeams[swapIndex],
+      shuffledTeams[index],
+    ];
+  }
+  const ties = Array.from({ length: teamCount / 2 }, (_, index) => ({
+    id: `${round}-tie-${index + 1}`,
+    firstTeam: shuffledTeams[index * 2],
+    secondTeam: shuffledTeams[index * 2 + 1],
+  }));
+  const draw: ContinentalKnockoutDraw = {
+    competition,
+    seasonYear,
+    round,
+    drawDate,
+    conducted: true,
+    ties,
+  };
+  const draws = getStoredKnockoutDraws();
+  draws[knockoutDrawStorageId(competition, seasonYear, round)] = draw;
+  try {
+    sessionStorage.setItem(KNOCKOUT_DRAWS_STORAGE_KEY, JSON.stringify(draws));
+  } catch (error) {
+    console.error(`Could not save continental ${round} draw.`, error);
+    throw new Error(`Could not save continental ${round} draw.`);
+  }
+  window.dispatchEvent(new Event(CONTINENTAL_PLAYOFF_DRAW_UPDATED_EVENT));
+  return draw;
 }
 
 export function performContinentalRoundOf16Draw(
@@ -189,6 +297,17 @@ export function performContinentalRoundOf16Draw(
       ROUND_OF_16_DRAWS_STORAGE_KEY,
       JSON.stringify(draws)
     );
+    const knockoutDraws = getStoredKnockoutDraws();
+    delete knockoutDraws[
+      knockoutDrawStorageId(competition, seasonYear, "quarter_final")
+    ];
+    delete knockoutDraws[
+      knockoutDrawStorageId(competition, seasonYear, "semi_final")
+    ];
+    sessionStorage.setItem(
+      KNOCKOUT_DRAWS_STORAGE_KEY,
+      JSON.stringify(knockoutDraws)
+    );
   } catch (error) {
     console.error("Could not save continental Round of 16 draw.", error);
     throw new Error("Could not save continental Round of 16 draw.");
@@ -269,6 +388,7 @@ export function resetContinentalPlayoffDraws(): void {
   try {
     sessionStorage.removeItem(PLAYOFF_DRAWS_STORAGE_KEY);
     sessionStorage.removeItem(ROUND_OF_16_DRAWS_STORAGE_KEY);
+    sessionStorage.removeItem(KNOCKOUT_DRAWS_STORAGE_KEY);
   } catch (error) {
     console.error("Could not reset continental playoff draws.", error);
     throw new Error("Could not reset continental playoff draws.");

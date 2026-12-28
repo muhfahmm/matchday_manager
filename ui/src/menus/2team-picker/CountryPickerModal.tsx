@@ -160,6 +160,11 @@ export function CountryPickerModal({
             <div className="grid min-h-0 grid-cols-1 gap-2 overflow-y-auto p-4 pt-2 sm:grid-cols-2">
               {countryRows.map((name) => {
                 const count = countryCounts.get(name);
+                const countLabel = count
+                  ? `${count} ${isId ? "klub" : "clubs"}`
+                  : isId
+                    ? "Belum ada data"
+                    : "No data";
                 return (
                   <button
                     key={name}
@@ -184,11 +189,7 @@ export function CountryPickerModal({
                       {translate(name)}
                     </span>
                     <span className="shrink-0 text-[10px] text-ink-muted">
-                      {count
-                        ? `${count} ${isId ? "klub" : "clubs"}`
-                        : isId
-                          ? "Belum ada data"
-                          : "No data"}
+                      {countLabel}
                     </span>
                   </button>
                 );

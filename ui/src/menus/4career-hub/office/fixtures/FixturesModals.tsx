@@ -16,6 +16,7 @@ import {
   type EuropeanLeaguePhaseCompetition,
 } from "../../../../competitionLogic/europe/europeanLeaguePhaseLogic";
 import {
+  getQualificationCompetitionId,
   getStoredCupDraw,
   type CupDrawTeamRosterEntry,
 } from "../cup_draw/cupDrawLogic";
@@ -24,6 +25,7 @@ import {
   FA_CUP_RULES,
   getDomesticCupRules,
   getEuropeanQualificationRules,
+  isEuropeanQualificationCupId,
   type CupCompetitionId,
 } from "../../../../competitionLogic/england/rulesLogic";
 import { getCupMatchFixtureDate } from "./cupSchedule";
@@ -87,7 +89,12 @@ function getCupCompetitionId(
   if (/premier league/i.test(name)) return undefined;
   if (/fa cup/i.test(name)) return "fa_cup";
   if (/carabao|efl cup/i.test(name)) return "efl_cup";
-  if (/qualification/i.test(name)) return "ucl_qualifying";
+  if (/qualification/i.test(name)) {
+    const competition = getEuropeanCompetitionId(name);
+    return competition
+      ? getQualificationCompetitionId(competition)
+      : undefined;
+  }
   if (/champions|europa|conference|ucl|uel|uecl/i.test(name)) {
     return undefined;
   }
@@ -306,8 +313,8 @@ export function MatchweeksView({
     }
     if (cupCompetitionId === "fa_cup") return FA_CUP_RULES.rounds;
     if (cupCompetitionId === "efl_cup") return EFL_CUP_RULES.rounds;
-    if (cupCompetitionId === "ucl_qualifying") {
-      return getEuropeanQualificationRules(58).rounds;
+    if (isEuropeanQualificationCupId(cupCompetitionId)) {
+      return getEuropeanQualificationRules(58, cupCompetitionId).rounds;
     }
     return getDomesticCupRules(
       activeCompetition,

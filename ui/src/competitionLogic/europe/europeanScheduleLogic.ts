@@ -14,6 +14,11 @@ export type UclKnockoutRound =
   | "semi_final"
   | "final";
 
+export type EuropeanKnockoutDrawRound =
+  | "round_of_16"
+  | "quarter_final"
+  | "semi_final";
+
 export type UclKnockoutEntry =
   | "round_of_16"
   | "knockout_playoff"
@@ -315,4 +320,20 @@ export function getUclKnockoutScheduleSlots(
   }
 
   return slots;
+}
+
+export function getEuropeanKnockoutDrawDate(
+  seasonYear: number,
+  round: "quarter_final" | "semi_final"
+): string {
+  const completedRound =
+    round === "quarter_final" ? "round_of_16" : "quarter_final";
+  const secondLegDate = UCL_KNOCKOUT_BASE_DATES[completedRound][1];
+  if (!secondLegDate) {
+    throw new Error(`Missing second-leg date for ${completedRound}.`);
+  }
+  return shiftDate(
+    shiftDate(dateForSeason(secondLegDate, seasonYear), 1),
+    2
+  );
 }

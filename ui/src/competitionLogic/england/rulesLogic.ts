@@ -13,7 +13,19 @@ export type EnglandCupId = "efl_cup" | "fa_cup";
 export type CupCompetitionId =
   | EnglandCupId
   | "domestic_cup"
-  | "ucl_qualifying";
+  | "ucl_qualifying"
+  | "uel_qualifying"
+  | "uecl_qualifying";
+export type EuropeanQualificationCupId = Extract<
+  CupCompetitionId,
+  "ucl_qualifying" | "uel_qualifying" | "uecl_qualifying"
+>;
+
+export function isEuropeanQualificationCupId(
+  competitionId: CupCompetitionId
+): competitionId is EuropeanQualificationCupId {
+  return competitionId.endsWith("_qualifying");
+}
 
 export type TieBreakerMethod =
   | "penalties_only"
@@ -384,7 +396,8 @@ export function getDomesticCupRules(
 }
 
 export function getEuropeanQualificationRules(
-  participantCount: number
+  participantCount: number,
+  competitionId: EuropeanQualificationCupId = "ucl_qualifying"
 ): CupCompetitionRules {
   const roundTeamCounts = [
     participantCount,
@@ -393,8 +406,13 @@ export function getEuropeanQualificationRules(
     Math.ceil(Math.ceil(Math.ceil(participantCount / 2) / 2) / 2),
   ];
   return {
-    id: "ucl_qualifying",
-    name: "UEFA Champions League Qualification",
+    id: competitionId,
+    name:
+      competitionId === "ucl_qualifying"
+        ? "UEFA Champions League Qualification"
+        : competitionId === "uel_qualifying"
+          ? "UEFA Europa League Qualification"
+          : "UEFA Conference League Qualification",
     totalClubs: participantCount,
     entryRoundByDivision: {} as CupCompetitionRules["entryRoundByDivision"],
     rounds: roundTeamCounts.map((teamsInRound, index) => ({
@@ -505,6 +523,38 @@ export const COMPETITION_RULES_CONFIG: Record<
     prize_tier: "high",
     european_qualification: "UEL_GROUP",
   },
+  uel_qualifying: {
+    teams_count: 110,
+    allow_replays: false,
+    away_goals_rule: false,
+    regional_draw_rounds: [],
+    extra_time_rounds: [],
+    two_legged_rounds: [],
+    neutral_venue_rounds: [],
+    subs_normal: 5,
+    subs_extra_time: 1,
+    matchday_squad: { starters: 11, subs: 9 },
+    yellow_card_ban_threshold: 2,
+    yellow_card_reset_after: "FINAL",
+    prize_tier: "high",
+    european_qualification: "UEL_GROUP",
+  },
+  uecl_qualifying: {
+    teams_count: 110,
+    allow_replays: false,
+    away_goals_rule: false,
+    regional_draw_rounds: [],
+    extra_time_rounds: [],
+    two_legged_rounds: [],
+    neutral_venue_rounds: [],
+    subs_normal: 5,
+    subs_extra_time: 1,
+    matchday_squad: { starters: 11, subs: 9 },
+    yellow_card_ban_threshold: 2,
+    yellow_card_reset_after: "FINAL",
+    prize_tier: "high",
+    european_qualification: "UEL_GROUP",
+  },
 };
 
 export function getCupEntryRound(
@@ -513,7 +563,7 @@ export function getCupEntryRound(
   playsInEurope = false
 ): number {
   if (cupId === "domestic_cup") return 1;
-  if (cupId === "ucl_qualifying") return 1;
+  if (cupId.endsWith("_qualifying")) return 1;
   if (cupId === "efl_cup" && division === "premier_league") {
     return playsInEurope ? 3 : 2;
   }
@@ -526,7 +576,7 @@ export function hasFixtureCongestionConflict(
   cupId: CupCompetitionId
 ): boolean {
   if (cupId === "domestic_cup") return hoursBetweenMatches < 72;
-  if (cupId === "ucl_qualifying") return hoursBetweenMatches < 72;
+  if (cupId.endsWith("_qualifying")) return hoursBetweenMatches < 72;
   const rules = cupId === "efl_cup" ? EFL_CUP_RULES : FA_CUP_RULES;
   return hoursBetweenMatches < rules.minRecoveryHours;
 }

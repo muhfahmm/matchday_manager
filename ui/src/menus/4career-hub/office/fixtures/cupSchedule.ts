@@ -3,6 +3,7 @@ import {
   FA_CUP_RULES,
   getDomesticCupRules,
   getEuropeanQualificationRules,
+  isEuropeanQualificationCupId,
   type CupCompetitionId,
 } from "../../../../competitionLogic/england/rulesLogic";
 import { getEuropeanMatchdayDateWindow } from "../../../../competitionLogic/europe/europeanScheduleLogic";
@@ -37,10 +38,22 @@ const CUP_MATCH_DATES: Record<CupCompetitionId, Record<number, string>> = {
     5: "2027-04-24",
   },
   ucl_qualifying: {
-    1: "2026-08-10",
-    2: "2026-08-24",
-    3: "2026-09-07",
-    4: "2026-09-21",
+    1: "2026-07-13",
+    2: "2026-07-27",
+    3: "2026-08-10",
+    4: "2026-08-24",
+  },
+  uel_qualifying: {
+    1: "2026-07-15",
+    2: "2026-07-29",
+    3: "2026-08-12",
+    4: "2026-08-26",
+  },
+  uecl_qualifying: {
+    1: "2026-07-17",
+    2: "2026-07-31",
+    3: "2026-08-14",
+    4: "2026-08-28",
   },
 };
 
@@ -82,20 +95,34 @@ const CUP_MATCHDAY_OFFSETS: Record<
     3: [0],
     4: [0],
   },
+  uel_qualifying: {
+    1: [0],
+    2: [0],
+    3: [0],
+    4: [0],
+  },
+  uecl_qualifying: {
+    1: [0],
+    2: [0],
+    3: [0],
+    4: [0],
+  },
 };
 
 const FIRST_CUP_DRAW_DATES: Record<CupCompetitionId, string> = {
   efl_cup: "2026-07-20",
   fa_cup: "2026-10-19",
   domestic_cup: "2026-09-05",
-  ucl_qualifying: "2026-07-20",
+  ucl_qualifying: "2026-07-06",
+  uel_qualifying: "2026-07-08",
+  uecl_qualifying: "2026-07-10",
 };
 
 const SECOND_LEG_GAP_DAYS = 21;
 const UCL_QUALIFYING_SECOND_LEG_GAP_DAYS = 7;
 
 function getSecondLegGapDays(cupId: CupCompetitionId): number {
-  return cupId === "ucl_qualifying"
+  return cupId.endsWith("_qualifying")
     ? UCL_QUALIFYING_SECOND_LEG_GAP_DAYS
     : SECOND_LEG_GAP_DAYS;
 }
@@ -154,9 +181,9 @@ export function getCupRoundLegCount(
       ? EFL_CUP_RULES
       : cupId === "fa_cup"
         ? FA_CUP_RULES
-        : cupId === "ucl_qualifying"
-          ? getEuropeanQualificationRules(110)
-          : getDomesticCupRules("Domestic Cup", 18);
+        : isEuropeanQualificationCupId(cupId)
+              ? getEuropeanQualificationRules(110, cupId)
+              : getDomesticCupRules("Domestic Cup", 18);
   return rules.rounds.find((round) => round.round === roundNumber)?.legs ?? 1;
 }
 
@@ -193,7 +220,7 @@ function getCupRoundAdvanceDays(
   roundNumber: number,
   seasonYear: number
 ): number {
-  if (cupId === "ucl_qualifying") return 0;
+  if (cupId.endsWith("_qualifying")) return 0;
 
   const baseDate = getBaseCupRoundFixtureDate(cupId, roundNumber, seasonYear);
   const offsets = CUP_MATCHDAY_OFFSETS[cupId][roundNumber] ?? [0];
@@ -237,6 +264,29 @@ export function getCupMatchFixtureDate(
   return leg === 2 && getCupRoundLegCount(cupId, roundNumber) === 2
     ? shiftCupScheduleDate(firstLegDate, getSecondLegGapDays(cupId))
     : firstLegDate;
+}
+
+export function getEuropeanStageMatchDate(input: {
+  competitionId: "ucl" | "uel" | "uecl";
+  stage: "QUALIFYING_PLAYOFF";
+  roundNumber: number;
+  matchIndex: number;
+  leg: 1 | 2;
+  seasonYear: number;
+}): string {
+  const qualificationCupId =
+    input.competitionId === "ucl"
+      ? "ucl_qualifying"
+      : input.competitionId === "uel"
+        ? "uel_qualifying"
+        : "uecl_qualifying";
+  return getCupMatchFixtureDate(
+    qualificationCupId,
+    input.roundNumber,
+    input.matchIndex,
+    input.leg,
+    input.seasonYear
+  );
 }
 
 export function getCupRoundFixtureDates(

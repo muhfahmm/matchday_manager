@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
 import {
   UCL_LEAGUE_PHASE_RULES,
@@ -15,12 +15,19 @@ type StandingsView =
   | "round-of-16"
   | "playoff-bracket";
 
+type ContinentalDrawTargetStage =
+  | "playoff"
+  | "round_of_16"
+  | "quarter_final"
+  | "semi_final";
+
 interface ContinentalStandingsPageProps {
   competition: EuropeanCompetitionId;
   rows: StandingRow[];
   userClubName?: string;
   currentDate: string;
   initialView?: StandingsView;
+  drawTargetStage?: ContinentalDrawTargetStage;
 }
 
 export function ContinentalStandingsPage({
@@ -29,11 +36,15 @@ export function ContinentalStandingsPage({
   userClubName,
   currentDate,
   initialView,
+  drawTargetStage,
 }: ContinentalStandingsPageProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const [view, setView] = useState<StandingsView>(
     initialView ?? "league"
   );
+  useEffect(() => {
+    if (initialView) setView(initialView);
+  }, [initialView]);
   const rules = UCL_LEAGUE_PHASE_RULES;
   const phaseComplete =
     rows.length === rules.teamCount &&
@@ -103,6 +114,7 @@ export function ContinentalStandingsPage({
           userClubName={userClubName}
           currentDate={currentDate}
           seasonYear={getSeasonStartYear(currentDate)}
+          drawTargetStage={drawTargetStage}
         />
       ) : view === "playoff-bracket" ? (
         <ContinentalPlayoffBracket

@@ -10,17 +10,24 @@ interface EuropeanPlayoffDrawEvent {
   competition: EuropeanCompetitionId;
 }
 
-interface EuropeanRoundOf16DrawEvent {
+interface EuropeanKnockoutDrawEvent {
   id: string;
   date: string;
   competition: EuropeanCompetitionId;
+  drawType: "round_of_16" | "quarter_final" | "semi_final";
+}
+
+interface UclLeaguePhaseDrawEvent {
+  id: string;
+  date: string;
 }
 
 interface FixturesCalendarGridProps {
   fixtures: FixtureItem[];
   cupDrawEvents?: CupDrawCalendarEvent[];
   europeanPlayoffDrawEvents?: EuropeanPlayoffDrawEvent[];
-  europeanRoundOf16DrawEvents?: EuropeanRoundOf16DrawEvent[];
+  europeanRoundOf16DrawEvents?: EuropeanKnockoutDrawEvent[];
+  uclLeaguePhaseDrawEvents?: UclLeaguePhaseDrawEvent[];
   rotateIds: Record<string, boolean>;
   currentDate?: string;
   endOfSeasonDate: string;
@@ -41,6 +48,7 @@ export function FixturesCalendarGrid({
   cupDrawEvents = [],
   europeanPlayoffDrawEvents = [],
   europeanRoundOf16DrawEvents = [],
+  uclLeaguePhaseDrawEvents = [],
   rotateIds,
   currentDate = "2026-07-01",
   endOfSeasonDate,
@@ -243,7 +251,7 @@ export function FixturesCalendarGrid({
                   {day}
                 </span>
               </div>
-              <div className="mt-0.5 flex min-h-0 flex-1 flex-col gap-1">
+              <div className="mt-0.5 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
                 {isEndOfSeasonDay && (
                   <div
                     title={
@@ -276,7 +284,7 @@ export function FixturesCalendarGrid({
                   const dictionary = t as unknown as Record<string, string>;
                   const roundName =
                     event.competitionId === "domestic_cup" ||
-                    event.competitionId === "ucl_qualifying"
+                    event.competitionId.endsWith("_qualifying")
                       ? event.roundName
                       : dictionary[
                           `${event.competitionId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${event.roundNumber}`
@@ -290,7 +298,7 @@ export function FixturesCalendarGrid({
                   return (
                     <div
                       key={event.id}
-                      className={`flex min-h-0 items-center gap-1 overflow-hidden rounded border px-1 py-1 text-[9px] leading-tight ${drawColorStyle}`}
+                      className={`flex h-5 shrink-0 items-center gap-1 overflow-hidden whitespace-nowrap rounded border px-1 text-[9px] leading-tight ${drawColorStyle}`}
                     >
                       <span aria-hidden="true" className="font-extrabold">
                         {dictionary.calendarDrawShort ?? "DRAW"}
@@ -307,7 +315,7 @@ export function FixturesCalendarGrid({
                   return (
                     <div
                       key={event.id}
-                      className="flex min-h-0 items-center gap-1 overflow-hidden rounded border border-violet-500/40 bg-violet-500/10 px-1 py-1 text-[9px] leading-tight text-violet-200"
+                      className="flex h-5 shrink-0 items-center gap-1 overflow-hidden whitespace-nowrap rounded border border-violet-500/40 bg-violet-500/10 px-1 text-[9px] leading-tight text-violet-200"
                     >
                       <span aria-hidden="true" className="font-extrabold">
                         {dict.calendarDrawShort ?? "DRAW"}
@@ -316,15 +324,43 @@ export function FixturesCalendarGrid({
                     </div>
                   );
                 })}
+                {uclLeaguePhaseDrawEvents
+                  .filter((event) => event.date === dateStr)
+                  .map((event) => (
+                    <div
+                      key={event.id}
+                      className="flex h-5 shrink-0 items-center gap-1 overflow-hidden whitespace-nowrap rounded border border-amber-500/40 bg-amber-500/10 px-1 text-[9px] leading-tight text-amber-200"
+                    >
+                      <span aria-hidden="true" className="font-extrabold">
+                        {dict.calendarDrawShort ?? "DRAW"}
+                      </span>
+                      <span className="truncate font-bold">
+                        {dict.uclLeaguePhaseDrawCalendarLabel ??
+                          "UCL league phase draw"}
+                      </span>
+                    </div>
+                  ))}
                 {dayRoundOf16DrawEvents.map((event) => {
-                  const label = (
-                    dict.europeanRoundOf16DrawCalendarLabel ??
-                    "Round of 16 draw · {competition}"
-                  ).replace("{competition}", event.competition.toUpperCase());
+                  const labelKey =
+                    event.drawType === "quarter_final"
+                      ? "europeanQuarterFinalDrawCalendarLabel"
+                      : event.drawType === "semi_final"
+                        ? "europeanSemiFinalDrawCalendarLabel"
+                        : "europeanRoundOf16DrawCalendarLabel";
+                  const fallback =
+                    event.drawType === "quarter_final"
+                      ? "Quarter-final draw · {competition}"
+                      : event.drawType === "semi_final"
+                        ? "Semi-final draw · {competition}"
+                        : "Round of 16 draw · {competition}";
+                  const label = (dict[labelKey] ?? fallback).replace(
+                    "{competition}",
+                    event.competition.toUpperCase()
+                  );
                   return (
                     <div
                       key={event.id}
-                      className="flex min-h-0 items-center gap-1 overflow-hidden rounded border border-violet-500/40 bg-violet-500/10 px-1 py-1 text-[9px] leading-tight text-violet-200"
+                      className="flex h-5 shrink-0 items-center gap-1 overflow-hidden whitespace-nowrap rounded border border-violet-500/40 bg-violet-500/10 px-1 text-[9px] leading-tight text-violet-200"
                     >
                       <span aria-hidden="true" className="font-extrabold">
                         {dict.calendarDrawShort ?? "DRAW"}
@@ -359,7 +395,7 @@ export function FixturesCalendarGrid({
                         e.preventDefault();
                         onContextMenu(e, f);
                       }}
-                      className={`flex min-h-0 flex-1 cursor-pointer flex-col justify-between rounded border px-1.5 py-1 text-[10px] leading-tight transition hover:border-accent ${compCardStyle} ${
+                      className={`flex h-[3.25rem] shrink-0 cursor-pointer flex-col justify-between overflow-hidden rounded border px-1.5 py-1 text-[10px] leading-tight transition hover:border-accent ${compCardStyle} ${
                         f.status === "next" ? "ring-1 ring-accent" : ""
                       }`}
                     >

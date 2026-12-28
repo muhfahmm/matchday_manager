@@ -1,4 +1,5 @@
 const path = require("path");
+const fs = require("fs");
 const mysql = require("mysql2/promise");
 require("dotenv").config({ path: path.join(__dirname, "../.env.local") });
 const {
@@ -21,6 +22,78 @@ const pool = mysql.createPool({
   waitForConnections: true,
   connectionLimit: 10,
 });
+
+function getRootLeagueSeedStatements() {
+  const rootSql = fs.readFileSync(
+    path.join(__dirname, "../databases/root.sql"),
+    "utf8"
+  );
+  const insertPattern = /INSERT(?:\s+IGNORE)?\s+INTO\s+tb_league\b/gi;
+  const statements = [];
+  let match;
+
+  while ((match = insertPattern.exec(rootSql)) !== null) {
+    let inString = false;
+    let end = match.index;
+    for (; end < rootSql.length; end += 1) {
+      if (inString && rootSql[end] === "\\") {
+        end += 1;
+      } else if (rootSql[end] === "'") {
+        if (inString && rootSql[end + 1] === "'") {
+          end += 1;
+        } else {
+          inString = !inString;
+        }
+      } else if (rootSql[end] === ";" && !inString) {
+        end += 1;
+        break;
+      }
+    }
+
+    const statement = rootSql.slice(match.index, end);
+    if (
+      /INSERT(?:\s+IGNORE)?\s+INTO\s+tb_league\b/i.test(
+        statement.slice(match[0].length)
+      )
+    ) {
+      insertPattern.lastIndex = match.index + match[0].length;
+      continue;
+    }
+
+    if (end > rootSql.length || rootSql[end - 1] !== ";") {
+      throw new Error("An INSERT INTO tb_league statement is incomplete.");
+    }
+    statements.push(
+      statement.replace(
+        /^INSERT(?:\s+IGNORE)?\s+INTO\s+tb_league/i,
+        "INSERT IGNORE INTO tb_league"
+      )
+    );
+    insertPattern.lastIndex = end;
+  }
+
+  if (statements.length === 0) {
+    throw new Error("No tb_league seed statements were found in root.sql.");
+  }
+  return statements;
+}
+
+async function seedMissingLeagueTeams(databasePool) {
+  const statements = getRootLeagueSeedStatements();
+  const connection = await databasePool.getConnection();
+  try {
+    await connection.beginTransaction();
+    for (const statement of statements) {
+      await connection.query(statement);
+    }
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
 
 async function getTeams() {
   const [rows] = await pool.query(
@@ -81,6 +154,7 @@ module.exports = {
   updateTeamImage,
   ensurePromotionRelegationSchema: async () => {
     await ensurePromotionRelegationSchema(pool);
+    await seedMissingLeagueTeams(pool);
     await seedContinentalCompetitionFlags(pool);
   },
   createCareerSave: (input) => createCareerSave(pool, input),

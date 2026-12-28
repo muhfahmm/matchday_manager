@@ -11,12 +11,18 @@ import { ScoutingTab } from "./scouting/ScoutingTab";
 import { AcademyTab } from "./academy/AcademyTab";
 import { OfficeTab } from "./office/OfficeTab";
 import {
+  createCareerSeasonRecord,
+  removeCareerSeasonRecord,
+  saveCareerSeasonRecord,
+} from "./office/my_career/careerHistory";
+import {
   generateLeagueFixtures,
   areAllLeaguePlayoffsComplete,
   rebuildBackgroundLeagueStandingsThroughDate,
   getLeaguePlayoffFixtures,
   getSeasonEndDate,
   getSeasonStartYear,
+  getRecordedLeagueResults,
   simulateBackgroundLeagueMatchesForDate,
   simulateBackgroundLeaguePlayoffMatchesForDate,
   simulateContinentalPlayoffMatchesThroughDate,
@@ -28,35 +34,64 @@ import {
   simulateOtherPlayoffMatchesForDate,
   simulateOtherMatchesForDate,
   normalizeFixtureClubName,
+  syncEuropeanMatchesThroughDate,
   PLAYOFF_FIXTURES_UPDATED_EVENT,
   CONTINENTAL_PLAYOFF_RESULTS_UPDATED_EVENT,
+  OTHER_LEAGUE_ROSTERS_UPDATED_EVENT,
+  getSavedOtherLeagueRosters,
+  simulateOtherCountryLeagueMatchesThroughDate,
   type BackgroundLeagueRoster,
 } from "./office/fixtures/fixturesData";
-import { getLeagueStandings } from "./office/standings/standingsData";
+import { calculateStandings } from "../../backend/rustBackend";
+import {
+  getContinentalStandings,
+  getLeagueStandings,
+} from "./office/standings/standingsData";
 import { simulateSkippedMatch } from "./office/fixtures/skipMatchSim";
 import { HubNav } from "./HubNav";
 import { MatchMenuScreen } from "../match_menu/MatchMenuScreen";
 import type { CustomManagerProfile } from "../3custom-manager/CustomManagerScreen";
 import {
   getEuropeanCompetitionId,
+  getEuropeanKnockoutDrawDate,
   getEuropeanPlayoffDrawDate,
   getEuropeanRoundOf16DrawDate,
   type EuropeanCompetitionId,
 } from "../../competitionLogic/europe/europeanScheduleLogic";
 import {
+  CUP_DRAW_AUTO_SKIP_UPDATED_EVENT,
   CUP_DRAW_UPDATED_EVENT,
-  getCupDrawCalendarEvents,
+  getCupDrawAutoSkipCompetitions,
   getCupRoundParticipants,
+  isCupDrawAutoSkipEnabled,
+  getCupDrawCalendarEvents,
   getStoredCupDraw,
   isCupDrawCompleted,
+  performCupDraw,
   settleCupMatchesBeforeDate,
   type CupDrawTeamRosterEntry,
   type CupScheduleSelection,
 } from "./office/cup_draw/cupDrawLogic";
 import type { CupCompetitionId } from "../../competitionLogic/england/rulesLogic";
 import {
+  applyEuropeanSeasonParticipantsToRoster,
+  getEuropeanSeasonParticipants,
+  getUclLeaguePhaseRoster,
+  getUclSeasonQualification,
+  saveEuropeanSeasonParticipants,
+  saveUclQualificationRanking,
+} from "../../competitionLogic/europe/europeanSeasonQualification";
+import { calculateEuropeanSlotAllocation } from "../../competitionLogic/europe/europeanSlotsLogic";
+import {
+  EFL_CUP_RULES,
+  FA_CUP_RULES,
+  getDomesticCupRules,
+} from "../../competitionLogic/england/rulesLogic";
+import {
   CONTINENTAL_PLAYOFF_DRAW_UPDATED_EVENT,
+  performContinentalPlayoffDraw,
   getStoredContinentalPlayoffDraw,
+  getStoredContinentalKnockoutDraw,
   getStoredContinentalRoundOf16Draw,
 } from "./office/standings/continentalPlayoffBracketLogic";
 import {
@@ -158,10 +193,15 @@ export function CareerHubScreen({
     CupDrawTeamRosterEntry[]
   >([]);
   const [drawRevision, setDrawRevision] = useState(0);
+  const [otherLeagueRosterRevision, setOtherLeagueRosterRevision] =
+    useState(0);
   const [standingsRevision, setStandingsRevision] = useState(0);
   const [seasonTransitionError, setSeasonTransitionError] = useState<string | null>(null);
+  const [europeanDrawError, setEuropeanDrawError] = useState<string | null>(null);
+  const [autoSkipPreferenceRevision, setAutoSkipPreferenceRevision] = useState(0);
   const [seasonTransitioning, setSeasonTransitioning] = useState(false);
   const seasonTransitionInProgress = useRef(false);
+  const europeanAutoDrawsInProgress = useRef(new Set<string>());
   const [cupDrawTarget, setCupDrawTarget] = useState<{
     competitionId: CupCompetitionId;
     roundNumber: number;
@@ -172,7 +212,7 @@ export function CareerHubScreen({
   const [europeanDrawTarget, setEuropeanDrawTarget] =
     useState<EuropeanCompetitionId | null>(null);
   const [europeanDrawTargetStage, setEuropeanDrawTargetStage] = useState<
-    "playoff" | "round_of_16"
+    "playoff" | "round_of_16" | "quarter_final" | "semi_final"
   >("playoff");
   const [dismissedEuropeanDraws, setDismissedEuropeanDraws] = useState<
     Set<string>
@@ -187,6 +227,19 @@ export function CareerHubScreen({
         refreshPlayoffs
       );
     };
+  }, []);
+  useEffect(() => {
+    const refreshOtherLeagueRosters = () =>
+      setOtherLeagueRosterRevision((revision) => revision + 1);
+    window.addEventListener(
+      OTHER_LEAGUE_ROSTERS_UPDATED_EVENT,
+      refreshOtherLeagueRosters
+    );
+    return () =>
+      window.removeEventListener(
+        OTHER_LEAGUE_ROSTERS_UPDATED_EVENT,
+        refreshOtherLeagueRosters
+      );
   }, []);
   useEffect(() => {
     let active = true;
@@ -321,8 +374,94 @@ export function CareerHubScreen({
     }));
   }, [careerTeams]);
   const seasonYear = getSeasonStartYear(currentDate);
+  const europeanSeasonRoster = useMemo(
+    () =>
+      applyEuropeanSeasonParticipantsToRoster(
+        europeanTeamRoster,
+        getEuropeanSeasonParticipants(saveId, seasonYear)
+      ),
+    [drawRevision, europeanTeamRoster, saveId, seasonYear]
+  );
+  useEffect(() => {
+    try {
+      for (const roster of getSavedOtherLeagueRosters(saveId)) {
+        if (
+          roster.country === careerTeam.country &&
+          roster.leagueName === careerTeam.league
+        ) {
+          continue;
+        }
+        simulateOtherCountryLeagueMatchesThroughDate(
+          roster.country,
+          roster.leagueName,
+          roster.teams,
+          currentDate,
+          seasonYear
+        );
+      }
+    } catch (error) {
+      console.error("Could not simulate watched other leagues.", error);
+    }
+  }, [
+    careerTeam.country,
+    careerTeam.league,
+    currentDate,
+    otherLeagueRosterRevision,
+    saveId,
+    seasonYear,
+  ]);
   const isSecondSeason =
     seasonYear > getSeasonStartYear(startDate);
+  const uclSeasonQualification = useMemo(
+    () =>
+      getUclSeasonQualification({
+        saveId,
+        seasonYear,
+        isSecondSeason,
+        currentDate,
+        teamRoster: europeanSeasonRoster,
+      }),
+    [
+      currentDate,
+      drawRevision,
+      europeanSeasonRoster,
+      isSecondSeason,
+      saveId,
+      seasonYear,
+    ]
+  );
+  const uclLeaguePhaseRoster = useMemo(
+    () => getUclLeaguePhaseRoster(uclSeasonQualification, europeanSeasonRoster),
+    [europeanSeasonRoster, uclSeasonQualification]
+  );
+  const careerEuropeanEntry = europeanSeasonRoster.find(
+    (entry) =>
+      normalizeFixtureClubName(entry.club_name) ===
+      normalizeFixtureClubName(careerTeam.club_name)
+  );
+  const careerEuropeanQualification = useMemo(
+    () =>
+      isSecondSeason
+        ? {
+            ucl: careerEuropeanEntry?.ucl === true,
+            uel: careerEuropeanEntry?.uel === true,
+            uecl: careerEuropeanEntry?.uecl === true,
+          }
+        : {
+            ucl: careerTeam.ucl,
+            uel: careerTeam.uel,
+            uecl: careerTeam.uecl,
+          },
+    [
+      careerEuropeanEntry?.ucl,
+      careerEuropeanEntry?.uel,
+      careerEuropeanEntry?.uecl,
+      careerTeam.ucl,
+      careerTeam.uel,
+      careerTeam.uecl,
+      isSecondSeason,
+    ]
+  );
   const seasonFixtures = useMemo(
     () =>
       generateLeagueFixtures(
@@ -332,12 +471,9 @@ export function CareerHubScreen({
         careerTeam.stadium_name,
         currentLeagueTeams,
         seasonYear,
-        {
-          ucl: careerTeam.ucl,
-          uel: careerTeam.uel,
-          uecl: careerTeam.uecl,
-        },
-        europeanTeamRoster
+        careerEuropeanQualification,
+        europeanSeasonRoster,
+        uclLeaguePhaseRoster
       ),
     [
       careerTeam.club_name,
@@ -349,7 +485,9 @@ export function CareerHubScreen({
       careerTeam.ucl,
       careerTeam.uel,
       careerTeam.uecl,
-      europeanTeamRoster,
+      careerEuropeanQualification,
+      europeanSeasonRoster,
+      uclLeaguePhaseRoster,
       drawRevision,
       standingsRevision,
     ]
@@ -541,29 +679,38 @@ export function CareerHubScreen({
   ]);
 
   const endOfSeasonDate = getSeasonEndDate(seasonYear);
-  const isUclQualificationParticipant =
-    europeanTeamRoster.length > 0 &&
-    getCupRoundParticipants(
-      "ucl_qualifying",
-      1,
-      europeanTeamRoster
-    ).includes(careerTeam.club_name);
   const cupDrawEvents = useMemo(
     () =>
       getCupDrawCalendarEvents(
         careerTeam.cup_competitions ?? "FA Cup, Carabao Cup",
         getSeasonStartYear(currentDate),
         cupTeamRoster.length,
-        isSecondSeason && isUclQualificationParticipant,
+        isSecondSeason &&
+          getCupRoundParticipants(
+            "ucl_qualifying",
+            1,
+            europeanSeasonRoster
+          ).length > 0,
         seasonFixtures
           .filter((fixture) => fixture.comp === "continental")
-          .map((fixture) => fixture.date)
+          .map((fixture) => fixture.date),
+        europeanSeasonRoster.some(
+          (club) =>
+            club.europeanQualificationCompetition === "uel" &&
+            (club.europeanQualificationStage === "qualifying" ||
+              club.europeanQualificationStage === "playoff")
+        ),
+        europeanSeasonRoster.some(
+          (club) =>
+            club.europeanQualificationCompetition === "uecl" &&
+            (club.europeanQualificationStage === "qualifying" ||
+              club.europeanQualificationStage === "playoff")
+        )
       ),
       [
         careerTeam.cup_competitions,
         careerTeam.ucl,
         isSecondSeason,
-        isUclQualificationParticipant,
         currentDate,
         cupTeamRoster.length,
         seasonFixtures,
@@ -574,35 +721,68 @@ export function CareerHubScreen({
   const isMatchday = Boolean(todayFixture);
   const todayCupDraw = useMemo(
     () =>
-      currentDate < endOfSeasonDate
-        ? cupDrawEvents.find(
-            (event) =>
-              event.date <= currentDate && !isCupDrawCompleted(event)
-          ) ?? null
-        : null,
+      cupDrawEvents.find(
+        (event) =>
+          event.date <= currentDate && !isCupDrawCompleted(event)
+      ) ?? null,
     [cupDrawEvents, currentDate, drawRevision, endOfSeasonDate]
   );
+  useEffect(() => {
+    if (currentDate < endOfSeasonDate || !todayCupDraw) return;
+    if (!isCupDrawAutoSkipEnabled(todayCupDraw.competitionId)) {
+      return;
+    }
+
+    try {
+      const drawRoster =
+        todayCupDraw.competitionId.endsWith("_qualifying")
+          ? europeanSeasonRoster
+          : cupTeamRoster;
+      settleCupMatchesBeforeDate(
+        todayCupDraw.date,
+        seasonYear,
+        drawRoster.length
+      );
+      const matches = performCupDraw(todayCupDraw, drawRoster);
+      if (!matches) {
+        console.error(
+          `Could not automatically conduct overdue ${todayCupDraw.cupName} round ${todayCupDraw.roundNumber}.`
+        );
+        return;
+      }
+      settleCupMatchesBeforeDate(
+        currentDate,
+        seasonYear,
+        drawRoster.length
+      );
+      setDrawRevision((revision) => revision + 1);
+    } catch (error) {
+      console.error("Could not recover overdue cup draws.", error);
+    }
+  }, [
+    autoSkipPreferenceRevision,
+    currentDate,
+    cupTeamRoster,
+    europeanSeasonRoster,
+    endOfSeasonDate,
+    seasonYear,
+    todayCupDraw,
+  ]);
   const todayEuropeanDraw = useMemo(() => {
-    if (currentDate >= endOfSeasonDate) return null;
-    const rosterEntry = europeanTeamRoster.find(
-      (entry) =>
-        normalizeFixtureClubName(entry.club_name) ===
-        normalizeFixtureClubName(careerTeam.club_name)
-    );
     const seasonStartYear = getSeasonStartYear(currentDate);
     const competitions: EuropeanCompetitionId[] = ["ucl", "uel", "uecl"];
     return (
       competitions.find((competition) => {
-        const participates =
-          careerTeam[competition] === true ||
-          rosterEntry?.[competition] === true;
+        const participantCount = europeanSeasonRoster.filter(
+          (entry) => entry[competition] === true
+        ).length;
         const drawDate = getEuropeanPlayoffDrawDate(
           competition,
           seasonStartYear
         );
         const drawKey = `${saveId}-${seasonStartYear}-${competition}`;
         return (
-          participates &&
+          participantCount >= 36 &&
           drawDate !== undefined &&
           drawDate <= currentDate &&
           !getStoredContinentalPlayoffDraw(competition, seasonStartYear) &&
@@ -611,33 +791,104 @@ export function CareerHubScreen({
       }) ?? null
     );
   }, [
-    careerTeam,
     currentDate,
     dismissedEuropeanDraws,
     drawRevision,
     endOfSeasonDate,
-    europeanTeamRoster,
+    europeanSeasonRoster,
     saveId,
   ]);
-  const todayEuropeanRoundOf16Draw = useMemo(() => {
-    if (currentDate >= endOfSeasonDate) return null;
-    const rosterEntry = europeanTeamRoster.find(
+  useEffect(() => {
+    if (!todayEuropeanDraw) return;
+    const preferenceId = `european_${todayEuropeanDraw}` as const;
+    const userEuropeanEntry = europeanSeasonRoster.find(
       (entry) =>
         normalizeFixtureClubName(entry.club_name) ===
         normalizeFixtureClubName(careerTeam.club_name)
     );
+    const userParticipates =
+      careerTeam[todayEuropeanDraw] === true ||
+      userEuropeanEntry?.[todayEuropeanDraw] === true;
+    if (
+      userParticipates &&
+      !getCupDrawAutoSkipCompetitions().includes(preferenceId)
+    ) {
+      return;
+    }
+    const seasonStartYear = getSeasonStartYear(currentDate);
+    const drawKey = `${saveId}-${seasonStartYear}-${todayEuropeanDraw}`;
+    if (europeanAutoDrawsInProgress.current.has(drawKey)) return;
+    europeanAutoDrawsInProgress.current.add(drawKey);
+    let active = true;
+    setEuropeanDrawError(null);
+    void syncEuropeanMatchesThroughDate(
+      currentDate,
+      careerTeam.club_name,
+      europeanSeasonRoster,
+      seasonFixtures,
+      true
+    )
+      .then(() => {
+        if (!active) return;
+        const competitionTeams = europeanSeasonRoster.map((club) => ({
+          club_name: club.club_name,
+          ucl: club.ucl === true,
+          uel: club.uel === true,
+          uecl: club.uecl === true,
+        }));
+        const rows = getContinentalStandings(
+          todayEuropeanDraw,
+          competitionTeams
+        );
+        performContinentalPlayoffDraw(
+          todayEuropeanDraw,
+          seasonStartYear,
+          currentDate,
+          rows
+        );
+        setDrawRevision((revision) => revision + 1);
+      })
+      .catch((error: unknown) => {
+        console.error("Could not automatically conduct the European playoff draw.", error);
+        if (active) {
+          setEuropeanDrawError(
+            error instanceof Error
+              ? error.message
+              : "Automatic European draw failed."
+          );
+        }
+      })
+      .finally(() => {
+        europeanAutoDrawsInProgress.current.delete(drawKey);
+      });
+    return () => {
+      active = false;
+    };
+  }, [
+    autoSkipPreferenceRevision,
+    careerTeam.club_name,
+    careerTeam.ucl,
+    careerTeam.uel,
+    careerTeam.uecl,
+    currentDate,
+    europeanSeasonRoster,
+    saveId,
+    seasonFixtures,
+    todayEuropeanDraw,
+  ]);
+  const todayEuropeanRoundOf16Draw = useMemo(() => {
     const seasonStartYear = getSeasonStartYear(currentDate);
     const competitions: EuropeanCompetitionId[] = ["ucl", "uel", "uecl"];
     return (
       competitions.find((competition) => {
-        const participates =
-          careerTeam[competition] === true ||
-          rosterEntry?.[competition] === true;
+        const participantCount = europeanSeasonRoster.filter(
+          (entry) => entry[competition] === true
+        ).length;
         const playoffDraw = getStoredContinentalPlayoffDraw(
           competition,
           seasonStartYear
         );
-        if (!participates || !playoffDraw) return false;
+        if (participantCount < 36 || !playoffDraw) return false;
         const drawDate = getEuropeanRoundOf16DrawDate(
           competition,
           seasonStartYear,
@@ -662,15 +913,57 @@ export function CareerHubScreen({
       }) ?? null
     );
   }, [
-    careerTeam,
     currentDate,
     dismissedEuropeanDraws,
     drawRevision,
     endOfSeasonDate,
     europeanDrawTarget,
     europeanDrawTargetStage,
-    europeanTeamRoster,
+    europeanSeasonRoster,
     saveId,
+  ]);
+  const todayEuropeanKnockoutDraw = useMemo(() => {
+    const seasonStartYear = getSeasonStartYear(currentDate);
+    for (const competition of ["ucl", "uel", "uecl"] as const) {
+      const participantCount = europeanSeasonRoster.filter(
+        (entry) => entry[competition] === true
+      ).length;
+      if (participantCount < 36) continue;
+      for (const round of ["quarter_final", "semi_final"] as const) {
+        const previousDraw =
+          round === "quarter_final"
+            ? getStoredContinentalRoundOf16Draw(
+                competition,
+                seasonStartYear
+              )
+            : getStoredContinentalKnockoutDraw(
+                competition,
+                seasonStartYear,
+                "quarter_final"
+              );
+        if (!previousDraw) continue;
+        const drawDate = getEuropeanKnockoutDrawDate(
+          seasonStartYear,
+          round
+        );
+        if (
+          drawDate <= currentDate &&
+          !getStoredContinentalKnockoutDraw(
+            competition,
+            seasonStartYear,
+            round
+          )
+        ) {
+          return { competition, round };
+        }
+      }
+    }
+    return null;
+  }, [
+    currentDate,
+    drawRevision,
+    endOfSeasonDate,
+    europeanSeasonRoster,
   ]);
   const isActiveCupDrawPage =
     Boolean(todayCupDraw) &&
@@ -703,6 +996,16 @@ export function CareerHubScreen({
       todayEuropeanRoundOf16Draw,
       getSeasonStartYear(currentDate)
     );
+  const isActiveEuropeanKnockoutDrawPage =
+    todayEuropeanKnockoutDraw !== null &&
+    activeTab === "office" &&
+    europeanDrawTarget === todayEuropeanKnockoutDraw.competition &&
+    europeanDrawTargetStage === todayEuropeanKnockoutDraw.round &&
+    !getStoredContinentalKnockoutDraw(
+      todayEuropeanKnockoutDraw.competition,
+      getSeasonStartYear(currentDate),
+      todayEuropeanKnockoutDraw.round
+    );
   const completedEuropeanDrawCompetition =
     todayEuropeanDraw &&
     europeanDrawTargetStage === "playoff" &&
@@ -717,10 +1020,17 @@ export function CareerHubScreen({
                 europeanDrawTarget,
                 getSeasonStartYear(currentDate)
               )
-            : getStoredContinentalPlayoffDraw(
-                europeanDrawTarget,
-                getSeasonStartYear(currentDate)
-              ))
+            : europeanDrawTargetStage === "quarter_final" ||
+                europeanDrawTargetStage === "semi_final"
+              ? getStoredContinentalKnockoutDraw(
+                  europeanDrawTarget,
+                  getSeasonStartYear(currentDate),
+                  europeanDrawTargetStage
+                )
+              : getStoredContinentalPlayoffDraw(
+                  europeanDrawTarget,
+                  getSeasonStartYear(currentDate)
+                ))
         ? europeanDrawTarget
         : null;
   const completedEuropeanDrawStage =
@@ -746,12 +1056,14 @@ export function CareerHubScreen({
     !todayCupDraw &&
     !todayEuropeanDraw &&
     !todayEuropeanRoundOf16Draw &&
+    !todayEuropeanKnockoutDraw &&
     !hasUnplayedSeasonFixtures &&
     isPlayoffComplete &&
     (!todayFixture || todayFixture.status === "played");
   if (currentDate >= endOfSeasonDate) {
     console.log("End season readiness", {
       currentDate,
+      europeanSeasonRoster,
       endOfSeasonDate,
       todayCupDraw: Boolean(todayCupDraw),
       todayEuropeanDraw: Boolean(todayEuropeanDraw),
@@ -775,6 +1087,11 @@ export function CareerHubScreen({
   );
 
   const handleContinue = () => {
+    settleCupMatchesBeforeDate(
+      currentDate,
+      seasonYear,
+      cupTeamRoster.length
+    );
     simulateContinentalPlayoffMatchesThroughDate(currentDate);
     simulateOtherPlayoffMatchesForDate(
       currentDate,
@@ -798,10 +1115,11 @@ export function CareerHubScreen({
       setCupDrawTarget(null);
       setCupScheduleTarget(null);
       if (isCompletedEuropeanDrawPage && completedEuropeanDrawCompetition) {
+        const stage = completedEuropeanDrawStage ?? "playoff";
         const drawKey =
-          completedEuropeanDrawStage === "round_of_16"
-            ? `${saveId}-${getSeasonStartYear(currentDate)}-${completedEuropeanDrawCompetition}-round-of-16`
-            : `${saveId}-${getSeasonStartYear(currentDate)}-${completedEuropeanDrawCompetition}`;
+          stage === "playoff"
+            ? `${saveId}-${getSeasonStartYear(currentDate)}-${completedEuropeanDrawCompetition}`
+            : `${saveId}-${getSeasonStartYear(currentDate)}-${completedEuropeanDrawCompetition}-${stage.replace("_", "-")}`;
         setDismissedEuropeanDraws((dismissed) => {
           const next = new Set(dismissed);
           next.add(drawKey);
@@ -848,6 +1166,14 @@ export function CareerHubScreen({
     setEuropeanDrawTargetStage("round_of_16");
     setActiveTab("office");
   };
+  const handleEuropeanKnockoutDraw = () => {
+    if (!todayEuropeanKnockoutDraw) return;
+    setCupDrawTarget(null);
+    setCupScheduleTarget(null);
+    setEuropeanDrawTarget(todayEuropeanKnockoutDraw.competition);
+    setEuropeanDrawTargetStage(todayEuropeanKnockoutDraw.round);
+    setActiveTab("office");
+  };
   const handleCloseEuropeanDraw = () => {
     setEuropeanDrawTarget(null);
     setEuropeanDrawTargetStage("playoff");
@@ -887,6 +1213,19 @@ export function CareerHubScreen({
         );
       };
   }, []);
+  useEffect(() => {
+    const refreshAutoSkipPreferences = () =>
+      setAutoSkipPreferenceRevision((revision) => revision + 1);
+    window.addEventListener(
+      CUP_DRAW_AUTO_SKIP_UPDATED_EVENT,
+      refreshAutoSkipPreferences
+    );
+    return () =>
+      window.removeEventListener(
+        CUP_DRAW_AUTO_SKIP_UPDATED_EVENT,
+        refreshAutoSkipPreferences
+      );
+  }, []);
 
   useEffect(() => {
     settleCupMatchesBeforeDate(
@@ -917,6 +1256,8 @@ export function CareerHubScreen({
     seasonTransitionInProgress.current = true;
     setSeasonTransitioning(true);
     setSeasonTransitionError(null);
+    let historySnapshotSeason: number | null = null;
+    let seasonTransitionApplied = false;
     try {
       const rules = Object.values(PROMOTION_RELEGATION_RULES);
       const finalTables = {} as Record<EnglandLeagueId, FinalLeagueStanding[]>;
@@ -1036,10 +1377,288 @@ export function CareerHubScreen({
         `${saveId}-${seasonYear}`,
         recordedPlayoffTies
       );
+      const lastSeasonUclStandings = getContinentalStandings(
+        "ucl",
+        europeanSeasonRoster.map((entry) => ({
+          club_name: entry.club_name,
+          ucl: entry.ucl === true,
+          uel: entry.uel === true,
+          uecl: entry.uecl === true,
+        }))
+      );
+      const uclRatingByClub = new Map(
+        europeanSeasonRoster.map((entry) => [
+          normalizeFixtureClubName(entry.club_name),
+          entry.ovr,
+        ])
+      );
+      const rankedUclClubs = [...lastSeasonUclStandings]
+        .sort(
+          (first, second) =>
+            second.pts - first.pts ||
+            second.gd - first.gd ||
+            second.gf - first.gf ||
+            second.played - first.played ||
+            (uclRatingByClub.get(normalizeFixtureClubName(second.club)) ?? 0) -
+              (uclRatingByClub.get(normalizeFixtureClubName(first.club)) ?? 0) ||
+            first.club.localeCompare(second.club)
+        )
+        .map((row) => row.club);
+      const clubsByCountry = new Map<string, typeof careerTeams>();
+      for (const club of careerTeams) {
+        const countryClubs = clubsByCountry.get(club.country) ?? [];
+        countryClubs.push(club);
+        clubsByCountry.set(club.country, countryClubs);
+      }
+      const nextEuropeanParticipants = {
+        ucl: [] as string[],
+        uel: [] as string[],
+        uecl: [] as string[],
+      };
+      const europeanStageByClub: Record<
+        string,
+        "league_phase" | "playoff" | "qualifying"
+      > = {};
+      const watchedRosters = getSavedOtherLeagueRosters(saveId);
+      const watchedCountries = new Set(
+        watchedRosters
+          .map((roster) => roster.country)
+          .filter((country) => country !== "England")
+      );
+      for (const [country, clubs] of clubsByCountry) {
+        if (watchedCountries.has(country)) continue;
+        const topTier = Math.min(...clubs.map((club) => club.tier));
+        const topLeagueClubs = clubs.filter(
+          (club) => club.tier === topTier && club.league && club.club_name
+        );
+        const topLeagues = new Map<string, string[]>();
+        for (const club of topLeagueClubs) {
+          const leagueClubs = topLeagues.get(club.league) ?? [];
+          leagueClubs.push(club.club_name);
+          topLeagues.set(club.league, leagueClubs);
+        }
+        for (const [league, teams] of topLeagues) {
+          const leagueRows = getLeagueStandings(teams, league);
+          if (!leagueRows.length || leagueRows.some((row) => row.played === 0)) {
+            continue;
+          }
+          const teamCount = teams.length;
+          const isCareerCountry = country === careerTeam.country;
+          const cupNames =
+            careerTeam.cup_competitions
+              ?.split(/[|,]/)
+              .map((cup) => cup.trim())
+              .filter(
+                (cup) =>
+                  cup &&
+                  !/champions|europa|conference|continental|ucl|uel/i.test(cup)
+              ) ?? [];
+          const domesticCupName =
+            country === "England"
+              ? "FA Cup"
+              : cupNames.find((cup) => !/carabao|efl/i.test(cup));
+          const domesticCupId: CupCompetitionId =
+            country === "England" ? "fa_cup" : "domestic_cup";
+          const domesticCupRules =
+            domesticCupId === "fa_cup"
+              ? FA_CUP_RULES
+              : getDomesticCupRules(domesticCupName ?? "Domestic Cup", teamCount);
+          const domesticFinalRound =
+            domesticCupRules.rounds[domesticCupRules.rounds.length - 1]?.round;
+          const domesticCupWinner =
+            isCareerCountry && domesticFinalRound !== undefined
+              ? getStoredCupDraw(domesticCupId, domesticFinalRound).find(
+                  (match) => match.winner
+                )?.winner
+              : undefined;
+          const leagueCupFinalRound =
+            country === "England"
+              ? EFL_CUP_RULES.rounds[EFL_CUP_RULES.rounds.length - 1]?.round
+              : undefined;
+          const leagueCupWinner =
+            isCareerCountry && leagueCupFinalRound !== undefined
+              ? getStoredCupDraw("efl_cup", leagueCupFinalRound).find(
+                  (match) => match.winner
+                )?.winner
+              : undefined;
+          const allocation = calculateEuropeanSlotAllocation({
+            country,
+            leagueRows: leagueRows.map((row) => ({
+              club: row.club,
+              pos: row.pos,
+            })),
+            domesticCupWinner,
+            leagueCupWinner,
+          });
+          nextEuropeanParticipants.ucl.push(...allocation.ucl);
+          nextEuropeanParticipants.uel.push(...allocation.uel);
+          nextEuropeanParticipants.uecl.push(...allocation.uecl);
+          Object.assign(europeanStageByClub, allocation.stageByClub);
+        }
+      }
+      for (const country of watchedCountries) {
+        const countryRosters = watchedRosters.filter(
+          (roster) => roster.country === country
+        );
+        if (countryRosters.length === 0) continue;
+        for (const roster of countryRosters) {
+          simulateOtherCountryLeagueMatchesThroughDate(
+            country,
+            roster.leagueName,
+            roster.teams,
+            currentDate,
+            seasonYear
+          );
+        }
+        const topTier = Math.min(
+          ...countryRosters.map((roster) => roster.tier)
+        );
+        for (const roster of countryRosters.filter(
+          (candidate) => candidate.tier === topTier
+        )) {
+          const rows = await calculateStandings({
+            teams: roster.teams,
+            matches: getRecordedLeagueResults(roster.teams).map(
+              ({ home, away, homeScore, awayScore }) => ({
+                home,
+                away,
+                homeScore,
+                awayScore,
+              })
+            ),
+          });
+          const expectedMatchesPerClub = (roster.teams.length - 1) * 2;
+          if (
+            rows.length !== roster.teams.length ||
+            rows.some((row) => row.played < expectedMatchesPerClub)
+          ) {
+            throw new Error(
+              `Cannot allocate European places for ${country}: ${roster.leagueName} is not complete.`
+            );
+          }
+          const allocation = calculateEuropeanSlotAllocation({
+            country,
+            leagueRows: rows.map((row) => ({
+              club: row.club,
+              pos: row.pos,
+            })),
+          });
+          nextEuropeanParticipants.ucl.push(...allocation.ucl);
+          nextEuropeanParticipants.uel.push(...allocation.uel);
+          nextEuropeanParticipants.uecl.push(...allocation.uecl);
+          Object.assign(europeanStageByClub, allocation.stageByClub);
+        }
+      }
+      saveUclQualificationRanking(
+        saveId,
+        seasonYear + 1,
+        rankedUclClubs
+      );
+      saveEuropeanSeasonParticipants(
+        saveId,
+        seasonYear + 1,
+        {
+          ...nextEuropeanParticipants,
+          stageByClub: europeanStageByClub,
+        }
+      );
       const api = window.matchdayApi;
       if (!api?.applySeasonTransition || !api.getCareerTeams) {
         throw new Error("Career season transition API is unavailable.");
       }
+      const activeLeagueRule = rules.find(
+        (rule) => rule.name === careerTeam.league
+      );
+      if (!activeLeagueRule) {
+        throw new Error(
+          `Could not archive the season: ${careerTeam.league} is not a configured league.`
+        );
+      }
+      const finalCareerStanding = finalTables[activeLeagueRule.id].find(
+        (standing) => standing.teamId === careerTeam.id
+      );
+      if (!finalCareerStanding) {
+        throw new Error(
+          `Could not archive the final standing for ${careerTeam.club_name}.`
+        );
+      }
+      const careerMovement = movementResult.movements.find(
+        (movement) => movement.teamId === careerTeam.id
+      );
+      const careerTrophies: string[] = [];
+      if (finalCareerStanding.position === 1) {
+        careerTrophies.push(careerTeam.league);
+      }
+      const cupEntries = (careerTeam.cup_competitions ?? "")
+        .split(/[|,]/)
+        .map((cup) => cup.trim())
+        .filter(Boolean);
+      for (const cupName of cupEntries) {
+        const normalizedCup = cupName.toLowerCase();
+        if (
+          /champions|europa|conference|continental|ucl|uel/i.test(
+            normalizedCup
+          )
+        ) {
+          continue;
+        }
+        const competitionId: CupCompetitionId =
+          normalizedCup.includes("fa cup")
+            ? "fa_cup"
+            : normalizedCup.includes("carabao") ||
+                normalizedCup.includes("efl cup")
+              ? "efl_cup"
+              : "domestic_cup";
+        const cupRules =
+          competitionId === "fa_cup"
+            ? FA_CUP_RULES
+            : competitionId === "efl_cup"
+              ? EFL_CUP_RULES
+              : getDomesticCupRules(cupName, cupTeamRoster.length);
+        const finalRound =
+          cupRules.rounds[cupRules.rounds.length - 1]?.round;
+        const cupWinner =
+          finalRound === undefined
+            ? undefined
+            : getStoredCupDraw(competitionId, finalRound).find(
+                (match) =>
+                  match.winner &&
+                  normalizeFixtureClubName(match.winner) ===
+                    normalizeFixtureClubName(careerTeam.club_name)
+              );
+        if (cupWinner) careerTrophies.push(cupName);
+      }
+      for (const fixture of seasonFixtures) {
+        if (
+          fixture.comp === "continental" &&
+          fixture.europeanKnockoutRound === "final" &&
+          fixture.status === "played" &&
+          fixture.result === "W"
+        ) {
+          careerTrophies.push(fixture.compName);
+        }
+      }
+      saveCareerSeasonRecord(
+        saveId,
+        createCareerSeasonRecord({
+          seasonYear,
+          club: careerTeam.club_name,
+          league: careerTeam.league,
+          tier: careerTeam.tier,
+          leaguePosition: finalCareerStanding.position,
+          leaguePlayed: finalCareerStanding.played,
+          leagueWon: finalCareerStanding.won,
+          leagueDrawn: finalCareerStanding.drawn,
+          leagueLost: finalCareerStanding.lost,
+          leagueGoalsFor: finalCareerStanding.goalsFor,
+          leagueGoalsAgainst: finalCareerStanding.goalsAgainst,
+          movement: careerMovement?.movement ?? "stayed",
+          movementReason: careerMovement?.reason,
+          trophies: careerTrophies,
+          fixtures: seasonFixtures,
+        })
+      );
+      historySnapshotSeason = seasonYear;
       const result = await api.applySeasonTransition({
         saveId,
         seasonYear,
@@ -1048,6 +1667,7 @@ export function CareerHubScreen({
         playoffTies: movementResult.playoffTies,
         movements: movementResult.movements,
       });
+      seasonTransitionApplied = true;
       console.log("End season backend applied", result);
       const updatedTeams = await api.getCareerTeams(saveId);
       const selectedTeam = findCareerClub(updatedTeams, careerTeam.id);
@@ -1108,6 +1728,16 @@ export function CareerHubScreen({
         club: selectedTeam.club_name,
       });
     } catch (error) {
+      if (historySnapshotSeason !== null && !seasonTransitionApplied) {
+        try {
+          removeCareerSeasonRecord(saveId, historySnapshotSeason);
+        } catch (historyError) {
+          console.error(
+            "Could not roll back an uncommitted career archive.",
+            historyError
+          );
+        }
+      }
       console.error("End season failed", error);
       setSeasonTransitionError(
         error instanceof Error ? error.message : "Season transition failed."
@@ -1197,6 +1827,7 @@ export function CareerHubScreen({
               isActiveCupDrawPage ||
               isActiveEuropeanDrawPage ||
               isActiveEuropeanRoundOf16DrawPage ||
+              isActiveEuropeanKnockoutDrawPage ||
               seasonTransitioning ||
               (isEndSeasonAvailable && careerTeams.length === 0)
             }
@@ -1211,6 +1842,8 @@ export function CareerHubScreen({
                   ? handleEuropeanDraw
                     : todayEuropeanRoundOf16Draw
                       ? handleEuropeanRoundOf16Draw
+                      : todayEuropeanKnockoutDraw
+                        ? handleEuropeanKnockoutDraw
                   : isCompletedCupDrawPage
                   ? handleContinue
                   : isMatchday
@@ -1227,6 +1860,8 @@ export function CareerHubScreen({
                 : todayEuropeanDraw
                 ? "bg-sky-600 text-white hover:bg-sky-500"
                 : todayEuropeanRoundOf16Draw
+                ? "bg-sky-600 text-white hover:bg-sky-500"
+                : todayEuropeanKnockoutDraw
                 ? "bg-sky-600 text-white hover:bg-sky-500"
                 : isMatchday &&
                   !isCompletedCupDrawPage &&
@@ -1245,6 +1880,8 @@ export function CareerHubScreen({
                   ? dict.drawCup ?? "Conduct Draw"
                   : todayEuropeanRoundOf16Draw
                     ? dict.drawCup ?? "Conduct Draw"
+                    : todayEuropeanKnockoutDraw
+                      ? dict.drawCup ?? "Conduct Draw"
                 : isMatchday
                   ? dict.toMatch ?? "To Match"
                   : t.continue}{" "}
@@ -1273,6 +1910,13 @@ export function CareerHubScreen({
               </button>
             </div>
           )}
+          {europeanDrawError && (
+            <p className="mb-4 rounded-menu border border-red-500/50 bg-red-950/30 px-4 py-3 text-sm text-red-200" role="alert">
+              {(dict.europeanPlayoffDrawAutoError ??
+                "The European play-off draw could not be completed automatically.") +
+                ` ${europeanDrawError}`}
+            </p>
+          )}
           {seasonTransitioning && (
             <div className="mb-4 rounded-menu border border-accent/50 bg-surface px-4 py-3 text-sm text-ink-muted">
               Completing season and applying promotion/relegation...
@@ -1284,7 +1928,7 @@ export function CareerHubScreen({
               players={players}
               currentDate={currentDate}
               leagueTeams={currentLeagueTeams}
-              europeanTeams={europeanTeamRoster}
+              europeanTeams={europeanSeasonRoster}
             />
           )}
           {activeTab === "squad" && (
@@ -1308,7 +1952,7 @@ export function CareerHubScreen({
               leagueTeams={currentLeagueTeams}
               backgroundLeagueRosters={backgroundLeagueRosters}
               cupTeamRoster={cupTeamRoster}
-              europeanTeamRoster={europeanTeamRoster}
+              europeanTeamRoster={europeanSeasonRoster}
               isSecondSeason={isSecondSeason}
               currentDate={currentDate}
               endOfSeasonDate={endOfSeasonDate}

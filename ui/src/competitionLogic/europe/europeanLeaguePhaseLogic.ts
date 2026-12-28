@@ -87,11 +87,23 @@ function getParticipants(
             normalizeClubName(team.club_name)
         ) === index
     )
-    .sort(
-      (a, b) =>
+    .sort((a, b) => {
+      if (
+        a.europeanSeasonOrder !== undefined ||
+        b.europeanSeasonOrder !== undefined
+      ) {
+        return (
+          (a.europeanSeasonOrder ?? Number.MAX_SAFE_INTEGER) -
+            (b.europeanSeasonOrder ?? Number.MAX_SAFE_INTEGER) ||
+          b.ovr - a.ovr ||
+          a.club_name.localeCompare(b.club_name)
+        );
+      }
+      return (
         b.ovr - a.ovr ||
         a.club_name.localeCompare(b.club_name)
-    )
+      );
+    })
     .slice(0, 36);
 }
 

@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
 import {
+  getEuropeanKnockoutDrawDate,
   getEuropeanRoundOf16DrawDate,
   getUclKnockoutScheduleSlots,
   type EuropeanCompetitionId,
 } from "../../../../competitionLogic/europe/europeanScheduleLogic";
 import {
   clearEuropeanKnockoutResults,
+  clearEuropeanKnockoutResultsFromRound,
   getRecordedFixtureResult,
   normalizeFixtureClubName,
   CONTINENTAL_PLAYOFF_RESULTS_UPDATED_EVENT,
@@ -16,7 +18,9 @@ import type { StandingRow } from "./standingsData";
 import {
   CONTINENTAL_PLAYOFF_DRAW_UPDATED_EVENT,
   getStoredContinentalPlayoffDraw,
+  getStoredContinentalKnockoutDraw,
   getStoredContinentalRoundOf16Draw,
+  performContinentalKnockoutDraw,
   performContinentalRoundOf16Draw,
 } from "./continentalPlayoffBracketLogic";
 import { CupBracketView } from "./CupBracketView";
@@ -28,6 +32,7 @@ interface ContinentalRoundOf16Props {
   userClubName?: string;
   currentDate: string;
   seasonYear: number;
+  drawTargetStage?: "playoff" | "round_of_16" | "quarter_final" | "semi_final";
 }
 
 type DrawPhase = "participants" | "ready" | "drawing" | "complete";
@@ -55,8 +60,14 @@ function getTwoLegWinner(
 ): KnockoutClub | undefined {
   const fixturePrefix =
     `fix-euro-knockout-${competition}-${seasonYear}-${round}-${tieId}`;
-  const firstLeg = getScore(`${fixturePrefix}-leg1`);
-  const secondLeg = getScore(`${fixturePrefix}-leg2`);
+  const firstLeg =
+    firstTeam && secondTeam
+      ? getScore(`${fixturePrefix}-leg1`)
+      : null;
+  const secondLeg =
+    firstTeam && secondTeam
+      ? getScore(`${fixturePrefix}-leg2`)
+      : null;
   if (!firstLeg || !secondLeg) return undefined;
 
   const firstLegHome = firstTeam.pos > secondTeam.pos ? firstTeam : secondTeam;
@@ -76,10 +87,14 @@ export function ContinentalRoundOf16({
   userClubName,
   currentDate,
   seasonYear,
+  drawTargetStage,
 }: ContinentalRoundOf16Props) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const [revision, setRevision] = useState(0);
   const [drawError, setDrawError] = useState<string | null>(null);
+  const [stageDrawing, setStageDrawing] = useState<
+    "quarter_final" | "semi_final" | null
+  >(null);
   const [drawPhase, setDrawPhase] = useState<DrawPhase>(() =>
     getStoredContinentalRoundOf16Draw(competition, seasonYear)
       ? "complete"
@@ -364,26 +379,74 @@ export function ContinentalRoundOf16({
         tie.playoffWinner
       )
     ) ?? [];
-  const quarterFinalData = Array.from({ length: 4 }, (_, index) =>
-    makeTwoLegMatch(
+  const quarterFinalDraw = useMemo(
+    () =>
+      getStoredContinentalKnockoutDraw(
+        competition,
+        seasonYear,
+        "quarter_final"
+      ),
+    [competition, revision, seasonYear]
+  );
+  const roundOf16WinnersByClub = new Map(
+    roundOf16Winners.flatMap((winner) =>
+      winner ? [[normalizeFixtureClubName(winner.club), winner] as const] : []
+    )
+  );
+  const quarterFinalData = Array.from({ length: 4 }, (_, index) => {
+    const tie = quarterFinalDraw?.ties[index];
+    return makeTwoLegMatch(
       "quarter_final",
-      `quarter_final-tie-${index + 1}`,
-      roundOf16Winners[index * 2],
-      roundOf16Winners[index * 2 + 1],
+      tie?.id ?? `quarter_final-tie-${index + 1}`,
+      tie
+        ? roundOf16WinnersByClub.get(
+            normalizeFixtureClubName(tie.firstTeam.club)
+          )
+        : undefined,
+      tie
+        ? roundOf16WinnersByClub.get(
+            normalizeFixtureClubName(tie.secondTeam.club)
+          )
+        : undefined,
       winnerLabel("round_of_16", index * 2 + 1),
       winnerLabel("round_of_16", index * 2 + 2)
+    );
+  });
+  const semiFinalDraw = useMemo(
+    () =>
+      getStoredContinentalKnockoutDraw(
+        competition,
+        seasonYear,
+        "semi_final"
+      ),
+    [competition, revision, seasonYear]
+  );
+  const quarterFinalWinnersByClub = new Map(
+    quarterFinalData.flatMap(({ winner }) =>
+      winner
+        ? [[normalizeFixtureClubName(winner.club), winner] as const]
+        : []
     )
   );
-  const semiFinalData = Array.from({ length: 2 }, (_, index) =>
-    makeTwoLegMatch(
+  const semiFinalData = Array.from({ length: 2 }, (_, index) => {
+    const tie = semiFinalDraw?.ties[index];
+    return makeTwoLegMatch(
       "semi_final",
-      `semi_final-tie-${index + 1}`,
-      quarterFinalData[index * 2].winner,
-      quarterFinalData[index * 2 + 1].winner,
+      tie?.id ?? `semi_final-tie-${index + 1}`,
+      tie
+        ? quarterFinalWinnersByClub.get(
+            normalizeFixtureClubName(tie.firstTeam.club)
+          )
+        : undefined,
+      tie
+        ? quarterFinalWinnersByClub.get(
+            normalizeFixtureClubName(tie.secondTeam.club)
+          )
+        : undefined,
       winnerLabel("quarter_final", index * 2 + 1),
       winnerLabel("quarter_final", index * 2 + 2)
-    )
-  );
+    );
+  });
   const finalTeams = semiFinalData.map((semiFinal) => semiFinal.winner);
   const finalFixtureId =
     `fix-euro-knockout-${competition}-${seasonYear}-final-final-tie-1`;
@@ -406,17 +469,68 @@ export function ContinentalRoundOf16({
     },
     {
       name: t.europeanQuarterFinal ?? "Quarter-finals",
-      matches: quarterFinalData.map((entry) => entry.match),
+      matches: quarterFinalDraw
+        ? quarterFinalData.map((entry) => entry.match)
+        : [],
     },
     {
       name: t.europeanSemiFinal ?? "Semi-finals",
-      matches: semiFinalData.map((entry) => entry.match),
+      matches: semiFinalDraw
+        ? semiFinalData.map((entry) => entry.match)
+        : [],
     },
     {
       name: t.europeanFinal ?? "Final",
-      matches: [finalMatch],
+      matches: finalTeams.every(Boolean) ? [finalMatch] : [],
     },
   ];
+  const drawOptions = [
+    {
+      round: "quarter_final" as const,
+      label: t.europeanQuarterFinal ?? "Quarter-finals",
+      date: getEuropeanKnockoutDrawDate(seasonYear, "quarter_final"),
+      qualifiedTeams: roundOf16Winners.filter(
+        (team): team is KnockoutClub => Boolean(team)
+      ),
+      requiredTeams: 8,
+      draw: quarterFinalDraw,
+    },
+    {
+      round: "semi_final" as const,
+      label: t.europeanSemiFinal ?? "Semi-finals",
+      date: getEuropeanKnockoutDrawDate(seasonYear, "semi_final"),
+      qualifiedTeams: quarterFinalData.flatMap(({ winner }) =>
+        winner ? [winner] : []
+      ),
+      requiredTeams: 4,
+      draw: semiFinalDraw,
+    },
+  ];
+  const conductKnockoutDraw = (
+    round: "quarter_final" | "semi_final",
+    qualifiedTeams: KnockoutClub[]
+  ) => {
+    try {
+      clearEuropeanKnockoutResultsFromRound(competition, seasonYear, round);
+      performContinentalKnockoutDraw(
+        competition,
+        seasonYear,
+        currentDate,
+        round,
+        qualifiedTeams
+      );
+      setDrawError(null);
+      setRevision((value) => value + 1);
+    } catch (error) {
+      console.error(`Could not conduct the ${round} draw.`, error);
+      setDrawError(
+        t.europeanKnockoutDrawError ??
+          "The European knockout draw could not be completed."
+      );
+    } finally {
+      setStageDrawing(null);
+    }
+  };
 
   return (
     <section className="flex flex-col gap-3">
@@ -434,10 +548,79 @@ export function ContinentalRoundOf16({
               </p>
             </div>
           </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {drawOptions.map((option) => {
+              const isDrawn = Boolean(option.draw);
+              const teamsReady =
+                option.qualifiedTeams.length === option.requiredTeams;
+              const canDraw =
+                !isDrawn &&
+                teamsReady &&
+                currentDate >= option.date &&
+                stageDrawing === null;
+              const isTarget = drawTargetStage === option.round;
+              return (
+                <div
+                  key={option.round}
+                  className={`flex items-center justify-between gap-3 rounded-menu border p-3 ${
+                    isTarget
+                      ? "border-accent bg-accent/10"
+                      : "border-hairline bg-elevated/40"
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-ink">
+                      {option.label} · {competition.toUpperCase()}
+                    </p>
+                    <p className="mt-1 text-[11px] text-ink-muted">
+                      {isDrawn
+                        ? (t.europeanKnockoutDrawComplete ??
+                          "Draw completed")
+                        : !teamsReady
+                          ? (t.europeanKnockoutDrawWaiting ??
+                            "Waiting for all previous-round results")
+                          : (t.europeanKnockoutDrawScheduled ??
+                            "Draw scheduled: {date}").replace(
+                              "{date}",
+                              option.date
+                            )}
+                    </p>
+                  </div>
+                  {isDrawn ? (
+                    <span className="shrink-0 text-[10px] font-bold text-emerald-300">
+                      {t.europeanDrawCompleteBadge ?? "DRAWN"}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!canDraw}
+                      onClick={() => {
+                        setStageDrawing(option.round);
+                        window.setTimeout(
+                          () =>
+                            conductKnockoutDraw(
+                              option.round,
+                              option.qualifiedTeams
+                            ),
+                          500
+                        );
+                      }}
+                      className="shrink-0 cursor-pointer rounded-menu bg-emerald-600 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {stageDrawing === option.round
+                        ? t.cupDrawInProgress ?? "Drawing..."
+                        : t.drawCup ?? "Conduct Draw"}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
           <CupBracketView
             rounds={bracketRounds}
             userClubName={userClubName}
             emptyMessage={t.cupDrawNotMade ?? "Draw not made yet."}
+            bracketLayout
           />
         </>
       ) : (

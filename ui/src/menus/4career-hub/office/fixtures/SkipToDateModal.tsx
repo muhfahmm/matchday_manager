@@ -6,7 +6,7 @@ import type { EuropeanCompetitionId } from "../../../../competitionLogic/europe/
 interface EuropeanDrawEvent {
   date: string;
   competition: EuropeanCompetitionId;
-  drawType: "playoff" | "round_of_16";
+  drawType: "playoff" | "round_of_16" | "quarter_final" | "semi_final";
 }
 
 interface SkipToDateModalProps {
@@ -34,7 +34,7 @@ export function SkipToDateModal({
   const dictionary = t as unknown as Record<string, string>;
   const drawRoundName = firstDrawEvent
     ? firstDrawEvent.competitionId === "domestic_cup" ||
-      firstDrawEvent.competitionId === "ucl_qualifying"
+      firstDrawEvent.competitionId.endsWith("_qualifying")
       ? firstDrawEvent.roundName
       : dictionary[
           `${firstDrawEvent.competitionId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${firstDrawEvent.roundNumber}`
@@ -58,10 +58,16 @@ export function SkipToDateModal({
   const europeanDrawPauseNotice = europeanDrawEvent
     ? (
         europeanDrawEvent.drawType === "round_of_16"
-          ? dictionary.europeanRoundOf16DrawSkipNotice ??
-            "Skipping will stop on {date} for the {competition} Round of 16 draw."
-          : dictionary.europeanPlayoffDrawSkipNotice ??
-            "Skipping will stop on {date} for the {competition} play-off draw."
+            ? dictionary.europeanRoundOf16DrawSkipNotice ??
+              "Skipping will stop on {date} for the {competition} Round of 16 draw."
+            : europeanDrawEvent.drawType === "quarter_final"
+              ? dictionary.europeanQuarterFinalDrawSkipNotice ??
+                "Skipping will stop on {date} for the {competition} quarter-final draw."
+              : europeanDrawEvent.drawType === "semi_final"
+                ? dictionary.europeanSemiFinalDrawSkipNotice ??
+                  "Skipping will stop on {date} for the {competition} semi-final draw."
+                : dictionary.europeanPlayoffDrawSkipNotice ??
+                  "Skipping will stop on {date} for the {competition} play-off draw."
       )
         .replace("{date}", europeanDrawEvent.date)
         .replace(

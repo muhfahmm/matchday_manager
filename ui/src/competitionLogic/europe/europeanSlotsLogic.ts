@@ -141,7 +141,20 @@ const TIER_5_COUNTRIES: Record<string, number> = {
   Latvia: 35,
   Lithuania: 36,
   Georgia: 37,
+  Armenia: 38,
+  Albania: 39,
+  Estonia: 40,
+  Moldova: 41,
+  "North Macedonia": 42,
+  Ireland: 43,
+  Iceland: 44,
+  Luxembourg: 45,
+  Malta: 46,
+  Montenegro: 47,
+  "Faroe Islands": 48,
+  Kosovo: 49,
   Gibraltar: 51,
+  Andorra: 52,
 };
 
 function addProfile(
