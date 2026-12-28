@@ -31,7 +31,7 @@ function LineupBoard({ team }: { team: PrematchTeam }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-menu border border-hairline bg-surface">
       <div
-        className="flex items-center justify-between bg-blue-700 px-6 py-3 transition-all duration-500"
+        className="flex items-center justify-between bg-accent px-6 py-3 text-canvas transition-all duration-500"
         style={{
           opacity: shown ? 1 : 0,
           transform: shown ? "translateY(0)" : "translateY(-12px)",
@@ -81,7 +81,7 @@ function LineupBoard({ team }: { team: PrematchTeam }) {
                 transitionDelay: `${400 + i * 130}ms`,
               }}
             >
-              <span className="tabular flex h-8 w-8 items-center justify-center bg-blue-700 text-sm font-extrabold text-white">
+              <span className="tabular flex h-8 w-8 items-center justify-center bg-accent text-sm font-extrabold text-canvas">
                 {entry.shirt}
               </span>
               <span className="whitespace-nowrap px-3 text-sm font-bold text-zinc-900">
@@ -154,7 +154,7 @@ export function PrematchStarting({ teams, onStartMatch }: PrematchStartingProps)
               key={tm.shortname + i}
               className={`rounded px-2.5 py-1 transition ${
                 i === step
-                  ? "bg-accent text-white"
+                  ? "bg-accent text-canvas"
                   : "border border-hairline bg-elevated"
               }`}
             >

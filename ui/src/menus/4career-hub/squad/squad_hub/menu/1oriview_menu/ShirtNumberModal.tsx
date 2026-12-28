@@ -47,7 +47,7 @@ export function ShirtNumberModal({
               const num = Math.min(99, Math.max(1, Number(shirtInput) || 1));
               onSave(player.id, String(num).padStart(2, "0"));
             }}
-            className="cursor-pointer rounded-menu bg-accent px-3 py-1.5 font-bold text-white"
+            className="cursor-pointer rounded-menu bg-accent px-3 py-1.5 font-bold text-canvas"
           >
             {t.modalSave ?? "Save"}
           </button>

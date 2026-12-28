@@ -132,7 +132,7 @@ export function SkipToDateModal({
           <button
             type="button"
             onClick={() => onConfirm(targetDate)}
-            className="cursor-pointer rounded-menu bg-accent px-3.5 py-2 font-bold text-white hover:bg-accent-bright"
+            className="cursor-pointer rounded-menu bg-accent px-3.5 py-2 font-bold text-canvas hover:bg-accent-bright"
           >
             {t.btnConfirmSkip ?? "Confirm Skip"}
           </button>

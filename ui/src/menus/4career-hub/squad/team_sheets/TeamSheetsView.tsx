@@ -62,7 +62,7 @@ export function TeamSheetsView({
                 <button
                   type="button"
                   onClick={() => onLoadSheet(idx)}
-                  className="flex-1 cursor-pointer rounded-menu bg-accent px-3 py-1.5 font-bold text-white hover:bg-accent-bright"
+                  className="flex-1 cursor-pointer rounded-menu bg-accent px-3 py-1.5 font-bold text-canvas hover:bg-accent-bright"
                 >
                   {t.btnLoad ?? "Load"}
                 </button>

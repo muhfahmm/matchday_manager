@@ -83,7 +83,7 @@ export function ContractExtensionMenu({
               type="button"
               onClick={() => setYears(y)}
               className={`cursor-pointer rounded-menu px-3.5 py-1.5 text-xs font-bold transition ${years === y
-                  ? "bg-accent text-white"
+                  ? "bg-accent text-canvas"
                   : "border border-hairline bg-surface text-ink-muted hover:text-ink"
                 }`}
             >
@@ -104,7 +104,7 @@ export function ContractExtensionMenu({
         <button
           type="button"
           onClick={() => onSave(player.id, years, wage)}
-          className="cursor-pointer rounded-menu bg-accent px-4 py-2 text-xs font-bold text-white hover:bg-accent-bright"
+          className="cursor-pointer rounded-menu bg-accent px-4 py-2 text-xs font-bold text-canvas hover:bg-accent-bright"
         >
           {t.btnSaveContract ?? "Confirm Extension"}
         </button>

@@ -52,7 +52,7 @@ class AppErrorBoundary extends Component<
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="mt-5 cursor-pointer rounded-menu bg-accent px-4 py-2 text-xs font-bold text-white hover:bg-accent-bright"
+            className="mt-5 cursor-pointer rounded-menu bg-accent px-4 py-2 text-xs font-bold text-canvas hover:bg-accent-bright"
           >
             Muat ulang aplikasi
           </button>

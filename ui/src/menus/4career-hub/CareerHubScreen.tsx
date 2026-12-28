@@ -30,6 +30,7 @@ import {
 } from "./office/fixtures/fixturesData";
 import { getLeagueStandings } from "./office/standings/standingsData";
 import { simulateSkippedMatch } from "./office/fixtures/skipMatchSim";
+import { HubNav } from "./HubNav";
 import { MatchMenuScreen } from "../match_menu/MatchMenuScreen";
 import type { CustomManagerProfile } from "../3custom-manager/CustomManagerScreen";
 import {
@@ -72,11 +73,35 @@ type HubTab =
   | "office"
   | "profile";
 
-function formatBudget(amount: number): string {
-  if (amount >= 1_000_000) {
-    return `€${(amount / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
-  }
-  return `€${amount.toLocaleString()}`;
+const CAREER_HUB_POLISH = [
+  "[&_.rounded-menu.bg-surface]:[background-image:linear-gradient(180deg,color-mix(in_oklab,var(--color-ink)_4%,transparent),transparent_72px)]",
+  "[&_.rounded-menu.bg-surface]:[box-shadow:inset_0_1px_0_color-mix(in_oklab,var(--color-ink)_7%,transparent),0_10px_24px_-18px_rgb(0_0_0_/_0.8)]",
+  "[&_section_h2]:flex [&_section_h2]:items-center [&_section_h2]:gap-2 [&_section_h2]:tracking-[-0.01em]",
+  "[&_section_h4]:flex [&_section_h4]:items-center [&_section_h4]:gap-2 [&_section_h4]:tracking-[-0.01em]",
+  "[&_section_h2::before]:content-[''] [&_section_h2::before]:h-[0.95em] [&_section_h2::before]:w-[3px] [&_section_h2::before]:shrink-0 [&_section_h2::before]:bg-accent [&_section_h2::before]:[transform:skewX(-14deg)]",
+  "[&_section_h4::before]:content-[''] [&_section_h4::before]:h-[0.95em] [&_section_h4::before]:w-[3px] [&_section_h4::before]:shrink-0 [&_section_h4::before]:bg-accent [&_section_h4::before]:[transform:skewX(-14deg)]",
+  "[&_.rounded-menu.bg-elevated]:transition-[border-color,background-color] [&_.rounded-menu.bg-elevated]:duration-150",
+  "[&_section_div.rounded-menu.bg-elevated:hover]:border-[color-mix(in_oklab,var(--color-accent)_45%,transparent)]",
+  "[&_button]:transition-[background-color,border-color,color,transform] [&_button]:duration-150 [&_button:not(:disabled):active]:translate-y-px",
+  "[&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-accent-bright",
+  "[&_input:focus-visible]:outline-2 [&_input:focus-visible]:outline-offset-2 [&_input:focus-visible]:outline-accent-bright",
+  "[&_[tabindex]:focus-visible]:outline-2 [&_[tabindex]:focus-visible]:outline-offset-2 [&_[tabindex]:focus-visible]:outline-accent-bright",
+  "[&_.fixed.inset-0]:backdrop-blur-[6px] [&_.fixed.inset-0]:animate-hub-fade",
+  "[&_.fixed.inset-0>.rounded-panel]:animate-hub-rise [&_.fixed.inset-0>.rounded-panel]:border-t-[3px] [&_.fixed.inset-0>.rounded-panel]:border-accent [&_.fixed.inset-0>.rounded-panel]:shadow-[0_30px_70px_-20px_rgb(0_0_0_/_0.85)] [&_.fixed.inset-0>.rounded-panel]:max-h-[90vh] [&_.fixed.inset-0>.rounded-panel]:overflow-y-auto",
+  "[&_.fixed.bottom-5.right-5]:animate-[hub-rise_.2s_ease-out] [&_.fixed.bottom-5.right-5]:transition-[opacity,transform] [&_.fixed.bottom-5.right-5]:duration-200",
+  "[&_.tabular]:[font-variant-numeric:tabular-nums]",
+  "[&_.overflow-y-auto]:[scrollbar-width:thin] [&_.overflow-y-auto]:[scrollbar-color:var(--color-hairline)_transparent]",
+  "[&_.overflow-x-auto]:[scrollbar-width:thin] [&_.overflow-x-auto]:[scrollbar-color:var(--color-hairline)_transparent]",
+  "motion-reduce:[&_*]:animate-none motion-reduce:[&_*]:transition-none motion-reduce:[&_*::before]:animate-none motion-reduce:[&_*::before]:transition-none",
+].join(" ");
+
+function formatDate(iso: string, withYear = true): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    ...(withYear ? { weekday: "short", year: "numeric" } : {}),
+  });
 }
 
 function findCareerClub(teams: TeamOption[], clubId: string) {
@@ -503,6 +528,14 @@ export function CareerHubScreen({
     });
   }
 
+  const nextFixture = seasonFixtures
+    .filter((f) => f.date >= currentDate && f.status !== "played")
+    .sort((a, b) => a.date.localeCompare(b.date))[0];
+  const seasonWeek = Math.max(
+    1,
+    Math.floor((Date.parse(currentDate) - Date.parse(`${seasonYear}-07-01`)) / 604_800_000) + 1
+  );
+
   const handleContinue = () => {
     simulateOtherPlayoffMatchesForDate(
       currentDate,
@@ -812,89 +845,45 @@ export function CareerHubScreen({
   ];
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-canvas text-ink lg:flex-row">
-      <aside className="flex w-full shrink-0 flex-col justify-between border-b border-hairline bg-surface p-4 lg:w-60 lg:border-r lg:border-b-0">
-        <div className="flex flex-col gap-5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-menu border border-hairline bg-elevated text-xs font-extrabold text-accent-bright">
-              {careerTeam.shortname}
-            </div>
-            <div className="min-w-0">
-              <h1 className="truncate text-sm font-extrabold text-ink">
-                {careerTeam.club_name}
-              </h1>
-              <span className="block truncate text-[11px] text-ink-muted">
-                {careerTeam.league}
-              </span>
-            </div>
+    <div className={`flex h-full w-full flex-col overflow-hidden bg-canvas text-ink md:flex-row ${CAREER_HUB_POLISH}`}>
+      <HubNav
+        items={navItems}
+        active={activeTab}
+        onSelect={setActiveTab}
+        club={{ shortname: careerTeam.shortname, name: careerTeam.club_name, league: careerTeam.league }}
+        settingsLabel={t.settings}
+        mainMenuLabel={t.mainMenu}
+        moreLabel={dict.more ?? "More"}
+        onOpenPreferences={onOpenPreferences}
+        onExitToMenu={onExitToMenu}
+      />
+
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-b border-hairline bg-surface px-4 py-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:px-6">
+          <div className="min-w-0">
+            <span className="tabular block truncate text-base font-extrabold text-ink">
+              {formatDate(currentDate)}
+            </span>
+            <span className="block truncate text-[11px] text-ink-muted">
+              <span className="md:hidden">{careerTeam.shortname} · </span>
+              {seasonYear}/{String(seasonYear + 1).slice(-2)} · Week {seasonWeek}
+            </span>
           </div>
 
-          <nav className="flex flex-wrap gap-1.5 lg:flex-col">
-            {navItems.map((item) => {
-              const active = activeTab === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setActiveTab(item.key)}
-                  className={`flex cursor-pointer items-center gap-2.5 rounded-menu border px-3.5 py-2 text-left text-xs font-semibold transition ${active
-                    ? "border-accent bg-accent text-[#07120d]"
-                    : "border-transparent text-ink-muted hover:border-hairline hover:bg-elevated hover:text-ink"
-                    }`}
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="h-4 w-4 shrink-0"
-                    aria-hidden="true"
-                  >
-                    <path d={item.path} />
-                  </svg>
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        <div className="mt-4 flex flex-col gap-1.5 lg:mt-0">
-          <button
-            type="button"
-            onClick={onOpenPreferences}
-            className="cursor-pointer rounded-menu border border-hairline bg-elevated px-4 py-2.5 text-sm font-semibold text-ink transition hover:border-accent"
-          >
-            {t.settings}
-          </button>
-          <button
-            type="button"
-            onClick={onExitToMenu}
-            className="cursor-pointer rounded-menu border border-hairline bg-elevated px-4 py-2.5 text-sm font-semibold text-ink-muted transition hover:border-accent hover:text-ink"
-          >
-            {t.mainMenu}
-          </button>
-        </div>
-      </aside>
-
-      <div className="flex flex-1 flex-col overflow-hidden">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline bg-surface/60 px-6 py-3.5">
-          <div className="flex flex-wrap items-center gap-5 text-xs">
-            <div>
-              <span className="font-bold text-accent-bright">
-                {seasonYear}/{String(seasonYear + 1).slice(-2)} · Week 1
-              </span>
-            </div>
-            <div>
-              <span className="text-ink-muted">{t.currentDate}: </span>
-              <span className="tabular font-bold text-ink">{currentDate}</span>
-            </div>
-            <div>
-              <span className="text-ink-muted">{t.nextFixtureLabel} </span>
-              <span className="tabular font-bold text-ink">{t.nextFixtureValue}</span>
-            </div>
+          <div className="order-last col-span-2 flex min-w-0 items-center gap-2 rounded-xl border border-hairline bg-elevated px-3 py-2 text-xs lg:order-none lg:col-span-1">
+            <span className="shrink-0 text-ink-muted">{t.nextFixtureLabel}</span>
+            {nextFixture ? (
+              <>
+                <span className="min-w-0 flex-1 truncate font-bold text-ink">
+                  {nextFixture.isHome ? "vs" : "@"} {nextFixture.opponent}
+                </span>
+                <span className="tabular shrink-0 text-ink-muted">
+                  {formatDate(nextFixture.date, false)}
+                </span>
+              </>
+            ) : (
+              <span className="font-bold text-ink">—</span>
+            )}
           </div>
 
           <button
@@ -915,14 +904,14 @@ export function CareerHubScreen({
                     ? () => setInMatch(true)
                     : handleContinue
             }
-            className={`cursor-pointer rounded-menu border px-7 py-2.5 text-sm font-extrabold uppercase tracking-wide text-white transition disabled:cursor-not-allowed disabled:opacity-50 ${
+            className={`h-11 cursor-pointer whitespace-nowrap rounded-xl px-4 text-xs font-extrabold uppercase tracking-wide transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright disabled:cursor-not-allowed disabled:opacity-50 sm:px-7 sm:text-sm ${
               isEndSeasonAvailable
-                ? "border-amber-500 bg-amber-600 hover:border-amber-400 hover:bg-amber-500"
+                ? "bg-amber-600 text-white hover:bg-amber-500"
                 : todayCupDraw
-                ? "border-cyan-500 bg-cyan-600 hover:border-cyan-400 hover:bg-cyan-500"
+                ? "bg-cyan-600 text-white hover:bg-cyan-500"
                 : isMatchday && !isCompletedCupDrawPage
-                ? "border-emerald-500 bg-emerald-600 hover:border-emerald-400 hover:bg-emerald-500"
-                : "border-accent bg-accent hover:border-accent-bright hover:bg-accent-bright"
+                ? "bg-emerald-600 text-white hover:bg-emerald-500"
+                : "bg-accent text-canvas hover:bg-accent-bright"
             }`}
           >
             {isEndSeasonAvailable
@@ -939,12 +928,14 @@ export function CareerHubScreen({
         </header>
 
         <main
-          className={`min-h-0 flex-1 p-6 ${
+          className={`min-h-0 flex-1 p-3 sm:p-4 lg:p-6 ${
             activeTab === "office" && cupDrawTarget
               ? "overflow-hidden"
               : "overflow-y-auto"
           }`}
         >
+          {/* batasi lebar agar konten tidak melar di monitor besar */}
+          <div className={`mx-auto w-full max-w-[1400px] ${activeTab === "office" && cupDrawTarget ? "h-full" : ""}`}>
           {seasonTransitionError && (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-menu border border-red-500/50 bg-red-950/30 px-4 py-3 text-sm text-red-200">
               <span>{seasonTransitionError}</span>
@@ -1001,6 +992,7 @@ export function CareerHubScreen({
             />
           )}
           {activeTab === "profile" && <ProfileTab manager={manager} />}
+          </div>
         </main>
       </div>
 

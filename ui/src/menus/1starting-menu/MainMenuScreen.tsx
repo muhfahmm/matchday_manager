@@ -1,36 +1,34 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { TacticsStage } from "./TacticsStage";
 
 interface MainMenuScreenProps {
   onStartNewCareer?: () => void;
   onOpenPreferences?: () => void;
 }
 
+const scrollbarStyles =
+  "[scrollbar-color:#394557_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:h-[7px] [&::-webkit-scrollbar]:w-[7px] [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:border-2 [&::-webkit-scrollbar-thumb]:border-transparent [&::-webkit-scrollbar-thumb]:bg-[#394557] [&::-webkit-scrollbar-thumb]:bg-clip-content";
+
 export function MainMenuScreen({
   onStartNewCareer,
   onOpenPreferences,
 }: MainMenuScreenProps) {
-  const [statusMessage, setStatusMessage] = useState<string>(
-    "Ready. Select a career option."
-  );
+  const [statusMessage, setStatusMessage] = useState("Ready. Select a career option.");
 
   const handlePlay = () => {
-    if (onStartNewCareer) {
-      onStartNewCareer();
-      return;
-    }
+    if (onStartNewCareer) return onStartNewCareer();
     setStatusMessage("Start New Career selected — New Career flow will be mounted here.");
   };
 
-  const handleLoadGame = () => {
+  const handleLoadGame = () =>
     setStatusMessage("Load Game selected — Save browser will be mounted here.");
-  };
 
-  const handleOnline = () => {
+  const handleOnline = () =>
     setStatusMessage("Online selected — Multiplayer lobby will be mounted here.");
-  };
 
   const handleSetting = () => {
+    if (onOpenPreferences) return onOpenPreferences();
     setStatusMessage("Preferences selected — Audio, display & language settings.");
   };
 
@@ -42,122 +40,94 @@ export function MainMenuScreen({
     }
   };
 
+  const items = [
+    { title: "New Career", note: "Pick a club and start from day one", onClick: handlePlay },
+    { title: "Load Game", note: "Open a saved career", onClick: handleLoadGame },
+    { title: "Online", note: "Play with friends and other managers", onClick: handleOnline },
+    { title: "Preferences", note: "Audio, display and language", onClick: handleSetting },
+  ];
+
   return (
-    <div className="grid min-h-full w-full grid-cols-1 overflow-y-auto bg-[radial-gradient(circle_at_18%_20%,rgba(16,185,129,0.08),transparent_45%)] bg-canvas md:grid-cols-[380px_1fr] lg:h-full lg:grid-cols-[minmax(400px,460px)_1fr] lg:overflow-hidden xl:grid-cols-[minmax(440px,520px)_1fr]">
+    <div className={`block h-full min-h-0 w-full overflow-y-auto bg-canvas text-ink md:grid md:grid-cols-[minmax(340px,440px)_minmax(0,1fr)] md:overflow-hidden ${scrollbarStyles}`}>
       <aside
-        className="flex flex-col justify-between gap-4 px-4 py-5 sm:px-6 lg:gap-5 lg:overflow-y-auto lg:px-7 lg:py-6 xl:px-8 xl:py-7"
+        className={`flex flex-col gap-6 overflow-visible px-5 py-6 md:min-h-0 md:overflow-y-auto md:border-r md:border-hairline md:px-8 md:pt-7 md:pb-5 ${scrollbarStyles}`}
         aria-label="Main Menu"
       >
-        <header className="flex items-end justify-between gap-4">
-          <div className="flex flex-col gap-0.5">
-            <span className="tabular text-[11px] tracking-wider text-ink-muted">
-              v0.1.0
-            </span>
-            <h1 className="text-[22px] font-extrabold uppercase tracking-wide text-ink">
-              Matchday Manager
-            </h1>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleSetting}
-              className="cursor-pointer rounded-menu border border-accent bg-accent px-3 py-1.5 text-xs font-semibold text-[#07120d] transition hover:border-accent-bright hover:bg-accent-bright"
-            >
-              Preferences
-            </button>
-            <button
-              type="button"
-              onClick={handleExit}
-              className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-accent"
-            >
-              Quit
-            </button>
-          </div>
+        <header>
+          <h1 className="m-0 font-[Barlow_Condensed,Bahnschrift,Roboto_Condensed,Arial_Narrow,sans-serif] text-5xl leading-[0.86] font-extrabold italic uppercase md:text-[56px]">
+            Matchday
+            <span className="block text-accent">Manager</span>
+          </h1>
         </header>
 
-        <nav className="flex flex-1 flex-col justify-center gap-3" aria-label="Career Actions">
+        <nav
+          className="flex flex-1 flex-col justify-center gap-4"
+          aria-label="Career Actions"
+        >
+          <button
+            type="button"
+            className="flex cursor-pointer flex-col gap-1.5 bg-accent px-[22px] py-[18px] text-left text-canvas transition-[filter] duration-200 hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-[-6px] focus-visible:outline-canvas [clip-path:polygon(0_0,100%_0,100%_calc(100%_-_22px),calc(100%_-_22px)_100%,0_100%)]"
+            onClick={handleLoadGame}
+          >
+            <span className="text-xs font-bold">Continue</span>
+            <span className="font-[Barlow_Condensed,Bahnschrift,Roboto_Condensed,Arial_Narrow,sans-serif] text-[30px] leading-tight font-extrabold uppercase">
+              No saved career
+            </span>
+            <span className="text-xs opacity-75">
+              Your latest save will appear here
+            </span>
+          </button>
+
+          <ul className="m-0 list-none p-0">
+            {items.map((item) => (
+              <li key={item.title} className="border-b border-hairline">
+                <button
+                  type="button"
+                  className="group relative flex min-h-[66px] w-full cursor-pointer items-center justify-between gap-4 px-1.5 py-2.5 text-left transition-[background,padding] duration-200 hover:bg-elevated/60 hover:pl-6 focus-visible:bg-elevated/60 focus-visible:pl-6"
+                  onClick={item.onClick}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-y-3 left-0 w-1 origin-center scale-y-0 bg-accent transition-transform duration-200 group-hover:scale-y-100 group-focus-visible:scale-y-100"
+                  />
+                  <span className="min-w-0">
+                    <span className="block font-[Barlow_Condensed,Bahnschrift,Roboto_Condensed,Arial_Narrow,sans-serif] text-[25px] leading-tight font-bold uppercase">
+                      {item.title}
+                    </span>
+                    <span className="block text-xs text-ink-muted">
+                      {item.note}
+                    </span>
+                  </span>
+                  <span
+                    className="text-ink-muted transition-[transform,color] duration-200 group-hover:translate-x-1 group-hover:text-accent"
+                    aria-hidden="true"
+                  >
+                    →
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        <footer className="text-[11px] text-ink-muted">
+          <p className="mb-2 min-h-4" role="status">
+            {statusMessage}
+          </p>
+          <div className="flex items-center justify-between">
+            <span>v0.1.0</span>
             <button
               type="button"
-              onClick={handleLoadGame}
-              className="flex min-h-[185px] w-full cursor-pointer flex-col items-start justify-between rounded-menu border border-hairline bg-gradient-to-br from-emerald-500/15 via-surface to-surface px-5 py-4 text-left text-ink transition hover:-translate-y-0.5 hover:border-accent hover:bg-elevated active:translate-y-0"
+              className="min-h-9 cursor-pointer rounded-full border border-hairline px-3.5 text-inherit transition-colors hover:border-red-400 hover:text-red-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              onClick={handleExit}
             >
-              <span className="text-[13px] font-bold text-accent-bright">
-                Load Most Recent Career
-              </span>
-              <div className="flex items-center gap-3.5">
-                <div
-                  className="flex h-11 w-11 items-center justify-center rounded-menu border border-hairline bg-elevated text-sm font-extrabold text-accent-bright"
-                  aria-hidden="true"
-                >
-                  MM
-                </div>
-                <span className="text-2xl font-extrabold tracking-tight">
-                  No Active Save
-                </span>
-              </div>
-              <div className="flex gap-7">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-[11px] text-ink-muted">Game Date</span>
-                  <span className="tabular text-xs font-semibold text-ink">—</span>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-[11px] text-ink-muted">Last Saved</span>
-                  <span className="tabular text-xs font-semibold text-ink">—</span>
-                </div>
-              </div>
+              Quit game
             </button>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={handlePlay}
-                className="flex min-h-[140px] w-full cursor-pointer flex-col items-start justify-start gap-2 rounded-menu border border-hairline bg-surface px-5 py-4 text-left text-ink transition hover:-translate-y-0.5 hover:border-accent hover:bg-elevated active:translate-y-0 sm:min-h-[210px]"
-              >
-                <span className="text-[15px] font-bold text-accent-bright">
-                  Start New Career
-                </span>
-                <span className="text-xs leading-relaxed text-ink-muted">
-                  Forge your path in a new single-player career.
-                </span>
-              </button>
-
-              <div className="flex flex-col gap-3">
-                <button
-                  type="button"
-                  onClick={handleLoadGame}
-                  className="flex flex-1 w-full cursor-pointer flex-col items-start justify-start gap-2 rounded-menu border border-hairline bg-surface px-5 py-4 text-left text-ink transition hover:-translate-y-0.5 hover:border-accent hover:bg-elevated active:translate-y-0"
-                >
-                  <span className="text-[15px] font-bold text-accent-bright">
-                    Load Game
-                  </span>
-                  <span className="text-xs leading-relaxed text-ink-muted">
-                    Load a Matchday Manager career or continue your saved game.
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleOnline}
-                  className="flex flex-1 w-full cursor-pointer flex-col items-start justify-start gap-2 rounded-menu border border-hairline bg-surface px-5 py-4 text-left text-ink transition hover:-translate-y-0.5 hover:border-accent hover:bg-elevated active:translate-y-0"
-                >
-                  <span className="text-[15px] font-bold text-accent-bright">
-                    Online
-                  </span>
-                  <span className="text-xs leading-relaxed text-ink-muted">
-                    Play with friends or other players from around the world.
-                  </span>
-                </button>
-              </div>
-            </div>
-          </nav>
-
-        <footer className="mono tabular text-[11px] text-ink-muted">
-          <span>{statusMessage}</span>
+          </div>
         </footer>
       </aside>
 
-      <main className="hidden md:block" aria-hidden="true" />
+      <TacticsStage />
     </div>
   );
 }

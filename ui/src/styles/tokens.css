@@ -1,12 +1,12 @@
 :root {
-  --bg-canvas: #0d1117;
-  --bg-surface: #161b22;
-  --bg-elevated: #1f2630;
-  --border-hairline: #2b3441;
-  --text-primary: #f0f4f8;
-  --text-secondary: #8b96a5;
-  --accent-primary: #3b82f6;
-  --accent-bright: #60a5fa;
+  --bg-canvas: #07100d;
+  --bg-surface: #0a1612;
+  --bg-elevated: #112019;
+  --border-hairline: rgba(238, 244, 240, 0.12);
+  --text-primary: #eef4f0;
+  --text-secondary: #8fa39a;
+  --accent-primary: #c6f24e;
+  --accent-bright: #c6f24e;
   --status-fit: #22c55e;
   --status-amber: #eab308;
   --status-red: #ef4444;

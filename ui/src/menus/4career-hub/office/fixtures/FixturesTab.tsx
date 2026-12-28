@@ -441,7 +441,7 @@ export function FixturesTab({
               ((t as unknown as Record<string, string>).matchPrepToast ??
                 "Opened Match Prep for vs {club}").replace("{club}", nextMatch.opponent)
             )}
-            className="cursor-pointer rounded-menu bg-accent px-3.5 py-1.5 text-xs font-bold text-white hover:bg-accent-bright"
+            className="cursor-pointer rounded-menu bg-accent px-3.5 py-1.5 text-xs font-bold text-canvas hover:bg-accent-bright"
           >
             {(t as unknown as Record<string, string>).matchPrep ?? "Match Prep / Tactics"}
           </button>

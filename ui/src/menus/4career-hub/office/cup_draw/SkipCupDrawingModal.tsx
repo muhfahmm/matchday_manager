@@ -149,7 +149,7 @@ export function SkipCupDrawingModal({
                           : selected.filter((id) => id !== competitionId)
                       );
                     }}
-                    className="mt-0.5 size-4 accent-blue-500"
+                    className="mt-0.5 size-4 accent-accent"
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-bold text-ink">
@@ -182,7 +182,7 @@ export function SkipCupDrawingModal({
             type="button"
             disabled={competitions.length === 0}
             onClick={() => onSave(selectedCompetitions)}
-            className="cursor-pointer rounded-menu bg-accent px-4 py-2 text-xs font-bold text-white hover:bg-accent-bright disabled:cursor-not-allowed disabled:opacity-50"
+            className="cursor-pointer rounded-menu bg-accent px-4 py-2 text-xs font-bold text-canvas hover:bg-accent-bright disabled:cursor-not-allowed disabled:opacity-50"
           >
             {dictionary.skipCupDrawingSave ?? "Save"}
           </button>

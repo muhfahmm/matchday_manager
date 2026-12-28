@@ -633,7 +633,7 @@ export function TacticsTab({
                 setSwapSourceIdx(null);
                 setSelectedSlotIdx(-1);
               }}
-              className="cursor-pointer rounded-menu border border-accent bg-accent px-3.5 py-1.5 font-bold text-white hover:border-accent-bright hover:bg-accent-bright"
+              className="cursor-pointer rounded-menu border border-accent bg-accent px-3.5 py-1.5 font-bold text-canvas hover:border-accent-bright hover:bg-accent-bright"
             >
               {tt.autoPick}
             </button>
@@ -648,7 +648,7 @@ export function TacticsTab({
               onClick={() => setSubTab(tab.key)}
               className={`cursor-pointer rounded-menu border px-3 py-1.5 text-xs font-semibold transition ${
                 subTab === tab.key
-                  ? "border-accent bg-accent text-white"
+                  ? "border-accent bg-accent text-canvas"
                   : "border-hairline bg-elevated text-ink-muted hover:border-accent hover:text-ink"
               }`}
             >
@@ -697,7 +697,7 @@ export function TacticsTab({
                         <path
                           d="M20 10 L26 14 C29 16 35 16 38 14 L44 10 L56 18 L51 30 L44 27 L44 54 L20 54 L20 27 L13 30 L8 18 Z"
                           fill="none"
-                          stroke="#60a5fa"
+                          stroke="var(--accent-bright)"
                           strokeWidth="2.5"
                           strokeDasharray="4 3"
                           strokeLinejoin="round"
@@ -752,13 +752,13 @@ export function TacticsTab({
                     >
                       <path
                         d="M20 10 L26 14 C29 16 35 16 38 14 L44 10 L56 18 L51 30 L44 27 L44 54 L20 54 L20 27 L13 30 L8 18 Z"
-                        fill={isSwapActive ? "#60a5fa" : "#3b82f6"}
+                        fill={isSwapActive ? "var(--accent-bright)" : "var(--accent-primary)"}
                         stroke={isSwapActive || isSelected ? "#ffffff" : "#1f2630"}
                         strokeWidth="2.5"
                         strokeLinejoin="round"
                       />
                     </svg>
-                    <span className="tabular absolute text-[10px] font-extrabold text-white">
+                    <span className="tabular absolute text-[10px] font-extrabold text-canvas">
                       {badgeText}
                     </span>
                   </div>
@@ -798,13 +798,13 @@ export function TacticsTab({
                         <svg viewBox="0 0 64 64" className="h-12 w-12 drop-shadow">
                           <path
                             d="M20 10 L26 14 C29 16 35 16 38 14 L44 10 L56 18 L51 30 L44 27 L44 54 L20 54 L20 27 L13 30 L8 18 Z"
-                            fill={isSwapActive ? "#60a5fa" : "#3b82f6"}
+                            fill={isSwapActive ? "var(--accent-bright)" : "var(--accent-primary)"}
                             stroke={isSwapActive ? "#ffffff" : "#1f2630"}
                             strokeWidth="2.5"
                             strokeLinejoin="round"
                           />
                         </svg>
-                        <span className="tabular absolute text-[10px] font-extrabold text-white">
+                        <span className="tabular absolute text-[10px] font-extrabold text-canvas">
                           {badgeText}
                         </span>
                       </div>
@@ -849,7 +849,7 @@ export function TacticsTab({
                             strokeLinejoin="round"
                           />
                         </svg>
-                        <span className="tabular absolute text-[10px] font-extrabold text-white">
+                        <span className="tabular absolute text-[10px] font-extrabold text-canvas">
                           {badgeText}
                         </span>
                       </div>
@@ -936,7 +936,7 @@ export function TacticsTab({
                     onClick={() => applyPreset(preset)}
                     className={`cursor-pointer rounded-menu border px-3 py-1.5 font-semibold transition ${
                       isActive
-                        ? "border-accent bg-accent text-white"
+                        ? "border-accent bg-accent text-canvas"
                         : isPending
                         ? "border-accent-bright bg-elevated text-accent-bright"
                         : "border-hairline bg-elevated text-ink-muted hover:border-accent hover:text-ink"
@@ -991,7 +991,7 @@ export function TacticsTab({
                   <button
                     type="button"
                     onClick={() => applyPreset(pendingStylePreset)}
-                    className="cursor-pointer rounded-menu bg-accent px-3 py-1.5 font-semibold text-white hover:opacity-90"
+                    className="cursor-pointer rounded-menu bg-accent px-3 py-1.5 font-semibold text-canvas hover:opacity-90"
                   >
                     {(tt as unknown as Record<string,string>).applyPreset ?? "Apply Preset"}
                   </button>
@@ -1060,7 +1060,7 @@ export function TacticsTab({
                     onClick={() => { setWorkBallIntoBox(!workBallIntoBox); }}
                     className={`cursor-pointer rounded-menu border px-2.5 py-1.5 font-semibold ${
                       workBallIntoBox
-                        ? "border-accent bg-accent text-white"
+                        ? "border-accent bg-accent text-canvas"
                         : "border-hairline bg-elevated text-ink-muted hover:border-accent"
                     }`}
                   >
@@ -1071,7 +1071,7 @@ export function TacticsTab({
                     onClick={() => { setShootOnSight(!shootOnSight); }}
                     className={`cursor-pointer rounded-menu border px-2.5 py-1.5 font-semibold ${
                       shootOnSight
-                        ? "border-accent bg-accent text-white"
+                        ? "border-accent bg-accent text-canvas"
                         : "border-hairline bg-elevated text-ink-muted hover:border-accent"
                     }`}
                   >
@@ -1231,13 +1231,13 @@ export function TacticsTab({
                     >
                       <path
                         d="M20 10 L26 14 C29 16 35 16 38 14 L44 10 L56 18 L51 30 L44 27 L44 54 L20 54 L20 27 L13 30 L8 18 Z"
-                        fill="#3b82f6"
+                        fill="var(--accent-primary)"
                         stroke={isSelected ? "#ffffff" : "#1f2630"}
                         strokeWidth="2.5"
                         strokeLinejoin="round"
                       />
                     </svg>
-                    <span className="tabular absolute text-[10px] font-extrabold text-white">
+                    <span className="tabular absolute text-[10px] font-extrabold text-canvas">
                       {badgeText}
                     </span>
                   </div>
@@ -1245,7 +1245,7 @@ export function TacticsTab({
                     {assigned ? assigned.name.split(" ").slice(-1)[0] : node.slot}
                   </span>
                   {activeRole && (
-                    <span className="max-w-[120px] truncate rounded bg-accent/90 px-1.5 py-0.5 text-[9px] font-semibold text-white">
+                    <span className="max-w-[120px] truncate rounded bg-accent/90 px-1.5 py-0.5 text-[9px] font-semibold text-canvas">
                       {localizedRole(activeRole, tacticTranslations)}
                     </span>
                   )}
@@ -1282,13 +1282,13 @@ export function TacticsTab({
                         <svg viewBox="0 0 64 64" className="h-12 w-12 drop-shadow">
                           <path
                             d="M20 10 L26 14 C29 16 35 16 38 14 L44 10 L56 18 L51 30 L44 27 L44 54 L20 54 L20 27 L13 30 L8 18 Z"
-                            fill={isSwapActive ? "#60a5fa" : "#3b82f6"}
+                            fill={isSwapActive ? "var(--accent-bright)" : "var(--accent-primary)"}
                             stroke={isSwapActive ? "#ffffff" : "#1f2630"}
                             strokeWidth="2.5"
                             strokeLinejoin="round"
                           />
                         </svg>
-                        <span className="tabular absolute text-[10px] font-extrabold text-white">
+                        <span className="tabular absolute text-[10px] font-extrabold text-canvas">
                           {badgeText}
                         </span>
                       </div>
@@ -1333,7 +1333,7 @@ export function TacticsTab({
                             strokeLinejoin="round"
                           />
                         </svg>
-                        <span className="tabular absolute text-[10px] font-extrabold text-white">
+                        <span className="tabular absolute text-[10px] font-extrabold text-canvas">
                           {badgeText}
                         </span>
                       </div>
@@ -1443,7 +1443,7 @@ export function TacticsTab({
                     }}
                     className={`w-full cursor-pointer rounded px-2.5 py-1.5 text-left transition ${
                       isActive
-                        ? "bg-accent font-semibold text-white"
+                        ? "bg-accent font-semibold text-canvas"
                         : "text-ink hover:bg-elevated"
                     }`}
                   >

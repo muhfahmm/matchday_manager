@@ -11,6 +11,7 @@ import type {
   EnglandLeagueId,
   Tier7PoolId,
 } from "../../competitionLogic/england/promotionRelegationRules";
+import { CountryPickerModal } from "./CountryPickerModal";
 
 export interface TeamOption {
   id: string;
@@ -59,6 +60,10 @@ interface PlayerSummary {
   id: string;
   name: string;
   position: string;
+  secondary_position: string | null;
+  tertiary_position: string | null;
+  nationality: string;
+  nationality_iso: string;
   age: number;
   ovr: number;
   pot: number;
@@ -256,10 +261,13 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
     clubId: "",
     players: [],
   });
+  const [squadLoading, setSquadLoading] = useState(false);
+  const [squadError, setSquadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedCountry, setSelectedCountry] = useState("");
   const [selectedLeague, setSelectedLeague] = useState("");
+  const [isCountryPickerOpen, setIsCountryPickerOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [showBudgetInList, setShowBudgetInList] = useState(false);
   const [selectedId, setSelectedId] = useState<string>("");
@@ -364,28 +372,54 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
   };
 
   useEffect(() => {
-    if (!selectedTeam || !window.matchdayApi?.getPlayersByClub) return;
     let active = true;
+    if (!selectedTeam) {
+      setSquadLoading(false);
+      setSquadError(null);
+      return () => {
+        active = false;
+      };
+    }
+    if (!window.matchdayApi?.getPlayersByClub) {
+      setSquadLoading(false);
+      setSquadError("Database bridge unavailable. Run the app via Electron.");
+      return () => {
+        active = false;
+      };
+    }
+
     const clubId = selectedTeam.id;
+    setSquadLoading(true);
+    setSquadError(null);
     window.matchdayApi
       .getPlayersByClub(clubId)
       .then((rows) => {
         if (active) setSquad({ clubId, players: rows as PlayerSummary[] });
       })
-      .catch(() => {});
+      .catch((err: unknown) => {
+        if (!active) return;
+        setSquadError(
+          err instanceof Error ? err.message : "Failed to load players from the database."
+        );
+      })
+      .finally(() => {
+        if (active) setSquadLoading(false);
+      });
     return () => {
       active = false;
     };
   }, [selectedTeam?.id]);
 
   const players = squad.clubId === selectedTeam?.id ? squad.players : [];
+  const averagePotential = players.length
+    ? Math.round(players.reduce((total, player) => total + player.pot, 0) / players.length)
+    : "—";
   const avgAge = players.length
     ? (players.reduce((s, p) => s + p.age, 0) / players.length).toFixed(1)
     : "—";
   const weeklyWage = players.length
     ? formatBudget(players.reduce((s, p) => s + p.wage, 0))
     : "—";
-  const keyPlayers = [...players].sort((a, b) => b.ovr - a.ovr).slice(0, 5);
 
   const handleRandomTeam = () => {
     if (filteredTeams.length === 0) return;
@@ -422,7 +456,7 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
     { key: "academy", label: isId ? "Akademi & Staf" : "Academy & Staff" },
   ];
 
-  const clubColor = selectedTeam?.kit_home_style || "#3b82f6";
+  const clubColor = selectedTeam?.kit_home_style || "var(--accent-primary)";
 
   const uploadInput = (field: ImageField) => (
     <input
@@ -457,34 +491,37 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
       {/* Top bar: judul + negara */}
       <header className="flex shrink-0 flex-col gap-2 border-b border-hairline bg-surface px-4 py-3 sm:flex-row sm:items-center sm:gap-6 sm:px-6">
         <h1 className="shrink-0 text-lg font-extrabold text-ink">{t.chooseTeam}</h1>
-        <nav
-          aria-label={t.countries}
-          className="team-picker-scroll flex min-w-0 gap-2 overflow-x-auto p-0.5"
+        <button
+          type="button"
+          aria-label={isId ? "Pilih negara" : "Choose country"}
+          aria-haspopup="dialog"
+          disabled={countries.length === 0}
+          onClick={() => setIsCountryPickerOpen(true)}
+          className={`flex h-10 min-w-0 cursor-pointer items-center gap-2 self-start rounded-menu border border-hairline bg-elevated pl-1.5 pr-3.5 text-xs font-semibold text-ink transition hover:border-accent disabled:cursor-not-allowed disabled:opacity-50 sm:self-auto ${FOCUS}`}
         >
-          {countries.map((country) => {
-            const active = selectedCountry === country.name;
-            return (
-              <button
-                key={country.name}
-                type="button"
-                aria-pressed={active}
-                onClick={() => selectCountry(country.name)}
-                className={`flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full border pl-1.5 pr-3.5 text-xs font-semibold transition ${FOCUS} ${
-                  active
-                    ? "border-accent bg-accent/15 text-ink"
-                    : "border-hairline text-ink-muted hover:bg-elevated hover:text-ink"
-                }`}
-              >
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-canvas text-[10px] font-bold text-accent-bright">
-                  {countryMark(country.name)}
-                </span>
-                <span className="whitespace-nowrap">{tr(country.name)}</span>
-                <span className="tabular text-[10px] text-ink-muted">{country.count}</span>
-              </button>
-            );
-          })}
-        </nav>
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-menu bg-canvas text-[10px] font-bold text-accent-bright">
+            {countryMark(selectedCountry || t.countries)}
+          </span>
+          <span className="max-w-[min(48vw,240px)] truncate">
+            {selectedCountry ? tr(selectedCountry) : t.countries}
+          </span>
+          <span className="tabular shrink-0 text-[10px] text-ink-muted">
+            {countries.find((country) => country.name === selectedCountry)?.count ?? 0}
+          </span>
+          <span aria-hidden="true" className="text-ink-muted">⌄</span>
+        </button>
       </header>
+
+      {isCountryPickerOpen && (
+        <CountryPickerModal
+          isId={isId}
+          countries={countries}
+          selectedCountry={selectedCountry}
+          translate={(name) => tr(name)}
+          onSelect={selectCountry}
+          onClose={() => setIsCountryPickerOpen(false)}
+        />
+      )}
 
       <div className="team-picker-scroll min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[340px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden 2xl:grid-cols-[380px_minmax(0,1fr)]">
         {/* Daftar klub */}
@@ -541,7 +578,7 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
                     aria-pressed={showBudgetInList === budget}
                     onClick={() => setShowBudgetInList(budget)}
                     className={`cursor-pointer rounded-lg px-3 py-1.5 text-[11px] font-bold transition ${FOCUS} ${
-                      showBudgetInList === budget ? "bg-accent text-white" : "text-ink-muted hover:text-ink"
+                      showBudgetInList === budget ? "bg-accent text-canvas" : "text-ink-muted hover:text-ink"
                     }`}
                   >
                     {budget ? "Budget" : t.ovr}
@@ -683,7 +720,7 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
                     onClick={() => setDetailTab(tab.key)}
                     className={`shrink-0 grow cursor-pointer whitespace-nowrap rounded-xl px-4 py-2.5 text-xs font-bold transition ${FOCUS} ${
                       detailTab === tab.key
-                        ? "bg-accent text-white"
+                        ? "bg-accent text-canvas"
                         : "text-ink-muted hover:bg-elevated hover:text-ink"
                     }`}
                   >
@@ -776,35 +813,66 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
                 <div className="flex flex-col gap-3">
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <Stat label={isId ? "Formasi Default" : "Default Formation"} value="4-2-3-1" accent />
-                    <Stat label={isId ? "Total Pemain" : "Squad Size"} value={players.length || "—"} />
-                    <Stat label={isId ? "Cedera / Pinjaman" : "Injured / Loan"} value="1 / 2" />
+                    <Stat
+                      label={isId ? "Total Pemain" : "Squad Size"}
+                      value={squadLoading ? "…" : players.length || "—"}
+                    />
+                    <Stat
+                      label={isId ? "Rata-rata Potensi" : "Average Potential"}
+                      value={squadLoading ? "…" : averagePotential}
+                    />
                   </div>
                   <div className={CARD}>
                     <h3 className="mb-3 text-sm font-bold text-ink">
-                      {isId ? "Pemain Kunci (Top 5)" : "Key Players (Top 5)"}
+                      {isId ? "Skuad Tim" : "Team Squad"}
+                      {!squadLoading && ` (${players.length})`}
                     </h3>
-                    {keyPlayers.length === 0 && (
+                    {squadLoading && (
                       <p className="text-xs text-ink-muted">
-                        {isId ? "Belum ada data pemain." : "No player data yet."}
+                        {isId ? "Memuat data pemain..." : "Loading player data..."}
+                      </p>
+                    )}
+                    {!squadLoading && squadError && (
+                      <p role="alert" className="text-xs text-red-300">
+                        {squadError}
+                      </p>
+                    )}
+                    {!squadLoading && !squadError && players.length === 0 && (
+                      <p className="text-xs text-ink-muted">
+                        {isId ? "Belum ada data pemain untuk tim ini." : "No player data for this team."}
                       </p>
                     )}
                     <ul className="flex flex-col gap-2">
-                      {keyPlayers.map((p) => (
-                        <li key={p.id} className="flex items-center gap-3 rounded-xl bg-elevated px-3 py-2.5">
-                          <span className="flex h-9 w-12 shrink-0 items-center justify-center rounded-lg bg-canvas text-[10px] font-bold text-ink-muted">
-                            {p.position}
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-bold text-ink">{p.name}</span>
-                            <span className="block text-[11px] text-ink-muted">
-                              {p.age} {isId ? "tahun" : "years"}
+                      {!squadLoading &&
+                        !squadError &&
+                        players.map((p) => (
+                          <li key={p.id} className="flex items-center gap-3 rounded-xl bg-elevated px-3 py-2.5">
+                            <span className="flex h-9 w-12 shrink-0 items-center justify-center rounded-lg bg-canvas text-[10px] font-bold text-ink-muted">
+                              {p.position}
                             </span>
-                          </span>
-                          <span className="tabular shrink-0 text-base font-extrabold text-accent-bright">
-                            {p.ovr}
-                          </span>
-                        </li>
-                      ))}
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-bold text-ink">{p.name}</span>
+                              <span className="block truncate text-[11px] text-ink-muted">
+                                {p.age} {isId ? "tahun" : "years"} · {tr(p.nationality)}
+                                {[p.secondary_position, p.tertiary_position]
+                                  .filter(Boolean)
+                                  .map((position) => ` · ${position}`)
+                                  .join("")}
+                              </span>
+                            </span>
+                            <span className="shrink-0 text-right">
+                              <span className="block tabular text-sm font-extrabold text-accent-bright">
+                                OVR {p.ovr}
+                              </span>
+                              <span className="block tabular text-[10px] text-ink-muted">
+                                POT {p.pot} ·{" "}
+                                {isId
+                                  ? `${formatBudget(p.wage)}/minggu`
+                                  : `${formatBudget(p.wage)}/wk`}
+                              </span>
+                            </span>
+                          </li>
+                        ))}
                     </ul>
                   </div>
                 </div>
@@ -861,7 +929,7 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
             type="button"
             disabled={!selectedTeam}
             onClick={() => selectedTeam && onConfirmTeam?.(selectedTeam, startDate)}
-            className={`h-11 cursor-pointer rounded-xl bg-accent px-4 text-sm font-extrabold sm:px-6 text-white transition hover:bg-accent-bright disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`}
+            className={`h-11 cursor-pointer rounded-xl bg-accent px-4 text-sm font-extrabold sm:px-6 text-canvas transition hover:bg-accent-bright disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`}
           >
             {t.confirmButton} ›
           </button>

@@ -98,7 +98,7 @@ export function FixtureBriefingModal({
           <button
             type="button"
             onClick={onClose}
-            className="cursor-pointer rounded-menu bg-accent px-4 py-1.5 text-xs font-bold text-white"
+            className="cursor-pointer rounded-menu bg-accent px-4 py-1.5 text-xs font-bold text-canvas"
           >
             {t.modalClose ?? "Close"}
           </button>
@@ -150,7 +150,7 @@ export function MatchReportModal({ fixture, onClose }: FixtureModalProps) {
           <button
             type="button"
             onClick={onClose}
-            className="cursor-pointer rounded-menu bg-accent px-4 py-1.5 text-xs font-bold text-white"
+            className="cursor-pointer rounded-menu bg-accent px-4 py-1.5 text-xs font-bold text-canvas"
           >
             {t.modalClose ?? "Close"}
           </button>

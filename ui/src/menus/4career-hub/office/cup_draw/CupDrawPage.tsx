@@ -167,7 +167,7 @@ export function CupDrawPage({
               : t.cupDrawHelpEfl}
           </p>
         </div>
-        <span className="rounded-menu bg-accent px-3 py-1.5 text-xs font-semibold text-white">
+        <span className="rounded-menu bg-accent px-3 py-1.5 text-xs font-semibold text-canvas">
           {cupId === "efl_cup" ? "Carabao Cup" : "FA Cup"}
         </span>
       </div>
@@ -182,7 +182,7 @@ export function CupDrawPage({
               aria-current={roundNumber === r.round ? "step" : undefined}
               className={`cursor-default rounded-menu px-2.5 py-1 text-xs font-bold ${
                 roundNumber === r.round
-                  ? "bg-accent text-white"
+                  ? "bg-accent text-canvas"
                   : "border border-hairline bg-elevated text-ink-muted opacity-60"
               }`}
             >
@@ -211,7 +211,7 @@ export function CupDrawPage({
               type="button"
               disabled={participants.length < 2}
               onClick={() => setPhase("ready")}
-              className="cursor-pointer rounded-menu bg-accent px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-accent-bright disabled:cursor-not-allowed disabled:opacity-50"
+              className="cursor-pointer rounded-menu bg-accent px-3.5 py-1.5 text-xs font-extrabold text-canvas hover:bg-accent-bright disabled:cursor-not-allowed disabled:opacity-50"
             >
               {t.continueToDrawing ?? "Continue to Drawing"}
             </button>

@@ -110,7 +110,7 @@ export function ProfileTab({ manager }: ProfileTabProps) {
               onClick={() => setMilestone("mid")}
               className={`flex-1 cursor-pointer rounded-menu border px-3 py-1.5 font-semibold ${
                 milestone === "mid"
-                  ? "border-accent bg-accent text-white"
+                  ? "border-accent bg-accent text-canvas"
                   : "border-hairline bg-elevated text-ink-muted"
               }`}
             >
@@ -121,7 +121,7 @@ export function ProfileTab({ manager }: ProfileTabProps) {
               onClick={() => setMilestone("end")}
               className={`flex-1 cursor-pointer rounded-menu border px-3 py-1.5 font-semibold ${
                 milestone === "end"
-                  ? "border-accent bg-accent text-white"
+                  ? "border-accent bg-accent text-canvas"
                   : "border-hairline bg-elevated text-ink-muted"
               }`}
             >
@@ -142,7 +142,7 @@ export function ProfileTab({ manager }: ProfileTabProps) {
           <button
             type="button"
             onClick={() => setUpgradePoints((p) => p + selectedTier)}
-            className="cursor-pointer rounded-menu border border-accent bg-accent px-4 py-2 font-bold text-white transition hover:border-accent-bright hover:bg-accent-bright"
+            className="cursor-pointer rounded-menu border border-accent bg-accent px-4 py-2 font-bold text-canvas transition hover:border-accent-bright hover:bg-accent-bright"
           >
             {pt.claim} {milestone === "mid" ? pt.midSeason : pt.endSeason} (+
             {selectedTier} {pt.points})

@@ -374,7 +374,7 @@ export function StandingsTab({
                 }}
                 className={`cursor-pointer rounded-menu px-3 py-1.5 text-xs font-semibold transition ${
                   subTab === tab.key
-                    ? "bg-accent text-white"
+                    ? "bg-accent text-canvas"
                     : "border border-hairline bg-elevated text-ink-muted hover:text-ink"
                 }`}
               >

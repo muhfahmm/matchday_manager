@@ -181,7 +181,7 @@ export function SquadTab({ players }: SquadTabProps) {
                 type="button"
                 onClick={() => setPosFilter(pos)}
                 className={`cursor-pointer rounded-menu border px-2.5 py-1 text-xs font-semibold ${posFilter === pos
-                    ? "border-accent bg-accent text-white"
+                    ? "border-accent bg-accent text-canvas"
                     : "border-hairline bg-elevated text-ink-muted hover:border-accent"
                   }`}
               >
@@ -209,7 +209,7 @@ export function SquadTab({ players }: SquadTabProps) {
               type="button"
               onClick={() => setSubTab(tab.key)}
               className={`cursor-pointer rounded-menu border px-3 py-1.5 text-xs font-semibold transition ${subTab === tab.key
-                  ? "border-accent bg-accent text-white"
+                  ? "border-accent bg-accent text-canvas"
                   : "border-hairline bg-elevated text-ink-muted hover:border-accent hover:text-ink"
                 }`}
             >

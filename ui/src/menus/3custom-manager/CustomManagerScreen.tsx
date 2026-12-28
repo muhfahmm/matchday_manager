@@ -349,7 +349,7 @@ export function CustomManagerScreen({
                     onClick={() => setActiveTab(tab.key)}
                     className={`flex cursor-pointer items-center gap-2.5 rounded-menu border px-3 py-2 text-left text-xs font-semibold transition ${
                       active
-                        ? "border-accent bg-accent text-white"
+                        ? "border-accent bg-accent text-canvas"
                         : "border-transparent text-ink-muted hover:border-hairline hover:bg-elevated hover:text-ink"
                     }`}
                   >
@@ -472,7 +472,7 @@ export function CustomManagerScreen({
                           onClick={() => setSubBias(opt)}
                           className={`cursor-pointer rounded-menu border px-3 py-1.5 text-xs font-semibold ${
                             subBias === opt
-                              ? "border-accent bg-accent text-white"
+                              ? "border-accent bg-accent text-canvas"
                               : "border-hairline bg-elevated text-ink-muted hover:border-accent"
                           }`}
                         >
@@ -517,7 +517,7 @@ export function CustomManagerScreen({
                         style={{ left: `${node.x}%`, top: `${node.y}%` }}
                         className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
                       >
-                        <span className="flex h-6 w-6 items-center justify-center rounded-full border border-accent-bright bg-accent text-[9px] font-extrabold text-white">
+                        <span className="flex h-6 w-6 items-center justify-center rounded-full border border-accent-bright bg-accent text-[9px] font-extrabold text-canvas">
                           {node.label}
                         </span>
                       </div>
@@ -809,8 +809,8 @@ export function CustomManagerScreen({
                   <polygon points={midPts} fill="none" stroke="#2b3441" strokeDasharray="3 3" strokeWidth="1" />
                   <polygon
                     points={dataPts}
-                    fill="rgba(59, 130, 246, 0.28)"
-                    stroke="#60a5fa"
+                    fill="color-mix(in srgb, var(--accent-primary) 28%, transparent)"
+                    stroke="var(--accent-bright)"
                     strokeWidth="1.5"
                   />
                   {axes.map((a, i) => {
@@ -904,7 +904,7 @@ export function CustomManagerScreen({
                 personality,
               })
             }
-            className="cursor-pointer rounded-menu border border-accent bg-accent px-7 py-2.5 text-sm font-bold text-white transition hover:border-accent-bright hover:bg-accent-bright disabled:cursor-wait disabled:opacity-60"
+            className="cursor-pointer rounded-menu border border-accent bg-accent px-7 py-2.5 text-sm font-bold text-canvas transition hover:border-accent-bright hover:bg-accent-bright disabled:cursor-wait disabled:opacity-60"
           >
             {saving ? "Creating save…" : t.confirm}
           </button>
