@@ -1,10 +1,11 @@
 import {
   EFL_CUP_RULES,
   FA_CUP_RULES,
-  type EnglandCupId,
+  getDomesticCupRules,
+  type CupCompetitionId,
 } from "../../../../competitionLogic/england/rulesLogic";
 
-const CUP_MATCH_DATES: Record<EnglandCupId, Record<number, string>> = {
+const CUP_MATCH_DATES: Record<CupCompetitionId, Record<number, string>> = {
   efl_cup: {
     1: "2026-08-24",
     2: "2026-09-07",
@@ -26,10 +27,17 @@ const CUP_MATCH_DATES: Record<EnglandCupId, Record<number, string>> = {
     7: "2027-04-17",
     8: "2027-05-15",
   },
+  domestic_cup: {
+    1: "2026-10-03",
+    2: "2026-11-14",
+    3: "2027-01-16",
+    4: "2027-03-13",
+    5: "2027-04-24",
+  },
 };
 
 const CUP_MATCHDAY_OFFSETS: Record<
-  EnglandCupId,
+  CupCompetitionId,
   Record<number, number[]>
 > = {
   efl_cup: {
@@ -53,11 +61,19 @@ const CUP_MATCHDAY_OFFSETS: Record<
     7: [0, 1],
     8: [0],
   },
+  domestic_cup: {
+    1: [-1, 0, 1],
+    2: [-1, 0, 1],
+    3: [-1, 0, 1],
+    4: [-1, 0, 1],
+    5: [-1, 0, 1],
+  },
 };
 
-const FIRST_CUP_DRAW_DATES: Record<EnglandCupId, string> = {
+const FIRST_CUP_DRAW_DATES: Record<CupCompetitionId, string> = {
   efl_cup: "2026-07-20",
   fa_cup: "2026-10-19",
+  domestic_cup: "2026-09-05",
 };
 
 const SECOND_LEG_GAP_DAYS = 21;
@@ -79,18 +95,30 @@ function dateForSeason(date: string, seasonYear: number): string {
 }
 
 export function getCupRoundLegCount(
-  cupId: EnglandCupId,
+  cupId: CupCompetitionId,
   roundNumber: number
 ): 1 | 2 {
-  const rules = cupId === "efl_cup" ? EFL_CUP_RULES : FA_CUP_RULES;
+  const rules =
+    cupId === "efl_cup"
+      ? EFL_CUP_RULES
+      : cupId === "fa_cup"
+        ? FA_CUP_RULES
+        : getDomesticCupRules("Domestic Cup", 18);
   return rules.rounds.find((round) => round.round === roundNumber)?.legs ?? 1;
 }
 
 export function getCupRoundFixtureDate(
-  cupId: EnglandCupId,
+  cupId: CupCompetitionId,
   roundNumber: number,
   seasonYear = 2026
 ): string {
+  if (cupId === "domestic_cup" && roundNumber >= 1) {
+    const firstLegDate = "2026-10-03";
+    return dateForSeason(
+      shiftCupScheduleDate(firstLegDate, (roundNumber - 1) * 42),
+      seasonYear
+    );
+  }
   return dateForSeason(
     CUP_MATCH_DATES[cupId][roundNumber] ?? "2027-05-22",
     seasonYear
@@ -98,7 +126,7 @@ export function getCupRoundFixtureDate(
 }
 
 export function getCupMatchFixtureDate(
-  cupId: EnglandCupId,
+  cupId: CupCompetitionId,
   roundNumber: number,
   matchIndex: number,
   leg: 1 | 2 = 1,
@@ -116,7 +144,7 @@ export function getCupMatchFixtureDate(
 }
 
 export function getCupRoundFixtureDates(
-  cupId: EnglandCupId,
+  cupId: CupCompetitionId,
   roundNumber: number,
   seasonYear = 2026
 ): string[] {
@@ -141,7 +169,7 @@ export function getCupRoundFixtureDates(
 }
 
 function getCupRoundLastFixtureDate(
-  cupId: EnglandCupId,
+  cupId: CupCompetitionId,
   roundNumber: number,
   seasonYear: number
 ): string {
@@ -156,7 +184,7 @@ function getCupRoundLastFixtureDate(
 }
 
 export function getCupRoundDrawDate(
-  cupId: EnglandCupId,
+  cupId: CupCompetitionId,
   roundNumber: number,
   seasonYear = 2026
 ): string {
@@ -165,6 +193,11 @@ export function getCupRoundDrawDate(
   }
   if (roundNumber === 1) {
     return dateForSeason(FIRST_CUP_DRAW_DATES[cupId], seasonYear);
+  }
+  if (cupId === "domestic_cup") {
+    const previousRoundLastLeg =
+      getCupRoundLastFixtureDate(cupId, roundNumber - 1, seasonYear);
+    return shiftCupScheduleDate(previousRoundLastLeg, 7);
   }
   return shiftCupScheduleDate(
     getCupRoundLastFixtureDate(cupId, roundNumber - 1, seasonYear),

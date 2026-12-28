@@ -43,7 +43,7 @@ import {
   type CupDrawTeamRosterEntry,
   type CupScheduleSelection,
 } from "./office/cup_draw/cupDrawLogic";
-import type { EnglandCupId } from "../../competitionLogic/england/rulesLogic";
+import type { CupCompetitionId } from "../../competitionLogic/england/rulesLogic";
 import {
   calculateSeasonMovements,
   type ClubMovementMetadata,
@@ -145,7 +145,7 @@ export function CareerHubScreen({
   const [seasonTransitioning, setSeasonTransitioning] = useState(false);
   const seasonTransitionInProgress = useRef(false);
   const [cupDrawTarget, setCupDrawTarget] = useState<{
-    competitionId: EnglandCupId;
+    competitionId: CupCompetitionId;
     roundNumber: number;
   } | null>(null);
   const [cupScheduleTarget, setCupScheduleTarget] =
@@ -271,7 +271,12 @@ export function CareerHubScreen({
         careerTeam.cup_competitions,
         careerTeam.stadium_name,
         currentLeagueTeams,
-        seasonYear
+        seasonYear,
+        {
+          ucl: careerTeam.ucl,
+          uel: careerTeam.uel,
+          uecl: careerTeam.uecl,
+        }
       ),
     [
       careerTeam.club_name,
@@ -280,6 +285,9 @@ export function CareerHubScreen({
       careerTeam.stadium_name,
       currentLeagueTeams,
       seasonYear,
+      careerTeam.ucl,
+      careerTeam.uel,
+      careerTeam.uecl,
       drawRevision,
       standingsRevision,
     ]
@@ -322,6 +330,7 @@ export function CareerHubScreen({
         oppRating: 75,
         requiresWinner:
           fixture.comp !== "league" &&
+          !(fixture.cupId === "domestic_cup") &&
           !(fixture.cupId === "efl_cup" && fixture.cupRoundNumber === 6),
       });
       recordFixtureResult(
@@ -467,7 +476,8 @@ export function CareerHubScreen({
     () =>
       getCupDrawCalendarEvents(
         careerTeam.cup_competitions ?? "FA Cup, Carabao Cup",
-        getSeasonStartYear(currentDate)
+        getSeasonStartYear(currentDate),
+        cupTeamRoster.length
       ),
       [careerTeam.cup_competitions, currentDate]
   );
@@ -595,7 +605,15 @@ export function CareerHubScreen({
   }, []);
 
   useEffect(() => {
-    settleCupMatchesBeforeDate(currentDate, getSeasonStartYear(currentDate));
+    settleCupMatchesBeforeDate(
+      currentDate,
+      getSeasonStartYear(currentDate),
+      cupTeamRoster.length,
+      careerTeam.cup_competitions
+        ?.split(/[|,]/)
+        .find((cup) => !/champions|europa|conference|continental|ucl|uel/i.test(cup))?.trim() ??
+        "Domestic Cup"
+    );
   }, [currentDate, drawRevision]);
 
   const handleEndSeason = async () => {

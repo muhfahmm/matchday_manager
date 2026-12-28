@@ -3,7 +3,8 @@ import { useTranslation } from "../../../../i18n/useTranslation";
 import {
   EFL_CUP_RULES,
   FA_CUP_RULES,
-  type EnglandCupId,
+  getDomesticCupRules,
+  type CupCompetitionId,
 } from "../../../../competitionLogic/england/rulesLogic";
 import {
   CUP_DRAW_UPDATED_EVENT,
@@ -23,7 +24,8 @@ import { UserClubMarker } from "../UserClubMarker";
 type DrawPhase = "participants" | "ready" | "drawing" | "complete";
 
 interface CupDrawPageProps {
-  initialCupId?: EnglandCupId;
+  initialCupId?: CupCompetitionId;
+  cupName?: string;
   initialRoundNumber?: number;
   userClubName?: string;
   teamRoster: CupDrawTeamRosterEntry[];
@@ -34,6 +36,7 @@ export function CupDrawPage({
   initialCupId = "efl_cup",
   initialRoundNumber = 1,
   userClubName,
+  cupName,
   teamRoster,
   onSelectMatch,
 }: CupDrawPageProps) {
@@ -54,7 +57,12 @@ export function CupDrawPage({
   );
   const [showParticipants, setShowParticipants] = useState(false);
 
-  const rules = cupId === "efl_cup" ? EFL_CUP_RULES : FA_CUP_RULES;
+  const rules =
+    cupId === "efl_cup"
+      ? EFL_CUP_RULES
+      : cupId === "fa_cup"
+        ? FA_CUP_RULES
+        : getDomesticCupRules(cupName ?? "Domestic Cup", teamRoster.length);
   const dict = t as unknown as Record<string, string>;
   const userTeamMarkerLabel =
     dict.cupDrawUserTeam ?? "Your club in this draw";
@@ -94,8 +102,10 @@ export function CupDrawPage({
     )
   );
   const getRoundName = (round: number, fallback: string) =>
-    dict[`${cupId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${round}`] ??
-    fallback;
+    cupId === "domestic_cup"
+      ? fallback
+      : dict[`${cupId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${round}`] ??
+        fallback;
   const getZoneName = (zone: CupDrawMatch["zone"]) =>
     dict[
       zone === "North"
@@ -164,11 +174,17 @@ export function CupDrawPage({
           <p className="text-[11px] text-ink-muted">
             {cupId === "fa_cup"
               ? t.cupDrawHelpFa
-              : t.cupDrawHelpEfl}
+              : cupId === "efl_cup"
+                ? t.cupDrawHelpEfl
+                : "Each round is decided by aggregate score."}
           </p>
         </div>
         <span className="rounded-menu bg-accent px-3 py-1.5 text-xs font-semibold text-canvas">
-          {cupId === "efl_cup" ? "Carabao Cup" : "FA Cup"}
+          {cupId === "efl_cup"
+            ? "Carabao Cup"
+            : cupId === "fa_cup"
+              ? "FA Cup"
+              : cupName ?? "Domestic Cup"}
         </span>
       </div>
 
@@ -333,12 +349,16 @@ export function CupDrawPage({
         <div className="min-h-0 flex-1 overflow-x-auto pb-2">
           <div className="flex h-full min-w-max items-stretch gap-3">
             {rules.rounds.map((round) => {
-              const roundMatches =
+              const storedRoundMatches =
                 round.round === roundNumber
                   ? phase === "drawing"
                     ? visibleMatches
                     : matches
                   : getStoredCupDraw(cupId, round.round);
+              const roundMatches =
+                cupId === "domestic_cup"
+                  ? storedRoundMatches.filter((match) => !match.isBye)
+                  : storedRoundMatches;
               return (
                 <div
                   key={round.round}
@@ -436,14 +456,11 @@ export function CupDrawPage({
                                     {(dict.cupDrawAggregate ?? t.cupDrawScore ?? "Score")} {match.score}
                                   </span>
                                 )}
-                                {match.firstLegScore && (
-                                  <span className="shrink-0 text-[9px] text-ink-muted">
-                                    {(dict.cupDrawLegOne ?? "Leg 1")} {match.firstLegScore}
-                                  </span>
-                                )}
-                                {match.secondLegScore && (
-                                  <span className="shrink-0 text-[9px] text-ink-muted">
-                                    {(dict.cupDrawLegTwo ?? "Leg 2")} {match.secondLegScore}
+                                {match.firstLegScore && match.secondLegScore && (
+                                  <span className="flex shrink-0 items-center gap-1.5 text-[9px] tabular-nums text-ink-muted">
+                                    <span>{match.firstLegScore}</span>
+                                    <span aria-hidden="true">—</span>
+                                    <span>{match.secondLegScore}</span>
                                   </span>
                                 )}
                                 {match.winner && (

@@ -50,7 +50,12 @@ export function HomeTab({
       team?.cup_competitions ?? "FA Cup | Carabao Cup | Champions League",
       team?.stadium_name,
       leagueTeams,
-      getSeasonStartYear(currentDate)
+      getSeasonStartYear(currentDate),
+      {
+        ucl: team?.ucl,
+        uel: team?.uel,
+        uecl: team?.uecl,
+      }
     );
     return all.find((f) => f.date >= currentDate) ?? all[all.length - 1];
   })();

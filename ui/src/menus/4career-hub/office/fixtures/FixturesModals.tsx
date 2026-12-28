@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
 import { getOtherMatchesForDate, type FixtureItem } from "./fixturesData";
 
@@ -43,6 +43,16 @@ function OtherMatchesSection({ fixture }: { fixture: FixtureItem }) {
   );
 }
 
+function getCompetitionShortName(name: string): string {
+  if (/premier league/i.test(name)) return "EPL";
+  if (/fa cup/i.test(name)) return "FA";
+  if (/carabao|efl cup/i.test(name)) return "EFL";
+  if (/champions|ucl/i.test(name)) return "UCL";
+  if (/europa|uel/i.test(name)) return "UEL";
+  if (/conference|uecl/i.test(name)) return "UECL";
+  return name;
+}
+
 interface FixtureModalProps {
   fixture: FixtureItem;
   onClose: () => void;
@@ -79,7 +89,7 @@ export function FixtureBriefingModal({
           <div className="flex justify-between">
             <span>{t.modalDateTime ?? "Date & Time"}</span>
             <span className="font-semibold text-ink">
-              {fixture.date} · {fixture.time}
+              {fixture.date} · {fixture.timezone ? `${fixture.time} ${fixture.timezone}` : fixture.time}
             </span>
           </div>
           <div className="flex justify-between">
@@ -168,23 +178,67 @@ export function MatchweeksModal({
   onClose: () => void;
 }) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
-  const leagueFixtures = fixtures.filter((f) => f.comp === "league");
+  const competitionOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          fixtures
+            .filter((fixture) => fixture.comp !== "playoff")
+            .map((fixture) => fixture.compName)
+        )
+      ),
+    [fixtures]
+  );
+  const [selectedCompetition, setSelectedCompetition] = useState(
+    () => competitionOptions[0] ?? ""
+  );
+  const activeCompetition =
+    competitionOptions.includes(selectedCompetition)
+      ? selectedCompetition
+      : competitionOptions[0] ?? "";
   const [selectedIdx, setSelectedIdx] = useState(0);
-  const current = leagueFixtures[selectedIdx];
+  const competitionFixtures = useMemo(
+    () =>
+      fixtures
+        .filter(
+          (fixture) =>
+            fixture.compName === activeCompetition &&
+            fixture.comp !== "playoff"
+        )
+        .sort((a, b) => a.date.localeCompare(b.date)),
+    [activeCompetition, fixtures]
+  );
+  const scheduleGroups = useMemo(() => {
+    const grouped = new Map<string, FixtureItem[]>();
+    for (const fixture of competitionFixtures) {
+      const roundKey = fixture.round.replace(/ · Leg [12]$/, "");
+      const roundFixtures = grouped.get(roundKey) ?? [];
+      roundFixtures.push(fixture);
+      grouped.set(roundKey, roundFixtures);
+    }
+    return Array.from(grouped, ([round, items]) => ({ round, items }));
+  }, [competitionFixtures]);
+  const selectedGroup = scheduleGroups[selectedIdx];
+  const current = selectedGroup?.items[0];
+  const isLeagueSchedule = current?.comp === "league";
   const userClub = current
     ? current.isHome
       ? current.homeTeam
       : current.awayTeam
     : "";
-  const others = current
+  const others = current && isLeagueSchedule
     ? getOtherMatchesForDate(
         current.date,
         userClub,
         current.opponent,
-        selectedIdx === leagueFixtures.length - 1,
+        selectedIdx === scheduleGroups.length - 1,
         current.leagueTeams
       )
     : [];
+
+  useEffect(() => {
+    setSelectedIdx(0);
+  }, [activeCompetition]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
@@ -192,12 +246,11 @@ export function MatchweeksModal({
         <div className="flex items-center justify-between border-b border-hairline pb-3">
           <div>
             <h4 className="text-base font-extrabold text-ink">
-              {(t.fullLeagueSchedule ?? "Full League Schedule (Week 1 - {count})")
-                .replace("{count}", String(leagueFixtures.length))}
+              {(t.competitionSchedule ?? "Competition Schedule")
+                .replace("{count}", String(scheduleGroups.length))}
             </h4>
             <p className="text-[11px] text-ink-muted">
-              {(t.selectMatchweek ?? "Select a matchweek to view {count} league matches.")
-                .replace("{count}", String(Math.max(0, others.length + 1)))}
+              {t.selectCompetition ?? "Choose a competition, then select a matchweek."}
             </p>
           </div>
           <button
@@ -207,6 +260,24 @@ export function MatchweeksModal({
           >
             ✕
           </button>
+        </div>
+
+        <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+          {competitionOptions.map((competition) => (
+            <button
+              key={competition}
+              type="button"
+              aria-pressed={activeCompetition === competition}
+              onClick={() => setSelectedCompetition(competition)}
+              className={`shrink-0 cursor-pointer rounded-menu border px-3 py-1.5 text-xs font-bold transition ${
+                activeCompetition === competition
+                  ? "border-accent bg-accent text-canvas"
+                  : "border-hairline bg-elevated text-ink hover:border-accent"
+              }`}
+            >
+              {getCompetitionShortName(competition)}
+            </button>
+          ))}
         </div>
 
         <div className="mt-3 flex items-center justify-between rounded-menu border border-hairline bg-elevated px-3 py-2">
@@ -220,7 +291,9 @@ export function MatchweeksModal({
           </button>
           <div className="text-center">
             <div className="text-xs font-extrabold text-ink">
-              {(t.matchday ?? "Matchday")} {selectedIdx + 1}
+              {isLeagueSchedule
+                ? `${t.matchday ?? "Matchday"} ${selectedIdx + 1}`
+                : `${t.round ?? "Round"} ${selectedIdx + 1}`}
             </div>
             {current && (
               <div className="text-[10px] text-ink-muted">{current.compName}</div>
@@ -228,9 +301,9 @@ export function MatchweeksModal({
           </div>
           <button
             type="button"
-            disabled={selectedIdx >= leagueFixtures.length - 1}
+            disabled={selectedIdx >= scheduleGroups.length - 1}
             onClick={() =>
-              setSelectedIdx((i) => Math.min(leagueFixtures.length - 1, i + 1))
+              setSelectedIdx((i) => Math.min(scheduleGroups.length - 1, i + 1))
             }
             className="cursor-pointer rounded-menu border border-hairline bg-surface px-3 py-1 text-xs font-bold text-ink hover:border-accent disabled:cursor-not-allowed disabled:opacity-40"
           >
@@ -238,19 +311,32 @@ export function MatchweeksModal({
           </button>
         </div>
 
-        {current && (() => {
-          const allMatches = [
-            {
-              id: current.id,
-              date: current.date,
-              home: current.homeTeam,
-              away: current.awayTeam,
-              time: current.time,
-              score: current.status === "played" ? current.score : undefined,
-              isUser: true,
-            },
-            ...others.map((m) => ({ ...m, isUser: false })),
-          ].sort((a, b) => a.date.localeCompare(b.date));
+        {selectedGroup && (() => {
+          const allMatches = isLeagueSchedule
+            ? [
+                {
+                  id: current!.id,
+                  date: current!.date,
+                  home: current!.homeTeam,
+                  away: current!.awayTeam,
+                  time: current!.time,
+                  score:
+                    current!.status === "played" ? current!.score : undefined,
+                  isUser: true,
+                },
+                ...others.map((match) => ({ ...match, isUser: false })),
+              ]
+            : selectedGroup.items.map((fixture) => ({
+                id: fixture.id,
+                date: fixture.date,
+                home: fixture.homeTeam,
+                away: fixture.awayTeam,
+                time: fixture.time,
+                score:
+                  fixture.status === "played" ? fixture.score : undefined,
+                isUser: true,
+              }));
+          allMatches.sort((a, b) => a.date.localeCompare(b.date));
 
           const byDate = new Map<string, typeof allMatches>();
           for (const m of allMatches) {

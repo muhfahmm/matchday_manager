@@ -41,6 +41,9 @@ interface FixturesTabProps {
     league?: string;
     cup_competitions?: string;
     stadium_name?: string;
+    ucl?: boolean;
+    uel?: boolean;
+    uecl?: boolean;
   } | null;
   leagueTeams?: string[];
   backgroundLeagueRosters: BackgroundLeagueRoster[];
@@ -103,13 +106,21 @@ export function FixturesTab({
         team?.cup_competitions ?? "FA Cup, Carabao Cup, Champions League",
         team?.stadium_name,
         leagueTeams,
-        getSeasonStartYear(currentDate)
+        getSeasonStartYear(currentDate),
+        {
+          ucl: team?.ucl,
+          uel: team?.uel,
+          uecl: team?.uecl,
+        }
       ),
     [
       userClubName,
       team?.league,
       team?.cup_competitions,
       team?.stadium_name,
+      team?.ucl,
+      team?.uel,
+      team?.uecl,
       leagueTeams,
       currentDate,
       resultsVersion,
@@ -163,7 +174,8 @@ export function FixturesTab({
     () =>
       getCupDrawCalendarEvents(
         team?.cup_competitions ?? "FA Cup, Carabao Cup",
-        getSeasonStartYear(currentDate)
+        getSeasonStartYear(currentDate),
+        cupTeamRoster.length
       ),
     [team?.cup_competitions, currentDate]
   );
@@ -243,8 +255,26 @@ export function FixturesTab({
     const currentDrawEvents = cupDrawEvents.filter(
       (event) => event.date === currentDate && !isCupDrawCompleted(event)
     );
+    if (currentDate >= skippingTo) {
+      if (currentDrawEvents.length > 0) {
+        showToast(
+          (t as unknown as Record<string, string>).cupDrawReached ??
+            "Cup draw day reached. Conduct the draw to continue."
+        );
+      }
+      setSkippingTo(null);
+      return;
+    }
     if (currentDrawEvents.length > 0) {
-      settleCupMatchesBeforeDate(currentDate, getSeasonStartYear(currentDate));
+      settleCupMatchesBeforeDate(
+        currentDate,
+        getSeasonStartYear(currentDate),
+        cupTeamRoster.length,
+        team?.cup_competitions
+          ?.split(/[|,]/)
+          .find((cup) => !/champions|europa|conference|continental|ucl|uel/i.test(cup))?.trim() ??
+          "Domestic Cup"
+      );
     }
     const blockingDrawEvent = currentDrawEvents.find(
       (event) => !autoSkipCompetitions.has(event.competitionId)
@@ -268,11 +298,6 @@ export function FixturesTab({
         return;
       }
     }
-    if (currentDate >= skippingTo) {
-      setSkippingTo(null);
-      return;
-    }
-
     const timer = setTimeout(() => {
       const userClub = userClubName;
       const todaysUnplayed = fixtures.filter(
@@ -282,6 +307,7 @@ export function FixturesTab({
         const res = simulateSkippedMatch(f, {
           requiresWinner:
             f.comp !== "league" &&
+            !(f.cupId === "domestic_cup") &&
             !(f.cupId === "efl_cup" && f.cupRoundNumber === 6),
         });
         recordFixtureResult(
@@ -601,7 +627,10 @@ export function FixturesTab({
           (event) =>
             event.date > currentDate &&
             event.date <= effectiveTargetDate &&
-            !autoSkipCompetitions.has(event.competitionId) &&
+            (
+              !autoSkipCompetitions.has(event.competitionId) ||
+              event.date === effectiveTargetDate
+            ) &&
             !isCupDrawCompleted(event)
         );
         return (

@@ -23,12 +23,17 @@ import { PROMOTION_RELEGATION_RULES } from "../../../../competitionLogic/england
 import {
   EFL_CUP_RULES,
   FA_CUP_RULES,
-  type EnglandCupId,
+  getDomesticCupRules,
+  type CupCompetitionId,
 } from "../../../../competitionLogic/england/rulesLogic";
 import {
   CUP_DRAW_UPDATED_EVENT,
   getStoredCupDraw,
 } from "../cup_draw/cupDrawLogic";
+import {
+  calculateEuropeanSlotAllocation,
+  getEuropeanAssociationProfile,
+} from "../../../../competitionLogic/europe/europeanSlotsLogic";
 
 type StandingsSubTab = "league" | "ucl" | "uel" | "uecl" | "cup";
 
@@ -52,6 +57,31 @@ interface StandingsTabProps {
     league?: string;
     cup_competitions?: string;
   } | null;
+}
+
+function getCupRules(
+  cupId: CupCompetitionId,
+  cupName: string,
+  teamCount: number
+) {
+  return cupId === "efl_cup"
+    ? EFL_CUP_RULES
+    : cupId === "fa_cup"
+      ? FA_CUP_RULES
+      : getDomesticCupRules(cupName, teamCount);
+}
+
+function getCupWinner(
+  cupId: CupCompetitionId,
+  cupName: string,
+  teamCount: number
+): string | undefined {
+  const rules = getCupRules(cupId, cupName, teamCount);
+  const finalRound = rules.rounds[rules.rounds.length - 1]?.round;
+  if (finalRound === undefined) return undefined;
+  return getStoredCupDraw(cupId, finalRound).find(
+    (match) => match.winner
+  )?.winner;
 }
 
 export function StandingsTab({
@@ -255,23 +285,91 @@ export function StandingsTab({
           )
           .map((movement) => movement.club_name)
       );
+  const [cupVersion, setCupVersion] = useState(0);
+  const europeanAllocation = useMemo(() => {
+    if (!getEuropeanAssociationProfile(team?.country)) {
+      return { ucl: [], uel: [], uecl: [], stageByClub: {} };
+    }
+
+    const cupNames =
+      team?.cup_competitions
+        ?.split(/[|,]/)
+        .map((cup) => cup.trim())
+        .filter(Boolean) ?? [];
+    const domesticCupName =
+      team?.country === "England"
+        ? "FA Cup"
+        : cupNames.find((cup) => {
+            const normalized = cup.toLowerCase();
+            return (
+              !normalized.includes("fa cup") &&
+              !normalized.includes("carabao") &&
+              !normalized.includes("efl cup") &&
+              !/champions|europa|conference|continental|ucl|uel/i.test(normalized)
+            );
+          }) ?? "Domestic Cup";
+    const teamCount = activeDivision?.teams.length ?? 18;
+    const domesticCupId =
+      team?.country === "England" ? "fa_cup" : "domestic_cup";
+    const domesticCupWinner = getCupWinner(
+      domesticCupId,
+      domesticCupName,
+      teamCount
+    );
+    const leagueCupWinner =
+      team?.country === "England"
+        ? getCupWinner("efl_cup", "Carabao Cup", teamCount)
+        : undefined;
+
+    return calculateEuropeanSlotAllocation({
+      country: team?.country,
+      leagueRows: leagueRows.map((row) => ({ club: row.club, pos: row.pos })),
+      domesticCupWinner,
+      leagueCupWinner,
+    });
+  }, [
+    activeDivision?.teams.length,
+    cupVersion,
+    leagueRows,
+    team?.country,
+    team?.cup_competitions,
+  ]);
+  const europeanCompetitionTeams = useMemo(
+    () =>
+      matchdayOneComplete
+        ? leagueRows.map((row) => ({
+            club_name: row.club,
+            ucl: europeanAllocation.ucl.includes(row.club),
+            uel: europeanAllocation.uel.includes(row.club),
+            uecl: europeanAllocation.uecl.includes(row.club),
+          }))
+        : competitionTeams,
+    [competitionTeams, europeanAllocation, leagueRows, matchdayOneComplete]
+  );
   const uclRows = useMemo(
-    () => getContinentalStandings("ucl", competitionTeams),
-    [competitionTeams]
+    () => getContinentalStandings("ucl", europeanCompetitionTeams),
+    [europeanCompetitionTeams]
   );
   const uelRows = useMemo(
-    () => getContinentalStandings("uel", competitionTeams),
-    [competitionTeams]
+    () => getContinentalStandings("uel", europeanCompetitionTeams),
+    [europeanCompetitionTeams]
   );
   const ueclRows = useMemo(
-    () => getContinentalStandings("uecl", competitionTeams),
-    [competitionTeams]
+    () => getContinentalStandings("uecl", europeanCompetitionTeams),
+    [europeanCompetitionTeams]
   );
-  const [cupVersion, setCupVersion] = useState(0);
   const activeCupName = subTab.startsWith("cup:") ? subTab.slice(4) : "FA Cup";
-  const cupId: EnglandCupId =
-    /carabao|efl/i.test(activeCupName) ? "efl_cup" : "fa_cup";
-  const cupRules = cupId === "efl_cup" ? EFL_CUP_RULES : FA_CUP_RULES;
+  const cupId: CupCompetitionId =
+    /carabao|efl/i.test(activeCupName)
+      ? "efl_cup"
+      : /fa cup/i.test(activeCupName)
+        ? "fa_cup"
+        : "domestic_cup";
+  const cupRules = getCupRules(
+    cupId,
+    activeCupName,
+    activeDivision?.teams.length ?? 18
+  );
   useEffect(() => {
     const refreshLeagueStandings = () =>
       setLeagueStandingsVersion((version) => version + 1);
@@ -309,13 +407,16 @@ export function StandingsTab({
     () =>
       cupRules.rounds.map((round) => ({
         name:
-          dict[
-            `${cupId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${round.round}`
-          ] ?? round.name,
+          cupId === "domestic_cup"
+            ? round.name
+            : dict[
+                `${cupId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${round.round}`
+              ] ?? round.name,
         matches: getStoredCupDraw(cupId, round.round).map((match, matchIndex) => ({
           id: match.id,
           home: match.home,
           away: match.away,
+          isBye: match.isBye,
           score: match.score ?? getRecordedFixtureResult(match.id)?.score,
           firstLegScore: match.firstLegScore,
           secondLegScore: match.secondLegScore,
@@ -453,30 +554,37 @@ export function StandingsTab({
           />
         )}
         {["ucl", "uel", "uecl"].includes(subTab) &&
-          competitionTeamsLoading && (
+          (teamsLoading || competitionTeamsLoading) && (
             <p className="py-6 text-center text-sm text-ink-muted" role="status">
               {dict.loadingLeagueTeams ?? "Loading competition teams from database…"}
             </p>
           )}
         {["ucl", "uel", "uecl"].includes(subTab) &&
+          !teamsLoading &&
           !competitionTeamsLoading &&
-          competitionTeamsError && (
+          (teamsError || competitionTeamsError) && (
             <p className="py-6 text-center text-sm text-red-300" role="alert">
-              {competitionTeamsError}
+              {teamsError ?? competitionTeamsError}
             </p>
           )}
         {subTab === "ucl" &&
+          !teamsLoading &&
           !competitionTeamsLoading &&
+          !teamsError &&
           !competitionTeamsError && (
             <StandingsTable rows={uclRows} userClubName={userClubName} />
           )}
         {subTab === "uel" &&
+          !teamsLoading &&
           !competitionTeamsLoading &&
+          !teamsError &&
           !competitionTeamsError && (
             <StandingsTable rows={uelRows} userClubName={userClubName} />
           )}
         {subTab === "uecl" &&
+          !teamsLoading &&
           !competitionTeamsLoading &&
+          !teamsError &&
           !competitionTeamsError && (
             <StandingsTable rows={ueclRows} userClubName={userClubName} />
           )}

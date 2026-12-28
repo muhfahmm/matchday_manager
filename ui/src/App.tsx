@@ -8,6 +8,7 @@ import {
   CustomManagerScreen,
   type CustomManagerProfile,
 } from "./menus/3custom-manager/CustomManagerScreen";
+import { resetCareerMatchData } from "./menus/4career-hub/office/fixtures/fixturesData";
 
 type MenuRoute =
   | "intro"
@@ -108,7 +109,11 @@ export function App() {
 
   return (
     <MainMenuScreen
-      onStartNewCareer={() => setRoute("team-picker")}
+      onStartNewCareer={() => {
+        resetCareerMatchData();
+        setActiveCareer(null);
+        setRoute("team-picker");
+      }}
       onOpenPreferences={() => {
         setPrefReturnRoute("main-menu");
         setRoute("preference");

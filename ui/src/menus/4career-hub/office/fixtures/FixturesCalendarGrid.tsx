@@ -241,12 +241,19 @@ export function FixturesCalendarGrid({
                       ? "border-rose-500/40 bg-rose-500/10 text-rose-200"
                       : "border-cyan-500/40 bg-cyan-500/10 text-cyan-200";
                   const cupName =
-                    event.competitionId === "fa_cup" ? "FA Cup" : "Carabao Cup";
+                    event.cupName ??
+                    (event.competitionId === "fa_cup"
+                      ? "FA Cup"
+                      : event.competitionId === "efl_cup"
+                        ? "Carabao Cup"
+                        : "Domestic Cup");
                   const dictionary = t as unknown as Record<string, string>;
                   const roundName =
-                    dictionary[
-                      `${event.competitionId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${event.roundNumber}`
-                    ] ?? event.roundName;
+                    event.competitionId === "domestic_cup"
+                      ? event.roundName
+                      : dictionary[
+                          `${event.competitionId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${event.roundNumber}`
+                        ] ?? event.roundName;
                   const label = (
                     t.cupDrawCalendarLabel ??
                     "Cup draw · {cup} · Round {round}"
@@ -305,7 +312,7 @@ export function FixturesCalendarGrid({
                               title={f.round}
                               className="max-w-24 truncate text-[9px] font-extrabold text-accent-bright"
                             >
-                              {f.cupLeg ? `LEG ${f.cupLeg}` : f.round}
+                              {f.cupId === "domestic_cup" ? f.round : f.cupLeg ? `LEG ${f.cupLeg}` : f.round}
                             </span>
                           )}
                           <span className="text-[10px] font-bold text-ink-muted">
@@ -339,7 +346,7 @@ export function FixturesCalendarGrid({
                           </span>
                         ) : (
                           <span className="tabular text-[10px] text-ink-muted">
-                            {f.time}
+                            {f.timezone ? `${f.time} ${f.timezone}` : f.time}
                           </span>
                         )}
                         {isRotated && (

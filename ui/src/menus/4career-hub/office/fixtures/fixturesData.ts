@@ -9,8 +9,13 @@ import { PROMOTION_RELEGATION_RULES } from "../../../../competitionLogic/england
 import {
   EFL_CUP_RULES,
   FA_CUP_RULES,
-  type EnglandCupId,
+  getDomesticCupRules,
+  type CupCompetitionId,
 } from "../../../../competitionLogic/england/rulesLogic";
+import {
+  getEuropeanCompetitionId,
+  getEuropeanScheduleSlot,
+} from "../../../../competitionLogic/europe/europeanScheduleLogic";
 import {
   CUP_DRAW_UPDATED_EVENT,
   clearCupDrawAutoSkipCompetitions,
@@ -40,6 +45,7 @@ export interface FixtureItem {
   id: string;
   date: string;
   time: string;
+  timezone?: "Europe";
   comp: FixtureComp;
   compName: string;
   round: string;
@@ -56,13 +62,19 @@ export interface FixtureItem {
   daysFromNow: number;
   badges: string[];
   weather: string;
-  cupId?: EnglandCupId;
+  cupId?: CupCompetitionId;
   cupRoundNumber?: number;
   cupLeg?: 1 | 2;
   playoffRound?: PlayoffRound;
   playoffMatchNumber?: number;
   playoffWinner?: string;
   leagueTeams?: string[];
+}
+
+export interface EuropeanQualification {
+  ucl?: boolean;
+  uel?: boolean;
+  uecl?: boolean;
 }
 
 const DEFAULT_EPL_TEAMS = [
@@ -279,7 +291,8 @@ function getLeagueMatchDates(seasonYear: number, matchCount: number): Date[] {
 
 function getScheduledCupDrawDates(
   cupCompetitions: string,
-  seasonYear: number
+  seasonYear: number,
+  teamCount = 18
 ): string[] {
   const cups = cupCompetitions
     .split(/[|,]/)
@@ -287,6 +300,13 @@ function getScheduledCupDrawDates(
   const includesFaCup = cups.some((cup) => cup.includes("fa cup"));
   const includesEflCup = cups.some(
     (cup) => cup.includes("carabao") || cup.includes("efl cup")
+  );
+  const domesticCupName = cups.find(
+    (cup) =>
+      !cup.includes("fa cup") &&
+      !cup.includes("carabao") &&
+      !cup.includes("efl cup") &&
+      !/champions|europa|conference|continental|ucl|uel/i.test(cup)
   );
   return [
     ...(includesFaCup
@@ -299,12 +319,18 @@ function getScheduledCupDrawDates(
           getCupRoundDrawDate("efl_cup", round.round, seasonYear)
         )
       : []),
+    ...(domesticCupName
+      ? getDomesticCupRules(domesticCupName, teamCount).rounds.map((round) =>
+          getCupRoundDrawDate("domestic_cup", round.round, seasonYear)
+        )
+      : []),
   ];
 }
 
 function getScheduledCupFixtureDates(
   cupCompetitions: string,
-  seasonYear: number
+  seasonYear: number,
+  teamCount = 18
 ): string[] {
   const cups = cupCompetitions
     .split(/[|,]/)
@@ -321,6 +347,20 @@ function getScheduledCupFixtureDates(
     for (const round of EFL_CUP_RULES.rounds) {
       dates.push(
         ...getCupRoundFixtureDates("efl_cup", round.round, seasonYear)
+      );
+    }
+  }
+  const domesticCupName = cups.find(
+    (cup) =>
+      !cup.includes("fa cup") &&
+      !cup.includes("carabao") &&
+      !cup.includes("efl cup") &&
+      !/champions|europa|conference|continental|ucl|uel/i.test(cup)
+  );
+  if (domesticCupName) {
+    for (const round of getDomesticCupRules(domesticCupName, teamCount).rounds) {
+      dates.push(
+        ...getCupRoundFixtureDates("domestic_cup", round.round, seasonYear)
       );
     }
   }
@@ -671,7 +711,8 @@ export function generateLeagueFixtures(
   cupCompetitions = "FA Cup, Carabao Cup, Champions League",
   homeStadium?: string,
   teams: string[] = DEFAULT_EPL_TEAMS,
-  seasonYear = 2026
+  seasonYear = 2026,
+  europeanQualification?: EuropeanQualification
 ): FixtureItem[] {
   const opponents = seededShuffle(
     teams.filter(
@@ -725,20 +766,37 @@ export function generateLeagueFixtures(
     .split(/[|,]/)
     .map((c) => c.trim())
     .filter(Boolean);
+  const hasCompetition = (pattern: RegExp) =>
+    cups.some((cup) => pattern.test(cup));
+  if (europeanQualification?.ucl && !hasCompetition(/champions|ucl/i)) {
+    cups.push("Champions League");
+  }
+  if (europeanQualification?.uel && !hasCompetition(/europa|uel/i)) {
+    cups.push("Europa League");
+  }
+  if (europeanQualification?.uecl && !hasCompetition(/conference|uecl/i)) {
+    cups.push("Conference League");
+  }
 
   cups.forEach((cupName, cIdx) => {
-    const isContinental =
-      /champions|europa|conference|continental|ucl|uel/i.test(cupName);
+    const europeanCompetitionId = getEuropeanCompetitionId(cupName);
+    const isContinental = Boolean(europeanCompetitionId);
     if (isContinental) {
-      const roundsCount = 6;
+      const roundsCount = 8;
       for (let r = 0; r < roundsCount; r++) {
-        const cupDate = new Date(seasonYear, 8 + r, 16 + (cIdx * 3) % 7);
+        const schedule = getEuropeanScheduleSlot(
+          europeanCompetitionId!,
+          r + 1,
+          seasonYear,
+          clubName
+        );
         const opp = opponents[(r * 4 + cIdx * 3) % opponents.length] ?? "Arsenal";
         const isHome = (r + cIdx) % 2 === 0;
         allFixtures.push({
           id: `fix-cup-${cIdx}-${r + 1}`,
-          date: `${cupDate.getFullYear()}-${String(cupDate.getMonth() + 1).padStart(2, "0")}-${String(cupDate.getDate()).padStart(2, "0")}`,
-          time: "20:00",
+          date: schedule.date,
+          time: schedule.time,
+          timezone: schedule.timezone,
           comp: "continental",
           compName: cupName,
           round: `MD ${r + 1}`,
@@ -753,15 +811,25 @@ export function generateLeagueFixtures(
           status: "upcoming",
           restDays: 3,
           daysFromNow: 30 + r * 28,
-          badges: ["UCL", "TV"],
+          badges: [europeanCompetitionId!.toUpperCase(), "TV"],
           weather: "Clear 15°C",
         });
       }
       return;
     }
 
-    const cupId = /carabao|efl cup/i.test(cupName) ? "efl_cup" : "fa_cup";
-    const rules = cupId === "efl_cup" ? EFL_CUP_RULES : FA_CUP_RULES;
+    const cupId: CupCompetitionId =
+      /carabao|efl cup/i.test(cupName)
+        ? "efl_cup"
+        : /fa cup/i.test(cupName)
+          ? "fa_cup"
+          : "domestic_cup";
+    const rules =
+      cupId === "efl_cup"
+        ? EFL_CUP_RULES
+        : cupId === "fa_cup"
+          ? FA_CUP_RULES
+          : getDomesticCupRules(cupName, teams.length);
     for (const round of rules.rounds) {
       const roundNumber = round.round;
       const drawnMatches: CupDrawMatch[] = getStoredCupDraw(cupId, roundNumber);
@@ -827,7 +895,10 @@ export function generateLeagueFixtures(
           time: "20:00",
           comp: "cup",
           compName: cupName,
-          round: round.legs === 2 ? `${round.name} · Leg ${leg}` : round.name,
+          round:
+            round.legs === 2 && cupId !== "domestic_cup"
+              ? `${round.name} · Leg ${leg}`
+              : round.name,
           homeTeam,
           awayTeam,
           isHome,
@@ -872,8 +943,8 @@ export function generateLeagueFixtures(
     formatLocalDate(seasonEndDate),
     Array.from(
       new Set([
-        ...getScheduledCupDrawDates(cupCompetitions, seasonYear),
-        ...getScheduledCupFixtureDates(cupCompetitions, seasonYear),
+        ...getScheduledCupDrawDates(cupCompetitions, seasonYear, teams.length),
+        ...getScheduledCupFixtureDates(cupCompetitions, seasonYear, teams.length),
       ])
     ),
     `matchday_league_schedule:${seasonYear}:${normalizeFixtureClubName(leagueName)}:${normalizeFixtureClubName(clubName)}`
@@ -979,7 +1050,7 @@ export function recordFixtureResult(
     comp?: FixtureComp;
     homeClub?: string;
     awayClub?: string;
-    cupId?: EnglandCupId;
+    cupId?: CupCompetitionId;
     notify?: boolean;
   }
 ): void {

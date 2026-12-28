@@ -10,6 +10,7 @@ export type EnglandDivisionId =
   | "efl_league_two";
 
 export type EnglandCupId = "efl_cup" | "fa_cup";
+export type CupCompetitionId = EnglandCupId | "domestic_cup";
 
 export type TieBreakerMethod =
   | "penalties_only"
@@ -46,7 +47,7 @@ export interface CupRoundRule {
 }
 
 export interface CupCompetitionRules {
-  id: EnglandCupId;
+  id: CupCompetitionId;
   name: string;
   totalClubs: number;
   entryRoundByDivision: Record<EnglandDivisionId, number>;
@@ -333,6 +334,59 @@ export const FA_CUP_RULES: CupCompetitionRules = {
   ],
 };
 
+export function getDomesticCupRules(
+  name: string,
+  teamCount: number
+): CupCompetitionRules {
+  let remainingTeams = Math.max(2, teamCount);
+  let roundCount = 1;
+  while (remainingTeams > 2) {
+    remainingTeams = Math.ceil(remainingTeams / 2);
+    roundCount += 1;
+  }
+
+  const rounds: CupRoundRule[] = Array.from(
+    { length: roundCount },
+    (_, index) => {
+      const round = index + 1;
+      const isFinal = round === roundCount;
+      const isSemiFinal = round === roundCount - 1;
+      return {
+        round,
+        name: isFinal
+          ? "Final"
+          : isSemiFinal
+            ? "Semi-Finals"
+            : `Round ${round}`,
+        teamsInRound: remainingTeamsForRound(teamCount, round),
+        legs: 2 as const,
+        neutralVenue: false,
+        regionalized: false,
+        tieBreaker: "two_leg_aggregate_et_penalties" as const,
+        prizePoolGbp: isFinal ? 1000000 : isSemiFinal ? 250000 : 50000,
+      };
+    }
+  );
+
+  return {
+    id: "domestic_cup",
+    name,
+    totalClubs: teamCount,
+    entryRoundByDivision: {} as CupCompetitionRules["entryRoundByDivision"],
+    rounds,
+    minRecoveryHours: 72,
+    respectsEuropeanBlackoutDates: true,
+  };
+}
+
+function remainingTeamsForRound(teamCount: number, round: number): number {
+  let remaining = Math.max(2, teamCount);
+  for (let index = 1; index < round; index += 1) {
+    remaining = Math.ceil(remaining / 2);
+  }
+  return remaining;
+}
+
 export interface CompetitionRuleConfig {
   teams_count: number;
   allow_replays: boolean;
@@ -351,7 +405,7 @@ export interface CompetitionRuleConfig {
 }
 
 export const COMPETITION_RULES_CONFIG: Record<
-  EnglandCupId,
+  CupCompetitionId,
   CompetitionRuleConfig
 > = {
   efl_cup: {
@@ -386,13 +440,30 @@ export const COMPETITION_RULES_CONFIG: Record<
     prize_tier: "high",
     european_qualification: "UEL_GROUP",
   },
+  domestic_cup: {
+    teams_count: 18,
+    allow_replays: false,
+    away_goals_rule: false,
+    regional_draw_rounds: [],
+    extra_time_rounds: ["ALL"],
+    two_legged_rounds: ["ALL"],
+    neutral_venue_rounds: [],
+    subs_normal: 5,
+    subs_extra_time: 1,
+    matchday_squad: { starters: 11, subs: 9 },
+    yellow_card_ban_threshold: 2,
+    yellow_card_reset_after: "FINAL",
+    prize_tier: "medium",
+    european_qualification: "UEL_GROUP",
+  },
 };
 
 export function getCupEntryRound(
-  cupId: EnglandCupId,
+  cupId: CupCompetitionId,
   division: EnglandDivisionId,
   playsInEurope = false
 ): number {
+  if (cupId === "domestic_cup") return 1;
   if (cupId === "efl_cup" && division === "premier_league") {
     return playsInEurope ? 3 : 2;
   }
@@ -402,8 +473,9 @@ export function getCupEntryRound(
 
 export function hasFixtureCongestionConflict(
   hoursBetweenMatches: number,
-  cupId: EnglandCupId
+  cupId: CupCompetitionId
 ): boolean {
+  if (cupId === "domestic_cup") return hoursBetweenMatches < 72;
   const rules = cupId === "efl_cup" ? EFL_CUP_RULES : FA_CUP_RULES;
   return hoursBetweenMatches < rules.minRecoveryHours;
 }

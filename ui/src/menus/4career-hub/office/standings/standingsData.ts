@@ -30,6 +30,7 @@ export interface BracketMatch {
   id: string;
   home: string;
   away: string;
+  isBye?: boolean;
   score?: string;
   date?: string;
   secondLegDate?: string;
@@ -222,7 +223,6 @@ export function getContinentalStandings(
   return teams
     .filter((team) => team[comp])
     .map((team) => team.club_name)
-    .sort((a, b) => a.localeCompare(b))
     .map((club, index) => ({
       pos: index + 1,
       club,

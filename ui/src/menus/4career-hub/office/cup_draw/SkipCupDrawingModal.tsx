@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
-import type { EnglandCupId } from "../../../../competitionLogic/england/rulesLogic";
+import type { CupCompetitionId } from "../../../../competitionLogic/england/rulesLogic";
 import {
   getCupDrawAutoSkipCompetitions,
   getCupRoundParticipants,
@@ -13,7 +13,7 @@ interface SkipCupDrawingModalProps {
   drawEvents: CupDrawCalendarEvent[];
   teamRoster: CupDrawTeamRosterEntry[];
   onClose: () => void;
-  onSave: (competitionIds: EnglandCupId[]) => void;
+  onSave: (competitionIds: CupCompetitionId[]) => void;
 }
 
 export function SkipCupDrawingModal({
@@ -30,7 +30,7 @@ export function SkipCupDrawingModal({
     [drawEvents]
   );
   const availableEvents = useMemo(() => {
-    const seenCompetitions = new Set<EnglandCupId>();
+    const seenCompetitions = new Set<CupCompetitionId>();
     return [...drawEvents]
       .sort(
         (a, b) =>
@@ -54,7 +54,7 @@ export function SkipCupDrawingModal({
       });
   }, [drawEvents, teamRoster]);
   const [selectedCompetitions, setSelectedCompetitions] = useState<
-    EnglandCupId[]
+    CupCompetitionId[]
   >(() => getCupDrawAutoSkipCompetitions());
 
   useEffect(() => {
@@ -65,12 +65,19 @@ export function SkipCupDrawingModal({
     );
   }, [competitions]);
 
-  const competitionName = (competitionId: EnglandCupId) =>
-    competitionId === "fa_cup" ? "FA Cup" : "Carabao Cup";
+  const competitionName = (competitionId: CupCompetitionId) =>
+    drawEvents.find((event) => event.competitionId === competitionId)?.cupName ??
+    (competitionId === "fa_cup"
+      ? "FA Cup"
+      : competitionId === "efl_cup"
+        ? "Carabao Cup"
+        : "Domestic Cup");
   const roundName = (event: CupDrawCalendarEvent) =>
-    dictionary[
-      `${event.competitionId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${event.roundNumber}`
-    ] ?? event.roundName;
+    event.competitionId === "domestic_cup"
+      ? event.roundName
+      : dictionary[
+          `${event.competitionId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${event.roundNumber}`
+        ] ?? event.roundName;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">

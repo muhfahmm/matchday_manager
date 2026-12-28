@@ -49,8 +49,8 @@ export function CupBracketView({
               {round.name}
             </div>
             <div className="flex flex-1 flex-col justify-around gap-2.5">
-              {round.matches.length > 0 ? (
-                round.matches.map((m) => {
+              {round.matches.filter((match) => !match.isBye).length > 0 ? (
+                round.matches.filter((match) => !match.isBye).map((m) => {
                   const isUserHome =
                     Boolean(userClubName) &&
                     normalizeClub(m.home) === normalizeClub(userClubName!);
@@ -66,7 +66,7 @@ export function CupBracketView({
                       )
                     : null;
                   const aggregateScore = m.score
-                    ? /^(\d+)-(\d+)/.exec(m.score)
+                    ? /^(\d+)-(\d+)(?: \((\d+)-(\d+)p\))?$/.exec(m.score)
                     : null;
 
                   return (
@@ -111,11 +111,27 @@ export function CupBracketView({
                       </div>
                       {(matchDate || secondLegDate || m.firstLegScore || m.secondLegScore) && (
                         <div className="mt-2 border-t border-hairline/50 pt-1.5 text-center text-[10px] font-medium text-ink-muted">
-                          {secondLegDate ? `Leg 1: ${matchDate}` : matchDate}
-                          {secondLegDate && <div>Leg 2: {secondLegDate}</div>}
-                          {m.firstLegScore && <div>Leg 1 score: {m.firstLegScore}</div>}
-                          {m.secondLegScore && <div>Leg 2 score: {m.secondLegScore}</div>}
-                          {m.score && secondLegDate && <div>Aggregate: {m.score}</div>}
+                          {matchDate && secondLegDate ? (
+                            <div className="flex items-center justify-center gap-3">
+                              <span>{matchDate}</span>
+                              <span aria-hidden="true" className="text-hairline">·</span>
+                              <span>{secondLegDate}</span>
+                            </div>
+                          ) : (
+                            matchDate
+                          )}
+                          {m.firstLegScore && m.secondLegScore && (
+                            <div className="mt-1 flex items-center justify-center gap-3 tabular-nums text-ink">
+                              <span>{m.firstLegScore}</span>
+                              <span aria-hidden="true" className="text-hairline">—</span>
+                              <span>{m.secondLegScore}</span>
+                            </div>
+                          )}
+                          {aggregateScore?.[3] && aggregateScore?.[4] && (
+                            <div className="mt-1 tabular-nums text-accent-bright">
+                              Pens {aggregateScore[3]}-{aggregateScore[4]}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>

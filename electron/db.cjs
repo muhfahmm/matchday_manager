@@ -8,6 +8,9 @@ const {
   getSeasonMovements,
   applySeasonTransition,
 } = require("./promotionRelegationDb.cjs");
+const {
+  seedContinentalCompetitionFlags,
+} = require("./continentalCompetitionFlags.cjs");
 
 const pool = mysql.createPool({
   host: process.env.DB_HOST || "127.0.0.1",
@@ -76,7 +79,10 @@ module.exports = {
   getContinentalTeams,
   getPlayersByClub,
   updateTeamImage,
-  ensurePromotionRelegationSchema: () => ensurePromotionRelegationSchema(pool),
+  ensurePromotionRelegationSchema: async () => {
+    await ensurePromotionRelegationSchema(pool);
+    await seedContinentalCompetitionFlags(pool);
+  },
   createCareerSave: (input) => createCareerSave(pool, input),
   getCareerTeams: (saveId) => getCareerTeams(pool, saveId),
   getSeasonMovements: (input) => getSeasonMovements(pool, input),

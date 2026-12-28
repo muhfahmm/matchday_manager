@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "../../../i18n/useTranslation";
-import type { EnglandCupId } from "../../../competitionLogic/england/rulesLogic";
+import type { CupCompetitionId } from "../../../competitionLogic/england/rulesLogic";
 import type {
   CupDrawTeamRosterEntry,
   CupScheduleSelection,
@@ -43,6 +43,9 @@ interface OfficeTabProps {
     league?: string;
     cup_competitions?: string;
     stadium_name?: string;
+    ucl?: boolean;
+    uel?: boolean;
+    uecl?: boolean;
   } | null;
   leagueTeams?: string[];
   backgroundLeagueRosters: BackgroundLeagueRoster[];
@@ -50,7 +53,7 @@ interface OfficeTabProps {
   currentDate?: string;
   endOfSeasonDate?: string;
   onDateChange?: (date: string) => void;
-  cupDrawTarget?: { competitionId: EnglandCupId; roundNumber: number } | null;
+  cupDrawTarget?: { competitionId: CupCompetitionId; roundNumber: number } | null;
   cupScheduleTarget?: CupScheduleSelection | null;
   onOpenCupSchedule?: (selection: CupScheduleSelection) => void;
   onCloseCupDraw?: () => void;
@@ -119,6 +122,7 @@ export function OfficeTab({
             key={`${cupDrawTarget.competitionId}-${cupDrawTarget.roundNumber}`}
             initialCupId={cupDrawTarget.competitionId}
             initialRoundNumber={cupDrawTarget.roundNumber}
+            cupName={team?.cup_competitions?.split(/[|,]/).find((cup) => !/champions|europa|conference|continental|ucl|uel/i.test(cup))?.trim()}
             userClubName={team?.club_name}
             teamRoster={cupTeamRoster}
             onSelectMatch={onOpenCupSchedule}

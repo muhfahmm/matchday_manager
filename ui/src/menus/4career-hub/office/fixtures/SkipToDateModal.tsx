@@ -24,9 +24,11 @@ export function SkipToDateModal({
   const firstDrawEvent = drawEvents[0];
   const dictionary = t as unknown as Record<string, string>;
   const drawRoundName = firstDrawEvent
-    ? dictionary[
-        `${firstDrawEvent.competitionId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${firstDrawEvent.roundNumber}`
-      ] ?? firstDrawEvent.roundName
+    ? firstDrawEvent.competitionId === "domestic_cup"
+      ? firstDrawEvent.roundName
+      : dictionary[
+          `${firstDrawEvent.competitionId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${firstDrawEvent.roundNumber}`
+        ] ?? firstDrawEvent.roundName
     : "";
   const drawPauseNotice = firstDrawEvent
     ? (t.cupDrawSkipNotice ??
@@ -34,7 +36,12 @@ export function SkipToDateModal({
         .replace("{date}", firstDrawEvent.date)
         .replace(
           "{cup}",
-          firstDrawEvent.competitionId === "fa_cup" ? "FA Cup" : "Carabao Cup"
+          firstDrawEvent.cupName ??
+          (firstDrawEvent.competitionId === "fa_cup"
+            ? "FA Cup"
+            : firstDrawEvent.competitionId === "efl_cup"
+              ? "Carabao Cup"
+              : "Domestic Cup")
         )
         .replace("{round}", drawRoundName)
     : null;
