@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "../../../i18n/useTranslation";
 import type { CupCompetitionId } from "../../../competitionLogic/england/rulesLogic";
+import type { EuropeanCompetitionId } from "../../../competitionLogic/europe/europeanScheduleLogic";
 import type {
   CupDrawTeamRosterEntry,
   CupScheduleSelection,
@@ -60,9 +61,12 @@ interface OfficeTabProps {
     roundNumber: number;
     cupName?: string;
   } | null;
+  europeanDrawTarget?: EuropeanCompetitionId | null;
+  europeanDrawTargetStage?: "playoff" | "round_of_16";
   cupScheduleTarget?: CupScheduleSelection | null;
   onOpenCupSchedule?: (selection: CupScheduleSelection) => void;
   onCloseCupDraw?: () => void;
+  onCloseEuropeanDraw?: () => void;
 }
 
 export function OfficeTab({
@@ -80,92 +84,107 @@ export function OfficeTab({
   endOfSeasonDate,
   onDateChange,
   cupDrawTarget,
+  europeanDrawTarget,
+  europeanDrawTargetStage = "playoff",
   cupScheduleTarget,
   onOpenCupSchedule,
   onCloseCupDraw,
+  onCloseEuropeanDraw,
 }: OfficeTabProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const [section, setSection] = useState<OfficeSection>(
-    cupDrawTarget ? "cup-draw" : "hub"
+    cupDrawTarget
+      ? "cup-draw"
+      : europeanDrawTarget
+        ? "standings"
+        : "hub"
   );
 
   useEffect(() => {
     if (cupDrawTarget) setSection("cup-draw");
+    else if (europeanDrawTarget) setSection("standings");
     else if (cupScheduleTarget) setSection("calendar");
-  }, [cupDrawTarget, cupScheduleTarget]);
+  }, [cupDrawTarget, cupScheduleTarget, europeanDrawTarget]);
 
   if (section !== "hub") {
     return (
-      <div
-        className={`laptop-compact-stack flex flex-col gap-3 ${
-          section === "cup-draw" || section === "calendar"
-            ? "h-full min-h-0"
-            : ""
-        }`}
-      >
+      <div className="laptop-compact-stack flex h-full min-h-0 flex-col gap-3">
         <BackButton
           label={t.office ?? "Office"}
           onClick={() => {
             setSection("hub");
             if (section === "cup-draw") onCloseCupDraw?.();
+            if (section === "standings" && europeanDrawTarget) {
+              onCloseEuropeanDraw?.();
+            }
           }}
         />
-        {section === "objectives" && <ObjectivesView />}
-        {section === "standings" && (
-          <StandingsTab
-            careerTeams={careerTeams}
-            careerTeamsLoading={careerTeamsLoading}
-            careerTeamsError={careerTeamsError}
-            team={team}
-            currentDate={currentDate}
-            saveId={saveId}
-          />
-        )}
-        {section === "budget" && <BudgetOverviewView />}
-        {section === "career" && <MyCareerView />}
-        {section === "market" && <ManagerMarketView />}
-        {section === "stats" && <PlayerStatsView />}
-        {section === "cup-draw" && cupDrawTarget && (
-          <CupDrawPage
-            key={`${cupDrawTarget.competitionId}-${cupDrawTarget.roundNumber}`}
-            initialCupId={cupDrawTarget.competitionId}
-            initialRoundNumber={cupDrawTarget.roundNumber}
-            cupName={
-              cupDrawTarget.cupName ??
-              team?.cup_competitions
-                ?.split(/[|,]/)
-                .find(
-                  (cup) =>
-                    !/champions|europa|conference|continental|ucl|uel/i.test(
-                      cup
-                    )
-                )
-                ?.trim()
-            }
-            userClubName={team?.club_name}
-            teamRoster={
-              cupDrawTarget.competitionId === "ucl_qualifying"
-                ? europeanTeamRoster
-                : cupTeamRoster
-            }
-            onSelectMatch={onOpenCupSchedule}
-          />
-        )}
-        {section === "calendar" && (
-          <FixturesTab
-            key={cupScheduleTarget?.matchId ?? "calendar"}
-            team={team}
-            leagueTeams={leagueTeams}
-            backgroundLeagueRosters={backgroundLeagueRosters}
-            cupTeamRoster={cupTeamRoster}
-            europeanTeamRoster={europeanTeamRoster}
-            isSecondSeason={isSecondSeason}
-            currentDate={currentDate}
-            endOfSeasonDate={endOfSeasonDate}
-            onDateChange={onDateChange}
-            cupScheduleTarget={cupScheduleTarget}
-          />
-        )}
+        <div
+          className={`min-h-0 flex-1 ${
+            section === "cup-draw" || section === "calendar"
+              ? "overflow-hidden"
+              : "overflow-y-auto"
+          }`}
+        >
+          {section === "objectives" && <ObjectivesView />}
+          {section === "standings" && (
+            <StandingsTab
+              careerTeams={careerTeams}
+              careerTeamsLoading={careerTeamsLoading}
+              careerTeamsError={careerTeamsError}
+              team={team}
+              currentDate={currentDate}
+              saveId={saveId}
+              europeanDrawTarget={europeanDrawTarget}
+              europeanDrawTargetStage={europeanDrawTargetStage}
+            />
+          )}
+          {section === "budget" && <BudgetOverviewView />}
+          {section === "career" && <MyCareerView />}
+          {section === "market" && <ManagerMarketView />}
+          {section === "stats" && <PlayerStatsView />}
+          {section === "cup-draw" && cupDrawTarget && (
+            <CupDrawPage
+              key={`${cupDrawTarget.competitionId}-${cupDrawTarget.roundNumber}`}
+              initialCupId={cupDrawTarget.competitionId}
+              initialRoundNumber={cupDrawTarget.roundNumber}
+              cupName={
+                cupDrawTarget.cupName ??
+                team?.cup_competitions
+                  ?.split(/[|,]/)
+                  .find(
+                    (cup) =>
+                      !/champions|europa|conference|continental|ucl|uel/i.test(
+                        cup
+                      )
+                  )
+                  ?.trim()
+              }
+              userClubName={team?.club_name}
+              teamRoster={
+                cupDrawTarget.competitionId === "ucl_qualifying"
+                  ? europeanTeamRoster
+                  : cupTeamRoster
+              }
+              onSelectMatch={onOpenCupSchedule}
+            />
+          )}
+          {section === "calendar" && (
+            <FixturesTab
+              key={cupScheduleTarget?.matchId ?? "calendar"}
+              team={team}
+              leagueTeams={leagueTeams}
+              backgroundLeagueRosters={backgroundLeagueRosters}
+              cupTeamRoster={cupTeamRoster}
+              europeanTeamRoster={europeanTeamRoster}
+              isSecondSeason={isSecondSeason}
+              currentDate={currentDate}
+              endOfSeasonDate={endOfSeasonDate}
+              onDateChange={onDateChange}
+              cupScheduleTarget={cupScheduleTarget}
+            />
+          )}
+        </div>
       </div>
     );
   }

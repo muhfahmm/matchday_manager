@@ -79,6 +79,10 @@ export interface CupScheduleSelection {
   matchId: string;
 }
 
+export type DrawAutoSkipCompetitionId =
+  | CupCompetitionId
+  | `european_${EuropeanCompetitionId}`;
+
 const SINGLE_DIVISION_COUNTRIES = new Set([
   "Albania",
   "Andorra",
@@ -126,7 +130,7 @@ export const CUP_DRAW_UPDATED_EVENT = "matchday-cup-draw-updated";
 export const CUP_DRAW_AUTO_SKIP_UPDATED_EVENT =
   "matchday-cup-draw-auto-skip-updated";
 
-export function getCupDrawAutoSkipCompetitions(): CupCompetitionId[] {
+export function getCupDrawAutoSkipCompetitions(): DrawAutoSkipCompetitionId[] {
   try {
     const saved = sessionStorage.getItem(CUP_DRAW_AUTO_SKIP_STORAGE_KEY);
     if (!saved) return [];
@@ -135,10 +139,13 @@ export function getCupDrawAutoSkipCompetitions(): CupCompetitionId[] {
       throw new Error("Saved cup draw preferences must be an array.");
     }
     return parsed.filter(
-      (competitionId): competitionId is CupCompetitionId =>
+      (competitionId): competitionId is DrawAutoSkipCompetitionId =>
         competitionId === "fa_cup" ||
         competitionId === "efl_cup" ||
-        competitionId === "domestic_cup"
+        competitionId === "domestic_cup" ||
+        competitionId === "european_ucl" ||
+        competitionId === "european_uel" ||
+        competitionId === "european_uecl"
     );
   } catch (error) {
     console.error("Could not load cup draw preferences.", error);
@@ -147,7 +154,7 @@ export function getCupDrawAutoSkipCompetitions(): CupCompetitionId[] {
 }
 
 export function setCupDrawAutoSkipCompetitions(
-  competitionIds: CupCompetitionId[]
+  competitionIds: DrawAutoSkipCompetitionId[]
 ): void {
   const uniqueCompetitionIds = [...new Set(competitionIds)];
   try {

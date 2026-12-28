@@ -6,6 +6,8 @@ import {
 import type { StandingRow } from "./standingsData";
 
 const PLAYOFF_DRAWS_STORAGE_KEY = "matchday_continental_playoff_draws";
+const ROUND_OF_16_DRAWS_STORAGE_KEY =
+  "matchday_continental_round_of_16_draws";
 export const CONTINENTAL_PLAYOFF_DRAW_UPDATED_EVENT =
   "matchday-continental-playoff-draw-updated";
 
@@ -20,6 +22,20 @@ export interface ContinentalPlayoffDraw {
   seasonYear: number;
   drawDate: string;
   ties: DrawnContinentalPlayoffTie[];
+}
+
+export interface DrawnContinentalRoundOf16Tie {
+  id: string;
+  directTeam: { club: string; pos: number };
+  playoffWinner: { club: string; pos: number };
+}
+
+export interface ContinentalRoundOf16Draw {
+  competition: EuropeanCompetitionId;
+  seasonYear: number;
+  drawDate: string;
+  conducted: boolean;
+  ties: DrawnContinentalRoundOf16Tie[];
 }
 
 export interface ContinentalPlayoffSeedGroup {
@@ -54,11 +70,131 @@ function drawStorageId(
   return `${competition}-${seasonYear}`;
 }
 
+function getStoredRoundOf16Draws(): Record<string, ContinentalRoundOf16Draw> {
+  try {
+    const stored = sessionStorage.getItem(ROUND_OF_16_DRAWS_STORAGE_KEY);
+    return stored
+      ? (JSON.parse(stored) as Record<string, ContinentalRoundOf16Draw>)
+      : {};
+  } catch (error) {
+    console.error("Could not read saved continental Round of 16 draws.", error);
+    throw new Error("Could not read saved continental Round of 16 draws.");
+  }
+}
+
 export function getStoredContinentalPlayoffDraw(
   competition: EuropeanCompetitionId,
   seasonYear: number
 ): ContinentalPlayoffDraw | undefined {
   return getStoredDraws()[drawStorageId(competition, seasonYear)];
+}
+
+export function getStoredContinentalRoundOf16Draw(
+  competition: EuropeanCompetitionId,
+  seasonYear: number
+): ContinentalRoundOf16Draw | undefined {
+  const draw = getStoredRoundOf16Draws()[drawStorageId(competition, seasonYear)];
+  return draw?.conducted === true ? draw : undefined;
+}
+
+export function performContinentalRoundOf16Draw(
+  competition: EuropeanCompetitionId,
+  seasonYear: number,
+  currentDate: string,
+  directTeams: StandingRow[],
+  playoffWinners: StandingRow[]
+): ContinentalRoundOf16Draw {
+  const existingDraw = getStoredContinentalRoundOf16Draw(
+    competition,
+    seasonYear
+  );
+  if (existingDraw) return existingDraw;
+  if (directTeams.length !== 8 || playoffWinners.length !== 8) {
+    throw new Error("All 16 Round of 16 teams must be confirmed before drawing.");
+  }
+
+  const directByPosition = new Map(
+    directTeams.map((team) => [team.pos, team])
+  );
+  const playoffDraw = getStoredContinentalPlayoffDraw(
+    competition,
+    seasonYear
+  );
+  if (!playoffDraw || playoffDraw.ties.length !== 8 || playoffWinners.length !== 8) {
+    throw new Error("All eight playoff winners must be confirmed before the draw.");
+  }
+  const winnersByClub = new Map(
+    playoffWinners.map((team) => [team.club, team])
+  );
+  const winnersBySeedPosition = new Map<number, StandingRow>();
+  for (const tie of playoffDraw.ties) {
+    const winner =
+      winnersByClub.get(tie.seededTeam.club) ??
+      winnersByClub.get(tie.unseededTeam.club);
+    if (!winner) {
+      throw new Error("A playoff winner is missing from the qualified teams.");
+    }
+    winnersBySeedPosition.set(tie.seededTeam.pos, winner);
+  }
+  const ties: DrawnContinentalRoundOf16Tie[] = [];
+  for (let groupIndex = 0; groupIndex < 4; groupIndex += 1) {
+    const directGroup = [
+      directByPosition.get(groupIndex * 2 + 1),
+      directByPosition.get(groupIndex * 2 + 2),
+    ];
+    const playoffPositions = [15 - groupIndex * 2, 16 - groupIndex * 2];
+    const playoffGroup = playoffPositions.map((position) =>
+      winnersBySeedPosition.get(position)
+    );
+    const [firstDirect, secondDirect] = directGroup;
+    const [firstWinner, secondWinner] = playoffGroup;
+    if (
+      !firstDirect ||
+      !secondDirect ||
+      !firstWinner ||
+      !secondWinner
+    ) {
+      throw new Error("A Round of 16 path is missing a qualified team.");
+    }
+    const pairings =
+      Math.random() < 0.5
+        ? [
+            [firstDirect, firstWinner],
+            [secondDirect, secondWinner],
+          ]
+        : [
+            [firstDirect, secondWinner],
+            [secondDirect, firstWinner],
+          ];
+    for (const [direct, winner] of pairings) {
+      ties.push({
+        id: `round-of-16-tie-${direct.pos}`,
+        directTeam: { club: direct.club, pos: direct.pos },
+        playoffWinner: { club: winner.club, pos: winner.pos },
+      });
+    }
+  }
+
+  const draw: ContinentalRoundOf16Draw = {
+    competition,
+    seasonYear,
+    drawDate: currentDate,
+    conducted: true,
+    ties,
+  };
+  const draws = getStoredRoundOf16Draws();
+  draws[drawStorageId(competition, seasonYear)] = draw;
+  try {
+    sessionStorage.setItem(
+      ROUND_OF_16_DRAWS_STORAGE_KEY,
+      JSON.stringify(draws)
+    );
+  } catch (error) {
+    console.error("Could not save continental Round of 16 draw.", error);
+    throw new Error("Could not save continental Round of 16 draw.");
+  }
+  window.dispatchEvent(new Event(CONTINENTAL_PLAYOFF_DRAW_UPDATED_EVENT));
+  return draw;
 }
 
 export function performContinentalPlayoffDraw(
@@ -132,6 +268,7 @@ export function performContinentalPlayoffDraw(
 export function resetContinentalPlayoffDraws(): void {
   try {
     sessionStorage.removeItem(PLAYOFF_DRAWS_STORAGE_KEY);
+    sessionStorage.removeItem(ROUND_OF_16_DRAWS_STORAGE_KEY);
   } catch (error) {
     console.error("Could not reset continental playoff draws.", error);
     throw new Error("Could not reset continental playoff draws.");

@@ -3,9 +3,10 @@ import type { FixtureItem } from "./fixturesData";
 import type { CupDrawCalendarEvent } from "../cup_draw/cupDrawLogic";
 import type { EuropeanCompetitionId } from "../../../../competitionLogic/europe/europeanScheduleLogic";
 
-interface EuropeanPlayoffDrawEvent {
+interface EuropeanDrawEvent {
   date: string;
   competition: EuropeanCompetitionId;
+  drawType: "playoff" | "round_of_16";
 }
 
 interface SkipToDateModalProps {
@@ -13,7 +14,7 @@ interface SkipToDateModalProps {
   targetDate: string;
   skippedMatches?: FixtureItem[];
   drawEvents?: CupDrawCalendarEvent[];
-  europeanDrawEvent?: EuropeanPlayoffDrawEvent;
+  europeanDrawEvent?: EuropeanDrawEvent;
   onCancel: () => void;
   onConfirm: (targetDate: string) => void;
 }
@@ -54,6 +55,20 @@ export function SkipToDateModal({
         )
         .replace("{round}", drawRoundName)
     : null;
+  const europeanDrawPauseNotice = europeanDrawEvent
+    ? (
+        europeanDrawEvent.drawType === "round_of_16"
+          ? dictionary.europeanRoundOf16DrawSkipNotice ??
+            "Skipping will stop on {date} for the {competition} Round of 16 draw."
+          : dictionary.europeanPlayoffDrawSkipNotice ??
+            "Skipping will stop on {date} for the {competition} play-off draw."
+      )
+        .replace("{date}", europeanDrawEvent.date)
+        .replace(
+          "{competition}",
+          europeanDrawEvent.competition.toUpperCase()
+        )
+    : null;
   const desc = (t.skipDateDesc ?? "Advance calendar from {from} to {to}?")
     .replace("{from}", currentDate)
     .replace("{to}", targetDate);
@@ -85,13 +100,7 @@ export function SkipToDateModal({
           )}
           {europeanDrawEvent && (
             <p className="mt-2 rounded-menu border border-violet-500/30 bg-violet-500/10 p-2 text-xs font-semibold text-violet-200">
-              {(dictionary.europeanPlayoffDrawSkipNotice ??
-                "Skipping will stop on {date} for the {competition} play-off draw.")
-                .replace("{date}", europeanDrawEvent.date)
-                .replace(
-                  "{competition}",
-                  europeanDrawEvent.competition.toUpperCase()
-                )}
+              {europeanDrawPauseNotice}
             </p>
           )}
 
@@ -149,13 +158,7 @@ export function SkipToDateModal({
         )}
         {europeanDrawEvent && (
           <p className="mt-3 rounded-menu border border-violet-500/30 bg-violet-500/10 p-2 text-xs font-semibold text-violet-200">
-            {(dictionary.europeanPlayoffDrawSkipNotice ??
-              "Skipping will stop on {date} for the {competition} play-off draw.")
-              .replace("{date}", europeanDrawEvent.date)
-              .replace(
-                "{competition}",
-                europeanDrawEvent.competition.toUpperCase()
-              )}
+            {europeanDrawPauseNotice}
           </p>
         )}
 

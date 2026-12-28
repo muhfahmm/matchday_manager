@@ -30,5 +30,16 @@
   "europeanPlayoffPath": "Play-off path",
   "europeanTwoLegPlayoff": "Two legs · winner advances to Round of 16",
   "europeanDirectRoundOf16Title": "Direct to Round of 16",
-  "europeanR16Badge": "R16"
+  "europeanR16Badge": "R16",
+  "europeanRoundOf16Waiting": "Direct qualifiers and confirmed play-off winners are listed as results are recorded.",
+  "europeanRoundOf16DrawPrompt": "All 16 qualified teams are confirmed. The bracket is scheduled for {date}.",
+  "europeanRoundOf16DrawComplete": "The Round of 16 draw is complete and its schedule is ready.",
+  "europeanRoundOf16DrawDateLabel": "Round of 16 draw date",
+  "europeanQuarterFinal": "Quarter-finals",
+  "europeanSemiFinal": "Semi-finals",
+  "europeanFinal": "Final",
+  "europeanWinnerOfRoundOf16": "Winner of Round of 16 tie {number}",
+  "europeanWinnerOfQuarterFinal": "Winner of quarter-final tie {number}",
+  "europeanWinnerOfSemiFinal": "Winner of semi-final tie {number}",
+  "europeanRoundOf16DrawError": "The Round of 16 draw could not be completed."
 }

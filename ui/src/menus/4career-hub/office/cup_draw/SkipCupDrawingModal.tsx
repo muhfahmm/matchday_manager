@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
 import type { CupCompetitionId } from "../../../../competitionLogic/england/rulesLogic";
+import type { EuropeanCompetitionId } from "../../../../competitionLogic/europe/europeanScheduleLogic";
 import {
+  type DrawAutoSkipCompetitionId,
   getCupDrawAutoSkipCompetitions,
   getCupRoundParticipants,
   isCupDrawCompleted,
@@ -11,14 +13,47 @@ import {
 
 interface SkipCupDrawingModalProps {
   drawEvents: CupDrawCalendarEvent[];
+  europeanDrawEvents: {
+    date: string;
+    competition: EuropeanCompetitionId;
+    roundOf16Date?: string;
+  }[];
   teamRoster: CupDrawTeamRosterEntry[];
   europeanTeamRoster: CupDrawTeamRosterEntry[];
   onClose: () => void;
-  onSave: (competitionIds: CupCompetitionId[]) => void;
+  onSave: (competitionIds: DrawAutoSkipCompetitionId[]) => void;
+}
+
+interface DrawOption {
+  id: DrawAutoSkipCompetitionId;
+  name: string;
+  date: string;
+  round: string;
+  secondaryDate?: string;
+  participantCount: number;
+  waiting: boolean;
+}
+
+function getCupRoundName(
+  event: CupDrawCalendarEvent,
+  dictionary: Record<string, string>
+): string {
+  if (
+    event.competitionId === "domestic_cup" ||
+    event.competitionId === "ucl_qualifying"
+  ) {
+    return event.roundName;
+  }
+  return (
+    dictionary[
+      `${event.competitionId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${event.roundNumber}`
+    ] ?? event.roundName
+  );
 }
 
 export function SkipCupDrawingModal({
   drawEvents,
+  europeanDrawEvents,
   teamRoster,
   europeanTeamRoster,
   onClose,
@@ -26,11 +61,6 @@ export function SkipCupDrawingModal({
 }: SkipCupDrawingModalProps) {
   const t = useTranslation("career-hub");
   const dictionary = t as unknown as Record<string, string>;
-  const competitions = useMemo(
-    () =>
-      [...new Set(drawEvents.map((event) => event.competitionId))].sort(),
-    [drawEvents]
-  );
   const availableEvents = useMemo(() => {
     const seenCompetitions = new Set<CupCompetitionId>();
     return [...drawEvents]
@@ -57,32 +87,84 @@ export function SkipCupDrawingModal({
         return true;
       });
   }, [drawEvents, teamRoster, europeanTeamRoster]);
+  const options = useMemo<DrawOption[]>(() => {
+    const cupCompetitionIds = [
+      ...new Set(drawEvents.map((event) => event.competitionId)),
+    ].sort();
+    const cupOptions = cupCompetitionIds.map((competitionId) => {
+      const event = availableEvents.find(
+        (availableEvent) =>
+          availableEvent.competitionId === competitionId
+      );
+      return {
+        id: competitionId,
+        name:
+          drawEvents.find(
+            (drawEvent) => drawEvent.competitionId === competitionId
+          )?.cupName ??
+          (competitionId === "fa_cup"
+            ? "FA Cup"
+            : competitionId === "efl_cup"
+              ? "Carabao Cup"
+              : "Domestic Cup"),
+        date: event?.date ?? "",
+        round: event ? getCupRoundName(event, dictionary) : "",
+        participantCount: event
+          ? getCupRoundParticipants(
+              event.competitionId,
+              event.roundNumber,
+              event.competitionId === "ucl_qualifying"
+                ? europeanTeamRoster
+                : teamRoster
+            ).length
+          : 0,
+        waiting: !event,
+      };
+    });
+    const europeanOptions = europeanDrawEvents.map((event) => {
+      const competitionName =
+        event.competition === "ucl"
+          ? dictionary.europeanUclName ?? "UEFA Champions League"
+          : event.competition === "uel"
+            ? dictionary.europeanUelName ?? "UEFA Europa League"
+            : dictionary.europeanUeclName ?? "UEFA Conference League";
+      return {
+        id: `european_${event.competition}` as const,
+        name: competitionName,
+        date: event.date,
+        round:
+          dictionary.europeanDrawsLabel ??
+          "Play-off and Round of 16 draws",
+        secondaryDate: event.roundOf16Date,
+        participantCount: europeanTeamRoster.filter(
+          (team) => team[event.competition] === true
+        ).length,
+        waiting: false,
+      };
+    });
+    return [...cupOptions, ...europeanOptions];
+  }, [
+    availableEvents,
+    dictionary,
+    drawEvents,
+    europeanDrawEvents,
+    europeanTeamRoster,
+    teamRoster,
+  ]);
   const [selectedCompetitions, setSelectedCompetitions] = useState<
-    CupCompetitionId[]
+    DrawAutoSkipCompetitionId[]
   >(() => getCupDrawAutoSkipCompetitions());
+  const optionIds = options.map((option) => option.id).join("|");
 
   useEffect(() => {
-    setSelectedCompetitions((selected) =>
-      selected.filter((competitionId) =>
-        competitions.includes(competitionId)
-      )
-    );
-  }, [competitions]);
-
-  const competitionName = (competitionId: CupCompetitionId) =>
-    drawEvents.find((event) => event.competitionId === competitionId)?.cupName ??
-    (competitionId === "fa_cup"
-      ? "FA Cup"
-      : competitionId === "efl_cup"
-        ? "Carabao Cup"
-        : "Domestic Cup");
-  const roundName = (event: CupDrawCalendarEvent) =>
-    event.competitionId === "domestic_cup" ||
-    event.competitionId === "ucl_qualifying"
-      ? event.roundName
-      : dictionary[
-          `${event.competitionId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${event.roundNumber}`
-        ] ?? event.roundName;
+    setSelectedCompetitions((selected) => {
+      const availableIds = new Set(optionIds.split("|"));
+      const filtered = selected.filter((competitionId) =>
+        availableIds.has(competitionId)
+      );
+      return filtered.length === selected.length ? selected : filtered;
+    });
+  }, [optionIds]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
@@ -120,31 +202,18 @@ export function SkipCupDrawingModal({
           </span>
         </div>
 
-        {competitions.length === 0 ? (
+        {options.length === 0 ? (
           <p className="mt-3 rounded-menu border border-hairline bg-elevated/50 p-3 text-xs text-ink-muted">
             {dictionary.skipCupDrawingNoRounds ??
               "No cup competitions are available."}
           </p>
         ) : (
           <div className="mt-2 space-y-2">
-            {competitions.map((competitionId) => {
-              const event = availableEvents.find(
-                (availableEvent) =>
-                  availableEvent.competitionId === competitionId
-              );
-              const isSelected = selectedCompetitions.includes(competitionId);
-              const participantCount = event
-                ? getCupRoundParticipants(
-                    event.competitionId,
-                  event.roundNumber,
-                  event.competitionId === "ucl_qualifying"
-                    ? europeanTeamRoster
-                    : teamRoster
-                  ).length
-                : 0;
+            {options.map((option) => {
+              const isSelected = selectedCompetitions.includes(option.id);
               return (
                 <label
-                  key={competitionId}
+                  key={option.id}
                   className={`flex cursor-pointer items-start gap-3 rounded-menu border p-3 transition ${
                     isSelected
                       ? "border-accent bg-accent/10"
@@ -157,23 +226,30 @@ export function SkipCupDrawingModal({
                     onChange={(change) => {
                       setSelectedCompetitions((selected) =>
                         change.target.checked
-                          ? selected.includes(competitionId)
+                          ? selected.includes(option.id)
                             ? selected
-                            : [...selected, competitionId]
-                          : selected.filter((id) => id !== competitionId)
+                            : [...selected, option.id]
+                          : selected.filter((id) => id !== option.id)
                       );
                     }}
                     className="mt-0.5 size-4 accent-accent"
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-bold text-ink">
-                      {competitionName(competitionId)}
+                      {option.name}
                     </span>
                     <span className="mt-1 block text-xs text-ink-muted">
-                      {event
-                        ? `${roundName(event)} · ${event.date} · ${participantCount} ${
-                            dictionary.skipCupDrawingParticipants ?? "participating teams"
-                          }`
+                      {!option.waiting
+                        ? `${option.round} · ${option.date}${
+                            option.secondaryDate
+                              ? ` · ${(
+                                  dictionary.europeanRoundOf16DateShort ??
+                                  "Round of 16: {date}"
+                                ).replace("{date}", option.secondaryDate)}`
+                              : ""
+                          } · ${option.participantCount} ${
+                              dictionary.skipCupDrawingParticipants ?? "participating teams"
+                            }`
                         : dictionary.skipCupDrawingWaiting ??
                           "The next round is not available yet."}
                     </span>
@@ -194,7 +270,7 @@ export function SkipCupDrawingModal({
           </button>
           <button
             type="button"
-            disabled={competitions.length === 0}
+            disabled={options.length === 0}
             onClick={() => onSave(selectedCompetitions)}
             className="cursor-pointer rounded-menu bg-accent px-4 py-2 text-xs font-bold text-canvas hover:bg-accent-bright disabled:cursor-not-allowed disabled:opacity-50"
           >

@@ -7,12 +7,12 @@ import {
 import type { StandingRow } from "./standingsData";
 import { StandingsTable } from "./StandingsTable";
 import { ContinentalPlayoffBracket } from "./ContinentalPlayoffBracket";
+import { ContinentalRoundOf16 } from "./ContinentalRoundOf16";
 import { getSeasonStartYear } from "../fixtures/fixturesData";
 
 type StandingsView =
   | "league"
   | "round-of-16"
-  | "playoffs"
   | "playoff-bracket";
 
 interface ContinentalStandingsPageProps {
@@ -20,6 +20,7 @@ interface ContinentalStandingsPageProps {
   rows: StandingRow[];
   userClubName?: string;
   currentDate: string;
+  initialView?: StandingsView;
 }
 
 export function ContinentalStandingsPage({
@@ -27,25 +28,16 @@ export function ContinentalStandingsPage({
   rows,
   userClubName,
   currentDate,
+  initialView,
 }: ContinentalStandingsPageProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
-  const [view, setView] = useState<StandingsView>("league");
+  const [view, setView] = useState<StandingsView>(
+    initialView ?? "league"
+  );
   const rules = UCL_LEAGUE_PHASE_RULES;
   const phaseComplete =
     rows.length === rules.teamCount &&
     rows.every((row) => row.played >= rules.matchdayCount);
-  const filteredRows = rows.filter((row) => {
-    if (view === "round-of-16") {
-      return row.pos <= rules.directRoundOf16Positions;
-    }
-    if (view === "playoffs") {
-      return (
-        row.pos > rules.directRoundOf16Positions &&
-        row.pos <= rules.knockoutPlayoffPositions
-      );
-    }
-    return true;
-  });
   const tabs: { key: StandingsView; label: string }[] = [
     {
       key: "league",
@@ -54,10 +46,6 @@ export function ContinentalStandingsPage({
     {
       key: "round-of-16",
       label: t.europeanRoundOf16 ?? "Round of 16",
-    },
-    {
-      key: "playoffs",
-      label: t.europeanKnockoutPlayoffs ?? "Knockout Play-offs",
     },
     {
       key: "playoff-bracket",
@@ -108,7 +96,15 @@ export function ContinentalStandingsPage({
         </p>
       )}
 
-      {view === "playoff-bracket" ? (
+      {view === "round-of-16" ? (
+        <ContinentalRoundOf16
+          competition={competition}
+          rows={rows}
+          userClubName={userClubName}
+          currentDate={currentDate}
+          seasonYear={getSeasonStartYear(currentDate)}
+        />
+      ) : view === "playoff-bracket" ? (
         <ContinentalPlayoffBracket
           competition={competition}
           rows={rows}
@@ -118,7 +114,7 @@ export function ContinentalStandingsPage({
         />
       ) : (
         <StandingsTable
-          rows={filteredRows}
+          rows={rows}
           userClubName={userClubName}
           europeanCompetition={competition}
         />

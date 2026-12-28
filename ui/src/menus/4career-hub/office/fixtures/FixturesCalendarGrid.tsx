@@ -10,10 +10,17 @@ interface EuropeanPlayoffDrawEvent {
   competition: EuropeanCompetitionId;
 }
 
+interface EuropeanRoundOf16DrawEvent {
+  id: string;
+  date: string;
+  competition: EuropeanCompetitionId;
+}
+
 interface FixturesCalendarGridProps {
   fixtures: FixtureItem[];
   cupDrawEvents?: CupDrawCalendarEvent[];
   europeanPlayoffDrawEvents?: EuropeanPlayoffDrawEvent[];
+  europeanRoundOf16DrawEvents?: EuropeanRoundOf16DrawEvent[];
   rotateIds: Record<string, boolean>;
   currentDate?: string;
   endOfSeasonDate: string;
@@ -33,6 +40,7 @@ export function FixturesCalendarGrid({
   fixtures,
   cupDrawEvents = [],
   europeanPlayoffDrawEvents = [],
+  europeanRoundOf16DrawEvents = [],
   rotateIds,
   currentDate = "2026-07-01",
   endOfSeasonDate,
@@ -194,6 +202,9 @@ export function FixturesCalendarGrid({
           const dayEuropeanDrawEvents = europeanPlayoffDrawEvents.filter(
             (event) => event.date === dateStr
           );
+          const dayRoundOf16DrawEvents = europeanRoundOf16DrawEvents.filter(
+            (event) => event.date === dateStr
+          );
           const isCurrentDay = dateStr === currentDate;
           const isPastDay = dateStr < currentDate;
           const isEndOfSeasonDay = dateStr === endOfSeasonDate;
@@ -215,7 +226,8 @@ export function FixturesCalendarGrid({
                   ? "border-hairline/30 bg-surface/60 opacity-60"
                   : dayFixtures.length > 0 ||
                     dayDrawEvents.length > 0 ||
-                    dayEuropeanDrawEvents.length > 0
+                    dayEuropeanDrawEvents.length > 0 ||
+                    dayRoundOf16DrawEvents.length > 0
                   ? "border-hairline bg-elevated/70"
                   : isEndOfSeasonDay
                   ? "border-amber-500/70 bg-amber-500/10"
@@ -291,6 +303,23 @@ export function FixturesCalendarGrid({
                   const label = (
                     dict.europeanPlayoffDrawCalendarLabel ??
                     "{competition} play-off draw"
+                  ).replace("{competition}", event.competition.toUpperCase());
+                  return (
+                    <div
+                      key={event.id}
+                      className="flex min-h-0 items-center gap-1 overflow-hidden rounded border border-violet-500/40 bg-violet-500/10 px-1 py-1 text-[9px] leading-tight text-violet-200"
+                    >
+                      <span aria-hidden="true" className="font-extrabold">
+                        {dict.calendarDrawShort ?? "DRAW"}
+                      </span>
+                      <span className="truncate font-bold">{label}</span>
+                    </div>
+                  );
+                })}
+                {dayRoundOf16DrawEvents.map((event) => {
+                  const label = (
+                    dict.europeanRoundOf16DrawCalendarLabel ??
+                    "Round of 16 draw · {competition}"
                   ).replace("{competition}", event.competition.toUpperCase());
                   return (
                     <div

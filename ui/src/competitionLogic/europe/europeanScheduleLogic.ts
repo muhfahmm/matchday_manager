@@ -154,7 +154,9 @@ export function getEuropeanPlayoffDrawDate(
 
 export function getEuropeanPlayoffMatchDates(
   competitionId: EuropeanCompetitionId,
-  seasonYear: number
+  seasonYear: number,
+  homeClub?: string,
+  awayClub?: string
 ): [string, string] | undefined {
   const finalMatchday = getEuropeanMatchdayDateWindow(
     competitionId,
@@ -162,10 +164,54 @@ export function getEuropeanPlayoffMatchDates(
     seasonYear
   );
   if (!finalMatchday) return undefined;
-  return [
+  const dates: [string, string] = [
     shiftDate(finalMatchday.latest, 14),
     shiftDate(finalMatchday.latest, 21),
   ];
+  if (!homeClub || !awayClub) return dates;
+
+  const leaguePhaseSlot = getEuropeanMatchScheduleSlot(
+    competitionId,
+    8,
+    seasonYear,
+    homeClub,
+    awayClub
+  );
+  const weekdayIndex: Record<EuropeanScheduleSlot["day"], number> = {
+    Tuesday: 2,
+    Wednesday: 3,
+    Thursday: 4,
+    Saturday: 6,
+  };
+  return dates.map((date) => {
+    const [year, month, day] = date.split("-").map(Number);
+    const currentWeekday = new Date(year, month - 1, day).getDay();
+    const targetWeekday = weekdayIndex[leaguePhaseSlot.day];
+    const forwardOffset = (targetWeekday - currentWeekday + 7) % 7;
+    return shiftDate(date, forwardOffset === 0 ? 0 : forwardOffset - 7);
+  }) as [string, string];
+}
+
+export function getEuropeanRoundOf16DrawDate(
+  competitionId: EuropeanCompetitionId,
+  seasonYear: number,
+  playoffPairs: ReadonlyArray<{ homeClub: string; awayClub: string }>
+): string | undefined {
+  if (playoffPairs.length === 0) return undefined;
+  let latestSecondLeg: string | undefined;
+  for (const pair of playoffPairs) {
+    const dates = getEuropeanPlayoffMatchDates(
+      competitionId,
+      seasonYear,
+      pair.homeClub,
+      pair.awayClub
+    );
+    if (!dates) return undefined;
+    if (!latestSecondLeg || dates[1] > latestSecondLeg) {
+      latestSecondLeg = dates[1];
+    }
+  }
+  return latestSecondLeg ? shiftDate(latestSecondLeg, 2) : undefined;
 }
 
 export function getEuropeanCompetitionId(

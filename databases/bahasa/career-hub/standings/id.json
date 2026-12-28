@@ -30,5 +30,16 @@
   "europeanTwoLegPlayoff": "Dua leg · pemenang maju ke 16 besar",
   "europeanPlayoffPath": "Jalur Play-off",
   "europeanDirectRoundOf16Title": "Langsung ke 16 Besar",
-  "europeanR16Badge": "16B"
+  "europeanR16Badge": "16B",
+  "europeanRoundOf16Waiting": "Daftar menampilkan tim yang lolos langsung dan pemenang play-off yang sudah dipastikan.",
+  "europeanRoundOf16DrawPrompt": "Semua 16 tim telah dipastikan. Undian bagan dijadwalkan pada {date}.",
+  "europeanRoundOf16DrawComplete": "Undian 16 besar selesai dan jadwalnya sudah tersedia.",
+  "europeanRoundOf16DrawDateLabel": "Tanggal undian 16 besar",
+  "europeanQuarterFinal": "Perempat Final",
+  "europeanSemiFinal": "Semifinal",
+  "europeanFinal": "Final",
+  "europeanWinnerOfRoundOf16": "Pemenang pertandingan 16 besar {number}",
+  "europeanWinnerOfQuarterFinal": "Pemenang perempat final {number}",
+  "europeanWinnerOfSemiFinal": "Pemenang semifinal {number}",
+  "europeanRoundOf16DrawError": "Undian 16 besar gagal diselesaikan."
 }

@@ -39,6 +39,7 @@ import {
   calculateEuropeanSlotAllocation,
   getEuropeanAssociationProfile,
 } from "../../../../competitionLogic/europe/europeanSlotsLogic";
+import type { EuropeanCompetitionId } from "../../../../competitionLogic/europe/europeanScheduleLogic";
 
 type StandingsSubTab = "league" | "ucl" | "uel" | "uecl" | "cup";
 
@@ -62,6 +63,8 @@ interface StandingsTabProps {
     league?: string;
     cup_competitions?: string;
   } | null;
+  europeanDrawTarget?: EuropeanCompetitionId | null;
+  europeanDrawTargetStage?: "playoff" | "round_of_16";
 }
 
 function getCupRules(
@@ -96,9 +99,16 @@ export function StandingsTab({
   careerTeamsError,
   team,
   currentDate = "2026-07-01",
+  europeanDrawTarget,
+  europeanDrawTargetStage = "playoff",
 }: StandingsTabProps) {
   const t = useTranslation("career-hub");
-  const [subTab, setSubTab] = useState<string>("league");
+  const [subTab, setSubTab] = useState<string>(
+    europeanDrawTarget ?? "league"
+  );
+  useEffect(() => {
+    if (europeanDrawTarget) setSubTab(europeanDrawTarget);
+  }, [europeanDrawTarget]);
 
   const leagueName = team?.league ?? "Premier League";
   const [selectedLeague, setSelectedLeague] = useState<string>(leagueName);
@@ -710,6 +720,13 @@ export function StandingsTab({
               rows={uclRows}
               userClubName={userClubName}
               currentDate={currentDate}
+              initialView={
+                europeanDrawTarget === "ucl"
+                  ? europeanDrawTargetStage === "round_of_16"
+                    ? "round-of-16"
+                    : "playoff-bracket"
+                  : undefined
+              }
             />
           )}
         {subTab === "uel" &&
@@ -724,6 +741,13 @@ export function StandingsTab({
               rows={uelRows}
               userClubName={userClubName}
               currentDate={currentDate}
+              initialView={
+                europeanDrawTarget === "uel"
+                  ? europeanDrawTargetStage === "round_of_16"
+                    ? "round-of-16"
+                    : "playoff-bracket"
+                  : undefined
+              }
             />
           )}
         {subTab === "uecl" &&
@@ -738,6 +762,13 @@ export function StandingsTab({
               rows={ueclRows}
               userClubName={userClubName}
               currentDate={currentDate}
+              initialView={
+                europeanDrawTarget === "uecl"
+                  ? europeanDrawTargetStage === "round_of_16"
+                    ? "round-of-16"
+                    : "playoff-bracket"
+                  : undefined
+              }
             />
           )}
         {subTab.startsWith("cup:") && (
