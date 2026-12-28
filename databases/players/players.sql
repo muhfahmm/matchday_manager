@@ -2,10 +2,12 @@
 -- Matchday Manager - Players Table
 -- ============================================================
 
+SET NAMES utf8mb4;
+
 CREATE TABLE IF NOT EXISTS tb_players (
   id VARCHAR(32) PRIMARY KEY,
   club_id VARCHAR(32) NOT NULL,
-  name VARCHAR(100) NOT NULL,
+  name VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   nationality VARCHAR(64) NOT NULL,
   nationality_iso VARCHAR(8) NOT NULL,
   primary_position VARCHAR(16) NOT NULL,
