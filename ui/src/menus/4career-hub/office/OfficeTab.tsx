@@ -50,10 +50,16 @@ interface OfficeTabProps {
   leagueTeams?: string[];
   backgroundLeagueRosters: BackgroundLeagueRoster[];
   cupTeamRoster: CupDrawTeamRosterEntry[];
+  europeanTeamRoster: CupDrawTeamRosterEntry[];
+  isSecondSeason: boolean;
   currentDate?: string;
   endOfSeasonDate?: string;
   onDateChange?: (date: string) => void;
-  cupDrawTarget?: { competitionId: CupCompetitionId; roundNumber: number } | null;
+  cupDrawTarget?: {
+    competitionId: CupCompetitionId;
+    roundNumber: number;
+    cupName?: string;
+  } | null;
   cupScheduleTarget?: CupScheduleSelection | null;
   onOpenCupSchedule?: (selection: CupScheduleSelection) => void;
   onCloseCupDraw?: () => void;
@@ -68,6 +74,8 @@ export function OfficeTab({
   leagueTeams,
   backgroundLeagueRosters,
   cupTeamRoster,
+  europeanTeamRoster,
+  isSecondSeason,
   currentDate,
   endOfSeasonDate,
   onDateChange,
@@ -122,9 +130,24 @@ export function OfficeTab({
             key={`${cupDrawTarget.competitionId}-${cupDrawTarget.roundNumber}`}
             initialCupId={cupDrawTarget.competitionId}
             initialRoundNumber={cupDrawTarget.roundNumber}
-            cupName={team?.cup_competitions?.split(/[|,]/).find((cup) => !/champions|europa|conference|continental|ucl|uel/i.test(cup))?.trim()}
+            cupName={
+              cupDrawTarget.cupName ??
+              team?.cup_competitions
+                ?.split(/[|,]/)
+                .find(
+                  (cup) =>
+                    !/champions|europa|conference|continental|ucl|uel/i.test(
+                      cup
+                    )
+                )
+                ?.trim()
+            }
             userClubName={team?.club_name}
-            teamRoster={cupTeamRoster}
+            teamRoster={
+              cupDrawTarget.competitionId === "ucl_qualifying"
+                ? europeanTeamRoster
+                : cupTeamRoster
+            }
             onSelectMatch={onOpenCupSchedule}
           />
         )}
@@ -135,6 +158,8 @@ export function OfficeTab({
             leagueTeams={leagueTeams}
             backgroundLeagueRosters={backgroundLeagueRosters}
             cupTeamRoster={cupTeamRoster}
+            europeanTeamRoster={europeanTeamRoster}
+            isSecondSeason={isSecondSeason}
             currentDate={currentDate}
             endOfSeasonDate={endOfSeasonDate}
             onDateChange={onDateChange}

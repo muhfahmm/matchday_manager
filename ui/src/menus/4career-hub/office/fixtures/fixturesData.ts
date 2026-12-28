@@ -4,30 +4,44 @@ import {
   resetLeagueTable,
   resetLeagueStandings,
   getLeagueStandings,
+  recordContinentalMatchToStandings,
 } from "../standings/standingsData";
 import { PROMOTION_RELEGATION_RULES } from "../../../../competitionLogic/england/promotionRelegationRules";
 import {
   EFL_CUP_RULES,
   FA_CUP_RULES,
   getDomesticCupRules,
+  getEuropeanQualificationRules,
   type CupCompetitionId,
 } from "../../../../competitionLogic/england/rulesLogic";
 import {
+  getEuropeanMatchdayDateWindow,
   getEuropeanCompetitionId,
-  getEuropeanScheduleSlot,
+  getEuropeanMatchScheduleSlot,
 } from "../../../../competitionLogic/europe/europeanScheduleLogic";
+import {
+  getEuropeanLeaguePhaseFixtureId,
+  getEuropeanLeaguePhaseOpponents,
+  getEuropeanLeaguePhaseRoundMatches,
+  getEuropeanLeaguePhaseScore,
+  type EuropeanLeaguePhaseCompetition,
+} from "../../../../competitionLogic/europe/europeanLeaguePhaseLogic";
 import {
   CUP_DRAW_UPDATED_EVENT,
   clearCupDrawAutoSkipCompetitions,
   clearStoredCupDraws,
   getStoredCupDraw,
+  getCupRoundParticipants,
   recordStoredCupDrawWinner,
   type CupDrawMatch,
+  type CupDrawTeamRosterEntry,
 } from "../cup_draw/cupDrawLogic";
 import {
   getCupMatchFixtureDate,
   getCupRoundDrawDate,
   getCupRoundFixtureDates,
+  getCupRoundLegCount,
+  getSeasonStartYear,
 } from "./cupSchedule";
 export {
   getCupMatchFixtureDate,
@@ -65,6 +79,7 @@ export interface FixtureItem {
   cupId?: CupCompetitionId;
   cupRoundNumber?: number;
   cupLeg?: 1 | 2;
+  europeanFixtureKey?: string;
   playoffRound?: PlayoffRound;
   playoffMatchNumber?: number;
   playoffWinner?: string;
@@ -712,7 +727,8 @@ export function generateLeagueFixtures(
   homeStadium?: string,
   teams: string[] = DEFAULT_EPL_TEAMS,
   seasonYear = 2026,
-  europeanQualification?: EuropeanQualification
+  europeanQualification?: EuropeanQualification,
+  europeanTeams: CupDrawTeamRosterEntry[] = []
 ): FixtureItem[] {
   const opponents = seededShuffle(
     teams.filter(
@@ -768,6 +784,23 @@ export function generateLeagueFixtures(
     .filter(Boolean);
   const hasCompetition = (pattern: RegExp) =>
     cups.some((cup) => pattern.test(cup));
+  const isUclQualificationParticipant =
+    europeanTeams.length > 0 &&
+    getCupRoundParticipants(
+      "ucl_qualifying",
+      1,
+      europeanTeams
+    ).some(
+      (club) =>
+        normalizeFixtureClubName(club) ===
+        normalizeFixtureClubName(clubName)
+    );
+  if (
+    isUclQualificationParticipant &&
+    !hasCompetition(/qualification/i)
+  ) {
+    cups.push("UEFA Champions League Qualification");
+  }
   if (europeanQualification?.ucl && !hasCompetition(/champions|ucl/i)) {
     cups.push("Champions League");
   }
@@ -779,19 +812,111 @@ export function generateLeagueFixtures(
   }
 
   cups.forEach((cupName, cIdx) => {
+    const isUclQualifying =
+      /champions league qualification/i.test(cupName);
+    if (isUclQualifying) {
+      const rules = getEuropeanQualificationRules(europeanTeams.length);
+      for (const round of rules.rounds) {
+        const drawnMatches = getStoredCupDraw(
+          "ucl_qualifying",
+          round.round
+        );
+        const matchIndex = drawnMatches.findIndex(
+          (match) =>
+            !match.isBye &&
+            (normalizeFixtureClubName(match.home) ===
+              normalizeFixtureClubName(clubName) ||
+              normalizeFixtureClubName(match.away) ===
+                normalizeFixtureClubName(clubName))
+        );
+        if (matchIndex < 0) continue;
+        const match = drawnMatches[matchIndex];
+        const legs = Array.from(
+          { length: getCupRoundLegCount("ucl_qualifying", round.round) },
+          (_, index) => (index + 1) as 1 | 2
+        );
+        for (const leg of legs) {
+          const isSecondLeg = leg === 2;
+          const homeTeam = isSecondLeg ? match.away : match.home;
+          const awayTeam = isSecondLeg ? match.home : match.away;
+          const isHome =
+            normalizeFixtureClubName(homeTeam) ===
+            normalizeFixtureClubName(clubName);
+          const opponent = isHome ? awayTeam : homeTeam;
+          const fixtureId =
+            isSecondLeg ? `${match.id}-leg2` : match.id;
+          const recorded = playedResults.get(fixtureId);
+          const storedLegScore =
+            isSecondLeg
+              ? match.secondLegScore
+              : match.firstLegScore;
+          allFixtures.push({
+            id: fixtureId,
+            date: getCupMatchFixtureDate(
+              "ucl_qualifying",
+              round.round,
+              matchIndex,
+              leg,
+              seasonYear
+            ),
+            time: "21:00",
+            timezone: "Europe",
+            comp: "continental",
+            compName: cupName,
+            round: `${round.name} · Leg ${leg}`,
+            homeTeam,
+            awayTeam,
+            isHome,
+            opponent,
+            opponentPos: 1,
+            venue: isHome
+              ? homeStadium ??
+                CLUB_STADIUMS[clubName] ??
+                `${clubName} Stadium`
+              : CLUB_STADIUMS[opponent] ?? `${opponent} Stadium`,
+            status: recorded || storedLegScore ? "played" : "upcoming",
+            score: recorded?.score ?? storedLegScore,
+            result: recorded?.result,
+            restDays: 3,
+            daysFromNow: 0,
+            badges: ["UCL", "TV"],
+            weather: "Clear 15°C",
+            cupId: "ucl_qualifying",
+            cupRoundNumber: round.round,
+            cupLeg: leg,
+          });
+        }
+      }
+      return;
+    }
     const europeanCompetitionId = getEuropeanCompetitionId(cupName);
     const isContinental = Boolean(europeanCompetitionId);
     if (isContinental) {
       const roundsCount = 8;
+      const leaguePhaseCompetition =
+        europeanCompetitionId as EuropeanLeaguePhaseCompetition;
+      const leaguePhaseOpponents =
+        getEuropeanLeaguePhaseOpponents(
+          leaguePhaseCompetition,
+          clubName,
+          europeanTeams
+        );
+      if (leaguePhaseOpponents.length !== 8) {
+        return;
+      }
       for (let r = 0; r < roundsCount; r++) {
-        const schedule = getEuropeanScheduleSlot(
+        const leaguePhaseOpponent = leaguePhaseOpponents[r];
+        const opp = leaguePhaseOpponent.club;
+        const isHome = leaguePhaseOpponent.isHome;
+        const homeTeam = isHome ? clubName : opp;
+        const awayTeam = isHome ? opp : clubName;
+        const schedule = getEuropeanMatchScheduleSlot(
           europeanCompetitionId!,
           r + 1,
           seasonYear,
-          clubName
+          homeTeam,
+          awayTeam
         );
-        const opp = opponents[(r * 4 + cIdx * 3) % opponents.length] ?? "Arsenal";
-        const isHome = (r + cIdx) % 2 === 0;
         allFixtures.push({
           id: `fix-cup-${cIdx}-${r + 1}`,
           date: schedule.date,
@@ -800,8 +925,8 @@ export function generateLeagueFixtures(
           comp: "continental",
           compName: cupName,
           round: `MD ${r + 1}`,
-          homeTeam: isHome ? clubName : opp,
-          awayTeam: isHome ? opp : clubName,
+          homeTeam,
+          awayTeam,
           isHome,
           opponent: opp,
           opponentPos: ((r + 2) % opponents.length) + 1,
@@ -813,6 +938,12 @@ export function generateLeagueFixtures(
           daysFromNow: 30 + r * 28,
           badges: [europeanCompetitionId!.toUpperCase(), "TV"],
           weather: "Clear 15°C",
+          europeanFixtureKey: getEuropeanLeaguePhaseFixtureId(
+            leaguePhaseCompetition,
+            r + 1,
+            homeTeam,
+            awayTeam
+          ),
         });
       }
       return;
@@ -992,6 +1123,8 @@ const STORAGE_KEY = "matchday_played_results";
 interface RecordedFixtureResult {
   score: string;
   result: "W" | "D" | "L";
+  comp?: FixtureComp;
+  continentalCompetition?: EuropeanLeaguePhaseCompetition;
   homeClub?: string;
   awayClub?: string;
   homeScore?: number;
@@ -1019,6 +1152,84 @@ export function getRecordedFixtureResult(
   fixtureId: string
 ): RecordedFixtureResult | undefined {
   return playedResults.get(fixtureId);
+}
+
+export interface RecordedStandingsMatch {
+  competition: "ucl" | "uel" | "uecl" | "league";
+  home: string;
+  away: string;
+  homeScore: number;
+  awayScore: number;
+}
+
+export function getRecordedLeagueResults(
+  teams: string[]
+): RecordedStandingsMatch[] {
+  const teamNames = new Set(teams.map(normalizeFixtureClubName));
+  return Array.from(playedResults.entries()).flatMap(([id, result]) => {
+    if (
+      result.comp !== "league" &&
+      !(result.comp === undefined && /^(fix-lg-|other-)/.test(id))
+    ) {
+      return [];
+    }
+    if (
+      !result.homeClub ||
+      !result.awayClub ||
+      !teamNames.has(normalizeFixtureClubName(result.homeClub)) ||
+      !teamNames.has(normalizeFixtureClubName(result.awayClub))
+    ) {
+      return [];
+    }
+    const scores = getStoredFixtureScores(result);
+    return scores
+      ? [{
+          competition: "league" as const,
+          home: result.homeClub,
+          away: result.awayClub,
+          ...scores,
+        }]
+      : [];
+  });
+}
+
+export function getRecordedContinentalResults(
+  competition: EuropeanLeaguePhaseCompetition
+): RecordedStandingsMatch[] {
+  return Array.from(playedResults.values()).flatMap((result) => {
+    if (
+      result.comp !== "continental" ||
+      result.continentalCompetition !== competition ||
+      !result.homeClub ||
+      !result.awayClub
+    ) {
+      return [];
+    }
+    const scores = getStoredFixtureScores(result);
+    return scores
+      ? [{
+          competition,
+          home: result.homeClub,
+          away: result.awayClub,
+          ...scores,
+        }]
+      : [];
+  });
+}
+
+function getStoredFixtureScores(
+  result: RecordedFixtureResult
+): { homeScore: number; awayScore: number } | undefined {
+  if (
+    result.homeScore !== undefined &&
+    result.awayScore !== undefined
+  ) {
+    return { homeScore: result.homeScore, awayScore: result.awayScore };
+  }
+  const score = /^(\d+)-(\d+)/.exec(result.score);
+  return score
+    ? { homeScore: Number(score[1]), awayScore: Number(score[2]) }
+    : undefined;
 }
 
 export function resetCareerMatchData(): void {
@@ -1051,6 +1262,8 @@ export function recordFixtureResult(
     homeClub?: string;
     awayClub?: string;
     cupId?: CupCompetitionId;
+    continentalCompetition?: EuropeanLeaguePhaseCompetition;
+    continentalFixtureKey?: string;
     notify?: boolean;
   }
 ): void {
@@ -1091,6 +1304,8 @@ export function recordFixtureResult(
   playedResults.set(fixtureId, {
     score,
     result,
+    comp: meta?.comp,
+    continentalCompetition: meta?.continentalCompetition,
     homeClub: meta?.homeClub,
     awayClub: meta?.awayClub,
     homeScore,
@@ -1123,7 +1338,141 @@ export function recordFixtureResult(
       score,
       shootout
     );
+  } else if (
+    meta?.comp === "continental" &&
+    meta.continentalCompetition &&
+    meta.homeClub &&
+    meta.awayClub
+  ) {
+    recordContinentalMatchToStandings(
+      meta.continentalCompetition,
+      meta.homeClub,
+      meta.awayClub,
+      homeScore,
+      awayScore,
+      meta.continentalFixtureKey ?? fixtureId
+    );
+    if (meta.notify !== false) notifyLeagueStandingsUpdated();
   }
+}
+
+export function syncEuropeanMatchesThroughDate(
+  currentDate: string,
+  userClubName: string,
+  europeanTeams: CupDrawTeamRosterEntry[],
+  userFixtures: FixtureItem[],
+  includeCurrentDate = false
+): boolean {
+  let updatedAny = false;
+  const seasonYear = getSeasonStartYear(currentDate);
+  const competitions: EuropeanLeaguePhaseCompetition[] = [
+    "ucl",
+    "uel",
+    "uecl",
+  ];
+
+  for (const competition of competitions) {
+    for (let matchday = 1; matchday <= 8; matchday += 1) {
+      const dateWindow = getEuropeanMatchdayDateWindow(
+        competition,
+        matchday,
+        seasonYear
+      );
+      if (!dateWindow || dateWindow.earliest > currentDate) continue;
+
+      const matches = getEuropeanLeaguePhaseRoundMatches(
+        competition,
+        matchday,
+        europeanTeams
+      );
+      for (const match of matches) {
+        const fixtureDate = getEuropeanMatchScheduleSlot(
+          competition,
+          matchday,
+          seasonYear,
+          match.home,
+          match.away
+        ).date;
+        const fixtureId = getEuropeanLeaguePhaseFixtureId(
+          competition,
+          matchday,
+          match.home,
+          match.away
+        );
+        if (
+          fixtureDate > currentDate ||
+          (fixtureDate === currentDate && !includeCurrentDate)
+        ) {
+          continue;
+        }
+
+        const includesUserClub =
+          normalizeFixtureClubName(match.home) ===
+            normalizeFixtureClubName(userClubName) ||
+          normalizeFixtureClubName(match.away) ===
+            normalizeFixtureClubName(userClubName);
+        const userFixture = includesUserClub
+          ? userFixtures.find(
+              (fixture) => fixture.europeanFixtureKey === fixtureId
+            )
+          : undefined;
+        const resultId = userFixture?.id ?? fixtureId;
+        const storedResult = playedResults.get(resultId);
+        const parsedStoredScore = storedResult
+          ? /^(\d+)-(\d+)/.exec(storedResult.score)
+          : null;
+        const storedScore =
+          storedResult &&
+          (storedResult.homeScore !== undefined &&
+          storedResult.awayScore !== undefined
+            ? {
+                homeScore: storedResult.homeScore,
+                awayScore: storedResult.awayScore,
+              }
+            : parsedStoredScore
+              ? {
+                  homeScore: Number(parsedStoredScore[1]),
+                  awayScore: Number(parsedStoredScore[2]),
+                }
+              : undefined);
+        const score =
+          storedScore ??
+          getEuropeanLeaguePhaseScore(fixtureDate, match.home, match.away);
+        const statsUpdated = recordContinentalMatchToStandings(
+          competition,
+          match.home,
+          match.away,
+          score.homeScore,
+          score.awayScore,
+          fixtureId
+        );
+        if (!storedResult) {
+          recordFixtureResult(
+            resultId,
+            score.homeScore,
+            score.awayScore,
+            userFixture
+              ? userFixture.isHome
+              : true,
+            undefined,
+            {
+              comp: "continental",
+              continentalCompetition: competition,
+              continentalFixtureKey: fixtureId,
+              homeClub: match.home,
+              awayClub: match.away,
+              notify: false,
+            }
+          );
+          updatedAny = true;
+        }
+        updatedAny ||= statsUpdated;
+      }
+    }
+  }
+
+  if (updatedAny) notifyLeagueStandingsUpdated();
+  return updatedAny;
 }
 
 function simulatePlayoffFixture(fixture: FixtureItem): void {

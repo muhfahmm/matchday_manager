@@ -24,7 +24,8 @@ export function SkipToDateModal({
   const firstDrawEvent = drawEvents[0];
   const dictionary = t as unknown as Record<string, string>;
   const drawRoundName = firstDrawEvent
-    ? firstDrawEvent.competitionId === "domestic_cup"
+    ? firstDrawEvent.competitionId === "domestic_cup" ||
+      firstDrawEvent.competitionId === "ucl_qualifying"
       ? firstDrawEvent.roundName
       : dictionary[
           `${firstDrawEvent.competitionId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${firstDrawEvent.roundNumber}`

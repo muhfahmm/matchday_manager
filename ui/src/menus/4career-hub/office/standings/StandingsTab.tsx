@@ -3,15 +3,18 @@ import { useTranslation } from "../../../../i18n/useTranslation";
 import {
   LEAGUE_STANDINGS_UPDATED_EVENT,
   getLeagueStandings,
-  getContinentalStandings,
   type ContinentalCompetitionTeam,
   type BracketRound,
+  type StandingRow,
 } from "./standingsData";
 import {
   getCupMatchFixtureDate,
   getLeaguePlayoffFixtures,
   getSeasonStartYear,
+  getSeasonEndDate,
   getRecordedFixtureResult,
+  getRecordedLeagueResults,
+  getRecordedContinentalResults,
   PLAYOFF_FIXTURES_UPDATED_EVENT,
   type FixtureItem,
 } from "../fixtures/fixturesData";
@@ -34,6 +37,7 @@ import {
   calculateEuropeanSlotAllocation,
   getEuropeanAssociationProfile,
 } from "../../../../competitionLogic/europe/europeanSlotsLogic";
+import { calculateStandings } from "../../../../backend/rustBackend";
 
 type StandingsSubTab = "league" | "ucl" | "uel" | "uecl" | "cup";
 
@@ -109,6 +113,16 @@ export function StandingsTab({
   >(null);
   const [leagueStandingsVersion, setLeagueStandingsVersion] = useState(0);
   const [playoffVersion, setPlayoffVersion] = useState(0);
+  const [backendLeagueRows, setBackendLeagueRows] = useState<
+    StandingRow[] | null
+  >(null);
+  const [backendContinentalRows, setBackendContinentalRows] = useState<
+    Partial<Record<"ucl" | "uel" | "uecl", StandingRow[]>> | null
+  >(null);
+  const [backendStandingsLoading, setBackendStandingsLoading] = useState(true);
+  const [backendStandingsError, setBackendStandingsError] = useState<
+    string | null
+  >(null);
   const [seasonMovements, setSeasonMovements] = useState<
     {
       club_name: string;
@@ -263,6 +277,9 @@ export function StandingsTab({
   );
   const matchdayOneComplete =
     leagueRows.length > 0 && leagueRows.every((row) => row.played >= 1);
+  const seasonComplete =
+    currentDate >=
+    getSeasonEndDate(getSeasonStartYear(currentDate));
   const promotedClubs = matchdayOneComplete
     ? new Set<string>()
     : new Set(
@@ -336,7 +353,7 @@ export function StandingsTab({
   ]);
   const europeanCompetitionTeams = useMemo(
     () =>
-      matchdayOneComplete
+      seasonComplete
         ? leagueRows.map((row) => ({
             club_name: row.club,
             ucl: europeanAllocation.ucl.includes(row.club),
@@ -344,20 +361,91 @@ export function StandingsTab({
             uecl: europeanAllocation.uecl.includes(row.club),
           }))
         : competitionTeams,
-    [competitionTeams, europeanAllocation, leagueRows, matchdayOneComplete]
+    [competitionTeams, europeanAllocation, leagueRows, seasonComplete]
   );
-  const uclRows = useMemo(
-    () => getContinentalStandings("ucl", europeanCompetitionTeams),
-    [europeanCompetitionTeams]
-  );
-  const uelRows = useMemo(
-    () => getContinentalStandings("uel", europeanCompetitionTeams),
-    [europeanCompetitionTeams]
-  );
-  const ueclRows = useMemo(
-    () => getContinentalStandings("uecl", europeanCompetitionTeams),
-    [europeanCompetitionTeams]
-  );
+  useEffect(() => {
+    let active = true;
+    setBackendStandingsLoading(true);
+    setBackendStandingsError(null);
+    const zonesByPosition: Record<number, string> = {};
+    for (const row of leagueRows) {
+      if (row.zone) zonesByPosition[row.pos] = row.zone;
+    }
+
+    const leagueNames = activeDivision?.teams ?? [];
+    const leagueMatches = getRecordedLeagueResults(leagueNames).map(
+      ({ home, away, homeScore, awayScore }) => ({
+        home,
+        away,
+        homeScore,
+        awayScore,
+      })
+    );
+    const calculateLeague = calculateStandings({
+      teams: leagueNames,
+      matches: leagueMatches,
+      zonesByPosition,
+    });
+    const competitions = ["ucl", "uel", "uecl"] as const;
+    const calculateContinental = Promise.all(
+      competitions.map((competition) => {
+        const teams = europeanCompetitionTeams
+          .filter((entry) => entry[competition])
+          .map((entry) => entry.club_name);
+        const teamNames = new Set(teams.map((club) => club.toLowerCase()));
+        return calculateStandings({
+          teams,
+          matches: getRecordedContinentalResults(competition)
+            .filter(
+              (match) =>
+                teamNames.has(match.home.toLowerCase()) &&
+                teamNames.has(match.away.toLowerCase())
+            )
+            .map(
+              ({ home, away, homeScore, awayScore }) => ({
+                home,
+                away,
+                homeScore,
+                awayScore,
+              })
+            ),
+          defaultZone: competition,
+        });
+      })
+    );
+
+    Promise.all([calculateLeague, calculateContinental])
+      .then(([leagueResults, continentalResults]) => {
+        if (!active) return;
+        setBackendLeagueRows(leagueResults);
+        setBackendContinentalRows({
+          ucl: continentalResults[0],
+          uel: continentalResults[1],
+          uecl: continentalResults[2],
+        });
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        console.error("Could not calculate standings in Rust.", error);
+        setBackendStandingsError(
+          error instanceof Error
+            ? error.message
+            : "Rust could not calculate competition standings."
+        );
+      })
+      .finally(() => {
+        if (active) setBackendStandingsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    activeDivision,
+    europeanCompetitionTeams,
+    leagueRows,
+    leagueStandingsVersion,
+  ]);
   const activeCupName = subTab.startsWith("cup:") ? subTab.slice(4) : "FA Cup";
   const cupId: CupCompetitionId =
     /carabao|efl/i.test(activeCupName)
@@ -534,13 +622,25 @@ export function StandingsTab({
               `No ${selectedCountry} league teams were found in the database.`}
           </p>
         )}
+        {subTab === "league" && backendStandingsLoading && (
+          <p className="py-6 text-center text-sm text-ink-muted" role="status">
+            Processing standings with the Rust backend…
+          </p>
+        )}
+        {subTab === "league" && backendStandingsError && (
+          <p className="py-6 text-center text-sm text-red-300" role="alert">
+            {backendStandingsError}
+          </p>
+        )}
         {subTab === "league" && !teamsLoading && !teamsError && activeDivision && (
-          <StandingsTable
-            rows={leagueRows}
-            userClubName={userClubName}
-            promotedClubs={promotedClubs}
-            relegatedClubs={relegatedClubs}
-          />
+          backendLeagueRows && !backendStandingsLoading && !backendStandingsError ? (
+            <StandingsTable
+              rows={backendLeagueRows}
+              userClubName={userClubName}
+              promotedClubs={promotedClubs}
+              relegatedClubs={relegatedClubs}
+            />
+          ) : null
         )}
         {subTab === "playoff" && movementRules && (
           <PromotionPlayoffPage
@@ -567,26 +667,57 @@ export function StandingsTab({
               {teamsError ?? competitionTeamsError}
             </p>
           )}
+        {["ucl", "uel", "uecl"].includes(subTab) &&
+          !teamsLoading &&
+          !competitionTeamsLoading &&
+          !teamsError &&
+          !competitionTeamsError &&
+          backendStandingsLoading && (
+            <p className="py-6 text-center text-sm text-ink-muted" role="status">
+              Processing standings with the Rust backend…
+            </p>
+          )}
+        {["ucl", "uel", "uecl"].includes(subTab) &&
+          backendStandingsError && (
+            <p className="py-6 text-center text-sm text-red-300" role="alert">
+              {backendStandingsError}
+            </p>
+          )}
         {subTab === "ucl" &&
           !teamsLoading &&
           !competitionTeamsLoading &&
           !teamsError &&
           !competitionTeamsError && (
-            <StandingsTable rows={uclRows} userClubName={userClubName} />
+            backendContinentalRows?.ucl && !backendStandingsLoading ? (
+              <StandingsTable
+                rows={backendContinentalRows.ucl}
+                userClubName={userClubName}
+              />
+            ) : null
           )}
         {subTab === "uel" &&
           !teamsLoading &&
           !competitionTeamsLoading &&
           !teamsError &&
           !competitionTeamsError && (
-            <StandingsTable rows={uelRows} userClubName={userClubName} />
+            backendContinentalRows?.uel && !backendStandingsLoading ? (
+              <StandingsTable
+                rows={backendContinentalRows.uel}
+                userClubName={userClubName}
+              />
+            ) : null
           )}
         {subTab === "uecl" &&
           !teamsLoading &&
           !competitionTeamsLoading &&
           !teamsError &&
           !competitionTeamsError && (
-            <StandingsTable rows={ueclRows} userClubName={userClubName} />
+            backendContinentalRows?.uecl && !backendStandingsLoading ? (
+              <StandingsTable
+                rows={backendContinentalRows.uecl}
+                userClubName={userClubName}
+              />
+            ) : null
           )}
         {subTab.startsWith("cup:") && (
           <CupBracketView

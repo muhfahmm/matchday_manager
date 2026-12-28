@@ -6,5 +6,6 @@ members = [
     "crates/world-sim",
     "crates/persistence",
     "crates/cli-tools",
+    "backend",
     "app-tauri",
 ]

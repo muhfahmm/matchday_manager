@@ -118,6 +118,46 @@ function sortTeams(teams: TeamOption[]): TeamOption[] {
 declare global {
   interface Window {
     matchdayApi?: {
+      processCalendar: <T>(input: {
+        currentDate: string;
+        fixtures: T[];
+      }) => Promise<T[]>;
+      calculateStandings: (input: {
+        teams: string[];
+        matches: {
+          home: string;
+          away: string;
+          homeScore: number;
+          awayScore: number;
+        }[];
+        zonesByPosition?: Record<number, string>;
+        defaultZone?:
+          | "ucl"
+          | "uel"
+          | "uecl"
+          | "promotion"
+          | "promotion_playoff"
+          | "relegation";
+      }) => Promise<{
+        pos: number;
+        club: string;
+        played: number;
+        won: number;
+        drawn: number;
+        lost: number;
+        gf: number;
+        ga: number;
+        gd: number;
+        pts: number;
+        form: ("W" | "D" | "L")[];
+        zone?:
+          | "ucl"
+          | "uel"
+          | "uecl"
+          | "promotion"
+          | "promotion_playoff"
+          | "relegation";
+      }[]>;
       getTeams: () => Promise<TeamOption[]>;
       getContinentalTeams: () => Promise<
         {

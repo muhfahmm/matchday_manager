@@ -1,6 +1,10 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("matchdayApi", {
+  processCalendar: (input) =>
+    ipcRenderer.invoke("backend:processCalendar", input),
+  calculateStandings: (input) =>
+    ipcRenderer.invoke("backend:calculateStandings", input),
   getTeams: () => ipcRenderer.invoke("db:getTeams"),
   getContinentalTeams: () => ipcRenderer.invoke("db:getContinentalTeams"),
   getPlayersByClub: (clubId) => ipcRenderer.invoke("db:getPlayersByClub", clubId),

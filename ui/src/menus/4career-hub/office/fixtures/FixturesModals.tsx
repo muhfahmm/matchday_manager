@@ -1,6 +1,35 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
-import { getOtherMatchesForDate, type FixtureItem } from "./fixturesData";
+import {
+  getOtherMatchesForDate,
+  getSeasonStartYear,
+  getRecordedFixtureResult,
+  type FixtureItem,
+} from "./fixturesData";
+import {
+  getEuropeanCompetitionId,
+  getEuropeanMatchScheduleSlot,
+} from "../../../../competitionLogic/europe/europeanScheduleLogic";
+import {
+  getEuropeanLeaguePhaseScore,
+  getEuropeanLeaguePhaseRoundMatches,
+  type EuropeanLeaguePhaseCompetition,
+} from "../../../../competitionLogic/europe/europeanLeaguePhaseLogic";
+import {
+  getStoredCupDraw,
+  type CupDrawTeamRosterEntry,
+} from "../cup_draw/cupDrawLogic";
+import {
+  EFL_CUP_RULES,
+  FA_CUP_RULES,
+  getDomesticCupRules,
+  getEuropeanQualificationRules,
+  type CupCompetitionId,
+} from "../../../../competitionLogic/england/rulesLogic";
+import { getCupMatchFixtureDate } from "./cupSchedule";
+import { normalizeFixtureClubName } from "./fixturesData";
+import { UserClubMarker } from "../UserClubMarker";
+import { processCalendar } from "../../../../backend/rustBackend";
 
 function OtherMatchesSection({ fixture }: { fixture: FixtureItem }) {
   if (fixture.comp !== "league") return null;
@@ -53,10 +82,59 @@ function getCompetitionShortName(name: string): string {
   return name;
 }
 
+function getCupCompetitionId(
+  name: string
+): CupCompetitionId | undefined {
+  if (/premier league/i.test(name)) return undefined;
+  if (/fa cup/i.test(name)) return "fa_cup";
+  if (/carabao|efl cup/i.test(name)) return "efl_cup";
+  if (/qualification/i.test(name)) return "ucl_qualifying";
+  if (/champions|europa|conference|ucl|uel|uecl/i.test(name)) {
+    return undefined;
+  }
+  return "domestic_cup";
+}
+
+function getScheduledScore(
+  date: string,
+  home: string,
+  away: string,
+  currentDate: string,
+  fixtureId?: string,
+  fallbackScore?: string
+): string | undefined {
+  if (fixtureId) {
+    const recorded = getRecordedFixtureResult(fixtureId)?.score;
+    if (recorded) return recorded;
+  }
+  if (fallbackScore) return fallbackScore;
+  if (date >= currentDate) return undefined;
+  let seed = 2166136261;
+  for (const character of `${date}-${home}-${away}`) {
+    seed = Math.imul(seed ^ character.charCodeAt(0), 16777619) >>> 0;
+  }
+  let homeScore = seed % 4;
+  let awayScore = (seed >>> 8) % 4;
+  if (homeScore === awayScore) {
+    awayScore = (awayScore + 1) % 4;
+  }
+  return `${homeScore}-${awayScore}`;
+}
+
 interface FixtureModalProps {
   fixture: FixtureItem;
   onClose: () => void;
   onJumpToTactics?: (fixture: FixtureItem) => void;
+}
+
+interface ScheduleMatchItem {
+  id: string;
+  date: string;
+  home: string;
+  away: string;
+  time: string;
+  score?: string;
+  isUser?: boolean;
 }
 
 export function FixtureBriefingModal({
@@ -170,11 +248,21 @@ export function MatchReportModal({ fixture, onClose }: FixtureModalProps) {
   );
 }
 
-export function MatchweeksModal({
+export function MatchweeksView({
   fixtures,
+  europeanTeams = [],
+  seasonYear,
+  userClubName,
+  currentDate,
+  domesticTeamCount = 18,
   onClose,
 }: {
   fixtures: FixtureItem[];
+  europeanTeams?: CupDrawTeamRosterEntry[];
+  seasonYear?: number;
+  userClubName?: string;
+  currentDate?: string;
+  domesticTeamCount?: number;
   onClose: () => void;
 }) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
@@ -208,7 +296,7 @@ export function MatchweeksModal({
         .sort((a, b) => a.date.localeCompare(b.date)),
     [activeCompetition, fixtures]
   );
-  const scheduleGroups = useMemo(() => {
+  const fixtureScheduleGroups = useMemo(() => {
     const grouped = new Map<string, FixtureItem[]>();
     for (const fixture of competitionFixtures) {
       const roundKey = fixture.round.replace(/ · Leg [12]$/, "");
@@ -218,31 +306,268 @@ export function MatchweeksModal({
     }
     return Array.from(grouped, ([round, items]) => ({ round, items }));
   }, [competitionFixtures]);
+  const cupCompetitionId =
+    activeCompetition && getCupCompetitionId(activeCompetition);
+  const cupRoundRules = useMemo(() => {
+    if (
+      !cupCompetitionId ||
+      competitionFixtures[0]?.comp === "league"
+    ) {
+      return [];
+    }
+    if (cupCompetitionId === "fa_cup") return FA_CUP_RULES.rounds;
+    if (cupCompetitionId === "efl_cup") return EFL_CUP_RULES.rounds;
+    if (cupCompetitionId === "ucl_qualifying") {
+      return getEuropeanQualificationRules(58).rounds;
+    }
+    return getDomesticCupRules(
+      activeCompetition,
+      domesticTeamCount
+    ).rounds;
+  }, [
+    activeCompetition,
+    cupCompetitionId,
+    domesticTeamCount,
+    competitionFixtures,
+  ]);
+  const scheduleGroups = useMemo(() => {
+    if (cupRoundRules.length === 0) return fixtureScheduleGroups;
+    return cupRoundRules.map((round) => ({
+      round: round.name,
+      items:
+        fixtureScheduleGroups.find(
+          (group) =>
+            group.round.replace(/ · Leg [12]$/, "") === round.name
+        )?.items ?? [],
+    }));
+  }, [cupRoundRules, fixtureScheduleGroups]);
   const selectedGroup = scheduleGroups[selectedIdx];
   const current = selectedGroup?.items[0];
   const isLeagueSchedule = current?.comp === "league";
+  const europeanCompetitionId =
+    activeCompetition && getEuropeanCompetitionId(activeCompetition);
+  const isEuropeanLeaguePhase =
+    Boolean(europeanCompetitionId) && !/qualification/i.test(activeCompetition);
+  const europeanRoundMatches = useMemo(() => {
+    if (
+      !europeanCompetitionId ||
+      isLeagueSchedule ||
+      /qualification/i.test(activeCompetition)
+    ) {
+      return [];
+    }
+    const roundSeasonYear =
+      seasonYear ??
+      (current ? getSeasonStartYear(current.date) : 2026);
+    return getEuropeanLeaguePhaseRoundMatches(
+      europeanCompetitionId as EuropeanLeaguePhaseCompetition,
+      selectedIdx + 1,
+      europeanTeams
+    ).map((match) => {
+      const schedule = getEuropeanMatchScheduleSlot(
+        europeanCompetitionId,
+        selectedIdx + 1,
+        roundSeasonYear,
+        match.home,
+        match.away
+      );
+      const matchingFixture = selectedGroup?.items.find(
+        (fixture) =>
+          [fixture.homeTeam, fixture.awayTeam]
+            .map(normalizeFixtureClubName)
+            .sort()
+            .join("__") ===
+          [match.home, match.away]
+            .map(normalizeFixtureClubName)
+            .sort()
+            .join("__")
+      );
+      const fallbackResult =
+        schedule.date < (currentDate ?? "2026-07-01")
+          ? getEuropeanLeaguePhaseScore(
+              schedule.date,
+              match.home,
+              match.away
+            )
+          : undefined;
+      return {
+        id: `${europeanCompetitionId}-${selectedIdx + 1}-${match.home}-${match.away}`,
+        date: schedule.date,
+        home: match.home,
+        away: match.away,
+        time: schedule.time,
+        score: getScheduledScore(
+          schedule.date,
+          match.home,
+          match.away,
+          currentDate ?? "2026-07-01",
+          matchingFixture?.id,
+          fallbackResult
+            ? `${fallbackResult.homeScore}-${fallbackResult.awayScore}`
+            : undefined
+        ),
+        isUser:
+          Boolean(userClubName) &&
+          (normalizeFixtureClubName(match.home) ===
+            normalizeFixtureClubName(userClubName!) ||
+            normalizeFixtureClubName(match.away) ===
+              normalizeFixtureClubName(userClubName!)),
+      };
+    });
+  }, [
+    current,
+    selectedGroup,
+    activeCompetition,
+    europeanCompetitionId,
+    europeanTeams,
+    isLeagueSchedule,
+    seasonYear,
+    selectedIdx,
+    userClubName,
+    currentDate,
+  ]);
+  const drawRoundMatches = useMemo(() => {
+    if (!cupCompetitionId || !seasonYear) return [];
+    const storedMatches = getStoredCupDraw(
+      cupCompetitionId,
+      selectedIdx + 1
+    );
+    return storedMatches
+      .filter((match) => !match.isBye)
+      .map((match, matchIndex) => {
+        const date = getCupMatchFixtureDate(
+          cupCompetitionId,
+          selectedIdx + 1,
+          matchIndex,
+          1,
+          seasonYear
+        );
+        return {
+          id: match.id,
+          date,
+          home: match.home,
+          away: match.away,
+          time: "21:00",
+          score:
+            getScheduledScore(
+              date,
+              match.home,
+              match.away,
+              currentDate ?? "2026-07-01",
+              match.id,
+              match.score
+            ),
+          isUser:
+            Boolean(userClubName) &&
+            (normalizeFixtureClubName(match.home) ===
+              normalizeFixtureClubName(userClubName!) ||
+              normalizeFixtureClubName(match.away) ===
+                normalizeFixtureClubName(userClubName!)),
+        };
+      });
+  }, [
+    activeCompetition,
+    cupCompetitionId,
+    selectedIdx,
+    seasonYear,
+    userClubName,
+  ]);
   const userClub = current
     ? current.isHome
       ? current.homeTeam
       : current.awayTeam
     : "";
-  const others = current && isLeagueSchedule
-    ? getOtherMatchesForDate(
-        current.date,
-        userClub,
-        current.opponent,
-        selectedIdx === scheduleGroups.length - 1,
-        current.leagueTeams
-      )
-    : [];
+  const others = useMemo(
+    () =>
+      current && isLeagueSchedule
+        ? getOtherMatchesForDate(
+            current.date,
+            userClub,
+            current.opponent,
+            selectedIdx === scheduleGroups.length - 1,
+            current.leagueTeams
+          )
+        : [],
+    [current, isLeagueSchedule, scheduleGroups.length, selectedIdx, userClub]
+  );
+  const rawScheduleMatches = useMemo<ScheduleMatchItem[]>(() => {
+    if (!selectedGroup) return [];
+    const matches: ScheduleMatchItem[] = drawRoundMatches.length > 0
+      ? drawRoundMatches
+      : europeanRoundMatches.length > 0
+      ? europeanRoundMatches
+      : isLeagueSchedule
+      ? [
+          {
+            id: current!.id,
+            date: current!.date,
+            home: current!.homeTeam,
+            away: current!.awayTeam,
+            time: current!.time,
+            score:
+              current!.status === "played" ? current!.score : undefined,
+            isUser: true,
+          },
+          ...others.map((match) => ({ ...match, isUser: false })),
+        ]
+      : selectedGroup.items.map((fixture) => ({
+          id: fixture.id,
+          date: fixture.date,
+          home: fixture.homeTeam,
+          away: fixture.awayTeam,
+          time: fixture.time,
+          score:
+            getRecordedFixtureResult(fixture.id)?.score ??
+            (fixture.status === "played" ? fixture.score : undefined),
+          isUser: true,
+        }));
+    return matches.sort((a, b) => a.date.localeCompare(b.date));
+  }, [
+    current,
+    drawRoundMatches,
+    europeanRoundMatches,
+    isLeagueSchedule,
+    others,
+    selectedGroup,
+  ]);
+  const [processedScheduleMatches, setProcessedScheduleMatches] =
+    useState<ScheduleMatchItem[] | null>(null);
+  const [scheduleBackendError, setScheduleBackendError] =
+    useState<string | null>(null);
 
   useEffect(() => {
     setSelectedIdx(0);
   }, [activeCompetition]);
 
+  useEffect(() => {
+    let active = true;
+    setProcessedScheduleMatches(null);
+    setScheduleBackendError(null);
+    processCalendar({
+        currentDate: currentDate ?? "2026-07-01",
+        fixtures: rawScheduleMatches,
+      })
+      .then((matches) => {
+        if (active) setProcessedScheduleMatches(matches);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        console.error("Could not process schedule matches in Rust.", error);
+        setScheduleBackendError(
+          error instanceof Error
+            ? error.message
+            : "Rust could not process schedule matches."
+        );
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [currentDate, rawScheduleMatches]);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-      <div className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-menu border border-hairline bg-surface p-5 shadow-2xl">
+    <section className="laptop-compact-stack flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col rounded-menu border border-hairline bg-surface p-5">
         <div className="flex items-center justify-between border-b border-hairline pb-3">
           <div>
             <h4 className="text-base font-extrabold text-ink">
@@ -256,9 +581,9 @@ export function MatchweeksModal({
           <button
             type="button"
             onClick={onClose}
-            className="cursor-pointer rounded-menu border border-hairline bg-elevated px-2.5 py-1 text-xs font-semibold text-ink hover:bg-surface"
+            className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent"
           >
-            ✕
+            ← {(t as unknown as Record<string, string>).calendar ?? "Calendar"}
           </button>
         </div>
 
@@ -291,13 +616,13 @@ export function MatchweeksModal({
           </button>
           <div className="text-center">
             <div className="text-xs font-extrabold text-ink">
-              {isLeagueSchedule
+              {isLeagueSchedule || isEuropeanLeaguePhase
                 ? `${t.matchday ?? "Matchday"} ${selectedIdx + 1}`
                 : `${t.round ?? "Round"} ${selectedIdx + 1}`}
             </div>
-            {current && (
-              <div className="text-[10px] text-ink-muted">{current.compName}</div>
-            )}
+            <div className="text-[10px] text-ink-muted">
+              {current?.compName ?? activeCompetition}
+            </div>
           </div>
           <button
             type="button"
@@ -311,35 +636,18 @@ export function MatchweeksModal({
           </button>
         </div>
 
-        {selectedGroup && (() => {
-          const allMatches = isLeagueSchedule
-            ? [
-                {
-                  id: current!.id,
-                  date: current!.date,
-                  home: current!.homeTeam,
-                  away: current!.awayTeam,
-                  time: current!.time,
-                  score:
-                    current!.status === "played" ? current!.score : undefined,
-                  isUser: true,
-                },
-                ...others.map((match) => ({ ...match, isUser: false })),
-              ]
-            : selectedGroup.items.map((fixture) => ({
-                id: fixture.id,
-                date: fixture.date,
-                home: fixture.homeTeam,
-                away: fixture.awayTeam,
-                time: fixture.time,
-                score:
-                  fixture.status === "played" ? fixture.score : undefined,
-                isUser: true,
-              }));
-          allMatches.sort((a, b) => a.date.localeCompare(b.date));
-
-          const byDate = new Map<string, typeof allMatches>();
-          for (const m of allMatches) {
+        {selectedGroup && (
+          scheduleBackendError ? (
+            <p className="mt-4 text-center text-sm text-red-300" role="alert">
+              {scheduleBackendError}
+            </p>
+          ) : !processedScheduleMatches ? (
+            <p className="mt-4 text-center text-sm text-ink-muted" role="status">
+              Processing match schedule with the Rust backend…
+            </p>
+          ) : (() => {
+          const byDate = new Map<string, ScheduleMatchItem[]>();
+          for (const m of processedScheduleMatches) {
             const list = byDate.get(m.date) ?? [];
             list.push(m);
             byDate.set(m.date, list);
@@ -363,13 +671,22 @@ export function MatchweeksModal({
                         }`}
                       >
                         <span
-                          className={
+                          className={`flex items-center gap-1.5 ${
                             m.isUser
                               ? "font-extrabold text-ink"
                               : "font-medium text-ink"
-                          }
+                          }`}
                         >
-                          {m.home} vs {m.away}
+                          <span>{m.home} vs {m.away}</span>
+                          {m.isUser && (
+                            <UserClubMarker
+                              label={
+                                (t as unknown as Record<string, string>)
+                                  .cupDrawUserTeam ??
+                                "Your club in this draw"
+                              }
+                            />
+                          )}
                         </span>
                         {m.score ? (
                           <span className="tabular font-extrabold text-emerald-300">
@@ -393,8 +710,9 @@ export function MatchweeksModal({
               ))}
             </div>
           );
-        })()}
+          })()
+        )}
       </div>
-    </div>
+    </section>
   );
 }

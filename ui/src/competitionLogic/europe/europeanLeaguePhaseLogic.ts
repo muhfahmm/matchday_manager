@@ -1,0 +1,463 @@
+import type {
+  CupDrawTeamRosterEntry,
+} from "../../menus/4career-hub/office/cup_draw/cupDrawLogic";
+
+export type EuropeanLeaguePhaseCompetition = "ucl" | "uel" | "uecl";
+
+export interface EuropeanLeaguePhaseOpponent {
+  club: string;
+  country: string;
+  isHome: boolean;
+  pot: 1 | 2 | 3 | 4;
+}
+
+export interface EuropeanLeaguePhaseMatch {
+  home: string;
+  away: string;
+  homeCountry: string;
+  awayCountry: string;
+  pot: 1 | 2 | 3 | 4;
+}
+
+const leaguePhaseScheduleCache =
+  new Map<string, EuropeanLeaguePhaseMatch[][]>();
+
+function hashName(name: string): number {
+  let hash = 2166136261;
+  for (let index = 0; index < name.length; index += 1) {
+    hash = Math.imul(hash ^ name.charCodeAt(index), 16777619);
+  }
+  return hash >>> 0;
+}
+
+function seededShuffle<T>(items: T[], seed: number): T[] {
+  const shuffled = [...items];
+  let state = seed || 1;
+  for (let index = shuffled.length - 1; index > 0; index -= 1) {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    const swapIndex = state % (index + 1);
+    [shuffled[index], shuffled[swapIndex]] = [
+      shuffled[swapIndex],
+      shuffled[index],
+    ];
+  }
+  return shuffled;
+}
+
+function normalizeClubName(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function isCompetitionParticipant(
+  team: CupDrawTeamRosterEntry,
+  competition: EuropeanLeaguePhaseCompetition
+): boolean {
+  if (competition === "ucl") return team.ucl === true;
+  if (competition === "uel") return team.uel === true;
+  return team.uecl === true;
+}
+
+function getPot(
+  index: number
+): 1 | 2 | 3 | 4 {
+  if (index < 9) return 1;
+  if (index < 18) return 2;
+  if (index < 27) return 3;
+  return 4;
+}
+
+function getParticipants(
+  competition: EuropeanLeaguePhaseCompetition,
+  teamRoster: CupDrawTeamRosterEntry[]
+): CupDrawTeamRosterEntry[] {
+  return teamRoster
+    .filter(
+      (team) =>
+        isCompetitionParticipant(team, competition) &&
+        Boolean(team.club_name) &&
+        Boolean(team.country)
+    )
+    .filter(
+      (team, index, teams) =>
+        teams.findIndex(
+          (candidate) =>
+            normalizeClubName(candidate.club_name) ===
+            normalizeClubName(team.club_name)
+        ) === index
+    )
+    .sort(
+      (a, b) =>
+        b.ovr - a.ovr ||
+        a.club_name.localeCompare(b.club_name)
+    )
+    .slice(0, 36);
+}
+
+export function getEuropeanLeaguePhaseOpponents(
+  competition: EuropeanLeaguePhaseCompetition,
+  clubName: string,
+  teamRoster: CupDrawTeamRosterEntry[]
+): EuropeanLeaguePhaseOpponent[] {
+  const participants = getParticipants(competition, teamRoster);
+  const selectedClub = participants.find(
+    (team) =>
+      normalizeClubName(team.club_name) === normalizeClubName(clubName)
+  );
+  if (!selectedClub || participants.length !== 36) return [];
+
+  return Array.from({ length: 8 }, (_, roundIndex) => {
+    const match = getEuropeanLeaguePhaseRoundMatches(
+      competition,
+      roundIndex + 1,
+      teamRoster
+    ).find(
+      (candidate) =>
+        normalizeClubName(candidate.home) ===
+          normalizeClubName(selectedClub.club_name) ||
+        normalizeClubName(candidate.away) ===
+          normalizeClubName(selectedClub.club_name)
+    );
+    if (!match) return undefined;
+    const opponentName =
+      normalizeClubName(match.home) ===
+      normalizeClubName(selectedClub.club_name)
+        ? match.away
+        : match.home;
+    const opponent = participants.find(
+      (team) =>
+        normalizeClubName(team.club_name) ===
+        normalizeClubName(opponentName)
+    );
+    if (!opponent) return undefined;
+    const opponentIndex = participants.findIndex(
+      (team) =>
+        normalizeClubName(team.club_name) ===
+        normalizeClubName(opponentName)
+    );
+    return {
+      club: opponent.club_name,
+      country: opponent.country,
+      isHome:
+        normalizeClubName(match.home) ===
+        normalizeClubName(selectedClub.club_name),
+      pot: getPot(opponentIndex),
+    };
+  }).filter(
+    (opponent): opponent is EuropeanLeaguePhaseOpponent =>
+      opponent !== undefined
+  );
+}
+
+function pairKey(home: string, away: string): string {
+  return [normalizeClubName(home), normalizeClubName(away)]
+    .sort()
+    .join("__");
+}
+
+export function getEuropeanLeaguePhaseFixtureId(
+  competition: EuropeanLeaguePhaseCompetition,
+  matchday: number,
+  home: string,
+  away: string
+): string {
+  return `fix-euro-${competition}-md${matchday}-${pairKey(home, away)}`;
+}
+
+export function getEuropeanLeaguePhaseScore(
+  date: string,
+  home: string,
+  away: string
+): { homeScore: number; awayScore: number } {
+  let seed = 2166136261;
+  for (const character of `${date}-${home}-${away}`) {
+    seed = Math.imul(seed ^ character.charCodeAt(0), 16777619) >>> 0;
+  }
+  const homeScore = seed % 4;
+  let awayScore = (seed >>> 8) % 4;
+  if (homeScore === awayScore) awayScore = (awayScore + 1) % 4;
+  return { homeScore, awayScore };
+}
+
+function assignHomeAway(
+  schedule: EuropeanLeaguePhaseMatch[][],
+  participants: CupDrawTeamRosterEntry[]
+): EuropeanLeaguePhaseMatch[][] {
+  const matches = schedule.flat();
+  const source = 0;
+  const matchOffset = 1;
+  const clubOffset = matchOffset + matches.length;
+  const sink = clubOffset + participants.length;
+  const nodeCount = sink + 1;
+  const graph: Array<
+    Array<{ to: number; reverse: number; capacity: number }>
+  > = Array.from({ length: nodeCount }, () => []);
+  const addEdge = (from: number, to: number, capacity: number) => {
+    const forward = { to, reverse: graph[to].length, capacity };
+    const reverse = { to: from, reverse: graph[from].length, capacity: 0 };
+    graph[from].push(forward);
+    graph[to].push(reverse);
+  };
+  const clubIndex = new Map(
+    participants.map((team, index) => [
+      normalizeClubName(team.club_name),
+      clubOffset + index,
+    ])
+  );
+  const matchClubEdges: Array<
+    { matchIndex: number; clubKey: string; edge: { capacity: number } }
+  > = [];
+
+  matches.forEach((match, matchIndex) => {
+    const matchNode = matchOffset + matchIndex;
+    addEdge(source, matchNode, 1);
+    for (const clubKey of [
+      normalizeClubName(match.home),
+      normalizeClubName(match.away),
+    ]) {
+      const clubNode = clubIndex.get(clubKey);
+      if (clubNode === undefined) continue;
+      const edgeIndex = graph[matchNode].length;
+      addEdge(matchNode, clubNode, 1);
+      matchClubEdges.push({
+        matchIndex,
+        clubKey,
+        edge: graph[matchNode][edgeIndex],
+      });
+    }
+  });
+  participants.forEach((team, index) => {
+    addEdge(clubOffset + index, sink, 4);
+  });
+
+  let flow = 0;
+  while (flow < matches.length) {
+    const parentNode = Array(nodeCount).fill(-1);
+    const parentEdge = Array(nodeCount).fill(-1);
+    const queue = [source];
+    parentNode[source] = source;
+    for (let cursor = 0; cursor < queue.length; cursor += 1) {
+      const node = queue[cursor];
+      for (let edgeIndex = 0; edgeIndex < graph[node].length; edgeIndex += 1) {
+        const edge = graph[node][edgeIndex];
+        if (edge.capacity <= 0 || parentNode[edge.to] !== -1) continue;
+        parentNode[edge.to] = node;
+        parentEdge[edge.to] = edgeIndex;
+        queue.push(edge.to);
+        if (edge.to === sink) break;
+      }
+      if (parentNode[sink] !== -1) break;
+    }
+    if (parentNode[sink] === -1) break;
+    let node = sink;
+    while (node !== source) {
+      const previous = parentNode[node];
+      const edge = graph[previous][parentEdge[node]];
+      edge.capacity -= 1;
+      graph[node][edge.reverse].capacity += 1;
+      node = previous;
+    }
+    flow += 1;
+  }
+  if (flow !== matches.length) return schedule;
+
+  const homeByMatch = new Map<number, string>();
+  for (const selection of matchClubEdges) {
+    if (selection.edge.capacity === 0) {
+      homeByMatch.set(
+        selection.matchIndex,
+        participants.find(
+          (team) =>
+            normalizeClubName(team.club_name) === selection.clubKey
+        )!.club_name
+      );
+    }
+  }
+
+  return schedule.map((roundMatches) =>
+    roundMatches.map((match) => {
+      const matchIndex = matches.indexOf(match);
+      const home = homeByMatch.get(matchIndex);
+      if (!home) return match;
+      const away = home === match.home ? match.away : match.home;
+      const homeTeam = participants.find(
+        (team) =>
+          normalizeClubName(team.club_name) === normalizeClubName(home)
+      )!;
+      const awayTeam = participants.find(
+        (team) =>
+          normalizeClubName(team.club_name) === normalizeClubName(away)
+      )!;
+      return {
+        ...match,
+        home,
+        away,
+        homeCountry: homeTeam.country,
+        awayCountry: awayTeam.country,
+      };
+    })
+  );
+}
+
+export function getEuropeanLeaguePhaseRoundMatches(
+  competition: EuropeanLeaguePhaseCompetition,
+  matchday: number,
+  teamRoster: CupDrawTeamRosterEntry[]
+): EuropeanLeaguePhaseMatch[] {
+  const participants = getParticipants(competition, teamRoster);
+  if (participants.length !== 36) return [];
+  const rosterKey = participants
+    .map(
+      (team) =>
+        `${normalizeClubName(team.club_name)}:${team.country}:${team.ovr}`
+    )
+    .sort()
+    .join("|");
+  const cacheKey = `${competition}:${rosterKey}`;
+  let schedule = leaguePhaseScheduleCache.get(cacheKey);
+  if (!schedule) {
+    schedule = getEuropeanLeaguePhaseSchedule(
+      competition,
+      participants
+    );
+    leaguePhaseScheduleCache.set(cacheKey, schedule);
+  }
+  return schedule[matchday - 1] ?? [];
+}
+
+function getEuropeanLeaguePhaseSchedule(
+  competition: EuropeanLeaguePhaseCompetition,
+  participants: CupDrawTeamRosterEntry[]
+): EuropeanLeaguePhaseMatch[][] {
+  const clubByName = new Map(
+    participants.map((team) => [normalizeClubName(team.club_name), team])
+  );
+  const potByClub = new Map(
+    participants.map((team, index) => [
+      normalizeClubName(team.club_name),
+      getPot(index),
+    ])
+  );
+
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    const usedPairs = new Set<string>();
+    const potCounts = new Map<
+      string,
+      Record<1 | 2 | 3 | 4, number>
+    >();
+    for (const team of participants) {
+      potCounts.set(normalizeClubName(team.club_name), {
+        1: 0,
+        2: 0,
+        3: 0,
+        4: 0,
+      });
+    }
+    const schedule: EuropeanLeaguePhaseMatch[][] = [];
+
+    const findRoundMatching = (
+      round: number,
+      roundPairs: EuropeanLeaguePhaseMatch[]
+    ): boolean => {
+      const matched = new Set<string>();
+      const orderedClubs = seededShuffle(
+        participants.map((team) => normalizeClubName(team.club_name)),
+        hashName(`${competition}-${attempt}-${round}`)
+      ).sort((a, b) => {
+        const aClub = clubByName.get(a)!;
+        const bClub = clubByName.get(b)!;
+        const aCounts = potCounts.get(a)!;
+        const bCounts = potCounts.get(b)!;
+        const aAvailable = 8 - Object.values(aCounts).reduce((sum, value) => sum + value, 0);
+        const bAvailable = 8 - Object.values(bCounts).reduce((sum, value) => sum + value, 0);
+        return aAvailable - bAvailable ||
+          aClub.country.localeCompare(bClub.country) ||
+          a.localeCompare(b);
+      });
+
+      const matchClub = (index: number): boolean => {
+        if (index >= orderedClubs.length) return true;
+        const clubKey = orderedClubs[index];
+        if (matched.has(clubKey)) return matchClub(index + 1);
+        const club = clubByName.get(clubKey)!;
+        const clubCounts = potCounts.get(clubKey)!;
+        const clubPot = potByClub.get(clubKey)!;
+        const candidates = seededShuffle(
+          participants.filter((candidate) => {
+            const candidateKey = normalizeClubName(candidate.club_name);
+            if (
+              matched.has(candidateKey) ||
+              candidate.country === club.country ||
+              usedPairs.has(pairKey(club.club_name, candidate.club_name))
+            ) {
+              return false;
+            }
+            const candidatePot = potByClub.get(candidateKey)!;
+            return (
+              clubCounts[candidatePot] < 2 &&
+              potCounts.get(candidateKey)![clubPot] < 2
+            );
+          }),
+          hashName(`${competition}-${attempt}-${round}-${club.club_name}`)
+        );
+
+        for (const candidate of candidates) {
+          const candidateKey = normalizeClubName(candidate.club_name);
+          const candidatePot = potByClub.get(candidateKey)!;
+          const home =
+            hashName(
+              `${competition}-${attempt}-${round}-${pairKey(club.club_name, candidate.club_name)}`
+            ) % 2 === 0
+              ? club.club_name
+              : candidate.club_name;
+          const away =
+            home === club.club_name ? candidate.club_name : club.club_name;
+          matched.add(clubKey);
+          matched.add(candidateKey);
+          roundPairs.push({
+            home,
+            away,
+            homeCountry:
+              home === club.club_name ? club.country : candidate.country,
+            awayCountry:
+              home === club.club_name ? candidate.country : club.country,
+            pot: candidatePot,
+          });
+          clubCounts[candidatePot] += 1;
+          potCounts.get(candidateKey)![clubPot] += 1;
+          if (matchClub(index + 1)) return true;
+          potCounts.get(candidateKey)![clubPot] -= 1;
+          clubCounts[candidatePot] -= 1;
+          roundPairs.pop();
+          matched.delete(clubKey);
+          matched.delete(candidateKey);
+        }
+        return false;
+      };
+
+      return matchClub(0);
+    };
+
+    let valid = true;
+    for (let round = 0; round < 8; round += 1) {
+      const roundPairs: EuropeanLeaguePhaseMatch[] = [];
+      if (!findRoundMatching(round, roundPairs)) {
+        valid = false;
+        break;
+      }
+      for (const match of roundPairs) {
+        usedPairs.add(pairKey(match.home, match.away));
+      }
+      schedule.push(roundPairs);
+    }
+    if (
+      valid &&
+      [...potCounts.values()].every((counts) =>
+        (Object.values(counts) as number[]).every((count) => count === 2)
+      )
+    ) {
+      return assignHomeAway(schedule, participants);
+    }
+  }
+
+  return [];
+}

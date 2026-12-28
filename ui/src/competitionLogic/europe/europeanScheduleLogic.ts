@@ -4,7 +4,50 @@ export interface EuropeanScheduleSlot {
   date: string;
   time: "21:00";
   timezone: "Europe";
-  day: "Tuesday" | "Wednesday" | "Thursday";
+  day: "Tuesday" | "Wednesday" | "Thursday" | "Saturday";
+}
+
+export type UclKnockoutRound =
+  | "knockout_playoff"
+  | "round_of_16"
+  | "quarter_final"
+  | "semi_final"
+  | "final";
+
+export type UclKnockoutEntry =
+  | "round_of_16"
+  | "knockout_playoff"
+  | "eliminated";
+
+export const UCL_LEAGUE_PHASE_RULES = {
+  teamCount: 36,
+  matchdayCount: 8,
+  directRoundOf16Positions: 8,
+  knockoutPlayoffPositions: 24,
+} as const;
+
+export function getUclKnockoutEntry(
+  leaguePhasePosition: number
+): UclKnockoutEntry {
+  if (
+    leaguePhasePosition >= 1 &&
+    leaguePhasePosition <= UCL_LEAGUE_PHASE_RULES.directRoundOf16Positions
+  ) {
+    return "round_of_16";
+  }
+  if (
+    leaguePhasePosition > UCL_LEAGUE_PHASE_RULES.directRoundOf16Positions &&
+    leaguePhasePosition <= UCL_LEAGUE_PHASE_RULES.knockoutPlayoffPositions
+  ) {
+    return "knockout_playoff";
+  }
+  return "eliminated";
+}
+
+export interface UclKnockoutScheduleSlot
+  extends EuropeanScheduleSlot {
+  round: UclKnockoutRound;
+  leg: 1 | 2 | null;
 }
 
 const MATCHDAY_BASE_DATES: Record<
@@ -12,14 +55,14 @@ const MATCHDAY_BASE_DATES: Record<
   readonly string[]
 > = {
   ucl: [
-    "2026-09-15",
+    "2026-09-08",
     "2026-09-29",
     "2026-10-20",
     "2026-11-03",
     "2026-11-24",
     "2026-12-09",
-    "2027-01-20",
-    "2027-01-28",
+    "2027-01-19",
+    "2027-01-27",
   ],
   uel: [
     "2026-09-23",
@@ -43,6 +86,17 @@ const MATCHDAY_BASE_DATES: Record<
   ],
 };
 
+const UCL_KNOCKOUT_BASE_DATES: Record<
+  UclKnockoutRound,
+  readonly [string, string?]
+> = {
+  knockout_playoff: ["2027-02-16", "2027-02-23"],
+  round_of_16: ["2027-03-09", "2027-03-16"],
+  quarter_final: ["2027-04-06", "2027-04-13"],
+  semi_final: ["2027-04-27", "2027-05-04"],
+  final: ["2027-05-29"],
+};
+
 function hashName(name: string): number {
   let hash = 2166136261;
   for (let index = 0; index < name.length; index += 1) {
@@ -60,6 +114,28 @@ function shiftDate(date: string, days: number): string {
   const [year, month, day] = date.split("-").map(Number);
   const shifted = new Date(year, month - 1, day + days);
   return `${shifted.getFullYear()}-${String(shifted.getMonth() + 1).padStart(2, "0")}-${String(shifted.getDate()).padStart(2, "0")}`;
+}
+
+export function getEuropeanMatchdayDateWindow(
+  competitionId: EuropeanCompetitionId,
+  matchday: number,
+  seasonYear: number
+): { earliest: string; latest: string } | undefined {
+  const baseDate = MATCHDAY_BASE_DATES[competitionId][matchday - 1];
+  if (!baseDate) return undefined;
+  const maxClubOffset =
+    competitionId === "ucl" && matchday === 1
+      ? 2
+      : competitionId === "uel" && matchday === 1
+        ? 1
+        : competitionId === "ucl"
+          ? 1
+          : 0;
+  const seasonDate = dateForSeason(baseDate, seasonYear);
+  return {
+    earliest: seasonDate,
+    latest: shiftDate(seasonDate, maxClubOffset),
+  };
 }
 
 export function getEuropeanCompetitionId(
@@ -110,4 +186,57 @@ export function getEuropeanScheduleSlot(
     timezone: "Europe",
     day,
   };
+}
+
+export function getEuropeanMatchScheduleSlot(
+  competitionId: EuropeanCompetitionId,
+  matchday: number,
+  seasonYear: number,
+  home: string,
+  away: string
+): EuropeanScheduleSlot {
+  const canonicalPair = [home, away]
+    .map((club) => club.toLowerCase().replace(/[^a-z0-9]/g, ""))
+    .sort()
+    .join("__");
+  return getEuropeanScheduleSlot(
+    competitionId,
+    matchday,
+    seasonYear,
+    canonicalPair
+  );
+}
+
+export function getUclKnockoutScheduleSlots(
+  seasonYear: number,
+  clubName: string
+): UclKnockoutScheduleSlot[] {
+  const slots: UclKnockoutScheduleSlot[] = [];
+  const clubOffset = hashName(clubName) % 2;
+
+  for (const round of Object.keys(UCL_KNOCKOUT_BASE_DATES) as UclKnockoutRound[]) {
+    const dates = UCL_KNOCKOUT_BASE_DATES[round];
+    const legs = round === "final" ? [null] : ([1, 2] as const);
+    legs.forEach((leg, index) => {
+      const baseDate = dates[index];
+      if (!baseDate) return;
+      const date = shiftDate(
+        dateForSeason(baseDate, seasonYear),
+        round === "final" ? 0 : clubOffset
+      );
+      slots.push({
+        round,
+        leg,
+        date,
+        time: "21:00",
+        timezone: "Europe",
+        day:
+          round === "final"
+            ? "Saturday"
+            : (["Tuesday", "Wednesday"] as const)[clubOffset],
+      });
+    });
+  }
+
+  return slots;
 }

@@ -55,6 +55,44 @@ interface TeamStats {
 }
 
 const leagueStatsMap = new Map<string, TeamStats>();
+const CONTINENTAL_STANDINGS_STORAGE_KEY = "matchday_continental_standings";
+const CONTINENTAL_RESULTS_STORAGE_KEY = "matchday_continental_standing_results";
+type ContinentalCompetitionId = "ucl" | "uel" | "uecl";
+
+function loadContinentalStats(): Map<
+  ContinentalCompetitionId,
+  Map<string, TeamStats>
+> {
+  try {
+    const raw = sessionStorage.getItem(CONTINENTAL_STANDINGS_STORAGE_KEY);
+    if (!raw) return new Map();
+    return new Map(
+      (
+        JSON.parse(raw) as [
+          ContinentalCompetitionId,
+          [string, TeamStats][],
+        ][]
+      ).map(([competition, rows]) => [competition, new Map(rows)])
+    );
+  } catch {
+    return new Map();
+  }
+}
+
+const continentalStatsMap = loadContinentalStats();
+function loadRecordedContinentalResults(): Set<string> {
+  try {
+    return new Set(
+      JSON.parse(
+        sessionStorage.getItem(CONTINENTAL_RESULTS_STORAGE_KEY) ?? "[]"
+      ) as string[]
+    );
+  } catch {
+    return new Set();
+  }
+}
+
+const recordedContinentalResults = loadRecordedContinentalResults();
 export const LEAGUE_STANDINGS_UPDATED_EVENT = "matchday-league-standings-updated";
 
 export function notifyLeagueStandingsUpdated(): void {
@@ -63,6 +101,14 @@ export function notifyLeagueStandingsUpdated(): void {
 
 export function resetLeagueStandings(): void {
   resetLeagueTable();
+  continentalStatsMap.clear();
+  recordedContinentalResults.clear();
+  try {
+    sessionStorage.removeItem(CONTINENTAL_STANDINGS_STORAGE_KEY);
+    sessionStorage.removeItem(CONTINENTAL_RESULTS_STORAGE_KEY);
+  } catch {
+    // Standings storage is optional.
+  }
 }
 
 export function resetLeagueTable(): void {
@@ -93,10 +139,17 @@ export function getTeamForm(club: string): ("W" | "D" | "L")[] {
 }
 
 function ensureTeamStats(club: string): TeamStats {
-  let s = leagueStatsMap.get(club);
+  return ensureStatsInMap(leagueStatsMap, club);
+}
+
+function ensureStatsInMap(
+  statsMap: Map<string, TeamStats>,
+  club: string
+): TeamStats {
+  let s = statsMap.get(club);
   if (!s) {
     const normalizedName = normalizeClubName(club);
-    for (const [existingClub, stats] of leagueStatsMap) {
+    for (const [existingClub, stats] of statsMap) {
       if (normalizeClubName(existingClub) === normalizedName) {
         return stats;
       }
@@ -104,7 +157,7 @@ function ensureTeamStats(club: string): TeamStats {
   }
   if (!s) {
     s = { played: 0, won: 0, drawn: 0, lost: 0, gf: 0, ga: 0, pts: 0, form: [] };
-    leagueStatsMap.set(club, s);
+    statsMap.set(club, s);
   }
   return s;
 }
@@ -145,6 +198,75 @@ export function recordLeagueMatchToStandings(
     away.pts += 1;
     away.form = [...away.form, "D" as const].slice(-5);
   }
+}
+
+export function recordContinentalMatchToStandings(
+  competition: ContinentalCompetitionId,
+  homeClub: string,
+  awayClub: string,
+  homeScore: number,
+  awayScore: number,
+  fixtureKey: string
+): boolean {
+  if (recordedContinentalResults.has(fixtureKey)) return false;
+  let competitionStats = continentalStatsMap.get(competition);
+  if (!competitionStats) {
+    competitionStats = new Map();
+    continentalStatsMap.set(competition, competitionStats);
+  }
+  const home = ensureStatsInMap(competitionStats, homeClub);
+  const away = ensureStatsInMap(competitionStats, awayClub);
+
+  home.played += 1;
+  away.played += 1;
+  home.gf += homeScore;
+  home.ga += awayScore;
+  away.gf += awayScore;
+  away.ga += homeScore;
+
+  if (homeScore > awayScore) {
+    home.won += 1;
+    home.pts += 3;
+    home.form = [...home.form, "W" as const].slice(-5);
+    away.lost += 1;
+    away.form = [...away.form, "L" as const].slice(-5);
+  } else if (homeScore < awayScore) {
+    away.won += 1;
+    away.pts += 3;
+    away.form = [...away.form, "W" as const].slice(-5);
+    home.lost += 1;
+    home.form = [...home.form, "L" as const].slice(-5);
+  } else {
+    home.drawn += 1;
+    home.pts += 1;
+    home.form = [...home.form, "D" as const].slice(-5);
+    away.drawn += 1;
+    away.pts += 1;
+    away.form = [...away.form, "D" as const].slice(-5);
+  }
+
+  try {
+    sessionStorage.setItem(
+      CONTINENTAL_STANDINGS_STORAGE_KEY,
+      JSON.stringify(
+        Array.from(continentalStatsMap, ([id, rows]) => [
+          id,
+          Array.from(rows.entries()),
+        ])
+      )
+    );
+    recordedContinentalResults.add(fixtureKey);
+    sessionStorage.setItem(
+      CONTINENTAL_RESULTS_STORAGE_KEY,
+      JSON.stringify(Array.from(recordedContinentalResults))
+    );
+  } catch {
+    // Standings storage is optional.
+  }
+  if (!recordedContinentalResults.has(fixtureKey)) {
+    recordedContinentalResults.add(fixtureKey);
+  }
+  return true;
 }
 
 export function getLeagueStandings(
@@ -217,24 +339,46 @@ export function getLeagueStandings(
 }
 
 export function getContinentalStandings(
-  comp: "ucl" | "uel" | "uecl",
+  comp: ContinentalCompetitionId,
   teams: ContinentalCompetitionTeam[]
 ): StandingRow[] {
   return teams
     .filter((team) => team[comp])
     .map((team) => team.club_name)
-    .map((club, index) => ({
-      pos: index + 1,
-      club,
-      played: 0,
-      won: 0,
-      drawn: 0,
-      lost: 0,
-      gf: 0,
-      ga: 0,
-      gd: 0,
-      pts: 0,
-      form: [],
-      zone: comp,
-    }));
+    .map((club) => {
+      const stats = continentalStatsMap.get(comp);
+      const teamStats =
+        stats?.get(club) ??
+        Array.from(stats?.entries() ?? []).find(
+          ([name]) => normalizeClubName(name) === normalizeClubName(club)
+        )?.[1];
+      const played = teamStats?.played ?? 0;
+      const won = teamStats?.won ?? 0;
+      const drawn = teamStats?.drawn ?? 0;
+      const lost = teamStats?.lost ?? 0;
+      const gf = teamStats?.gf ?? 0;
+      const ga = teamStats?.ga ?? 0;
+      return {
+        pos: 0,
+        club,
+        played,
+        won,
+        drawn,
+        lost,
+        gf,
+        ga,
+        gd: gf - ga,
+        pts: teamStats?.pts ?? 0,
+        form: teamStats?.form ?? [],
+        zone: comp,
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.pts - a.pts ||
+        b.gd - a.gd ||
+        b.gf - a.gf ||
+        a.club.localeCompare(b.club)
+    )
+    .map((row, index) => ({ ...row, pos: index + 1 }));
 }

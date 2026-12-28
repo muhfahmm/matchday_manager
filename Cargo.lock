@@ -43,6 +43,7 @@ name = "app-tauri"
 version = "0.1.0"
 dependencies = [
  "core-domain",
+ "matchday-backend",
  "serde",
  "serde_json",
  "tauri",
@@ -1611,6 +1612,14 @@ dependencies = [
 [[package]]
 name = "match-engine"
 version = "0.1.0"
+
+[[package]]
+name = "matchday-backend"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "memchr"

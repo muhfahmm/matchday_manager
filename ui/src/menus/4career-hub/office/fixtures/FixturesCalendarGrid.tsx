@@ -249,7 +249,8 @@ export function FixturesCalendarGrid({
                         : "Domestic Cup");
                   const dictionary = t as unknown as Record<string, string>;
                   const roundName =
-                    event.competitionId === "domestic_cup"
+                    event.competitionId === "domestic_cup" ||
+                    event.competitionId === "ucl_qualifying"
                       ? event.roundName
                       : dictionary[
                           `${event.competitionId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${event.roundNumber}`

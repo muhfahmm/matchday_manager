@@ -12,6 +12,7 @@ import {
 interface SkipCupDrawingModalProps {
   drawEvents: CupDrawCalendarEvent[];
   teamRoster: CupDrawTeamRosterEntry[];
+  europeanTeamRoster: CupDrawTeamRosterEntry[];
   onClose: () => void;
   onSave: (competitionIds: CupCompetitionId[]) => void;
 }
@@ -19,6 +20,7 @@ interface SkipCupDrawingModalProps {
 export function SkipCupDrawingModal({
   drawEvents,
   teamRoster,
+  europeanTeamRoster,
   onClose,
   onSave,
 }: SkipCupDrawingModalProps) {
@@ -44,7 +46,9 @@ export function SkipCupDrawingModal({
           getCupRoundParticipants(
             event.competitionId,
             event.roundNumber,
-            teamRoster
+            event.competitionId === "ucl_qualifying"
+              ? europeanTeamRoster
+              : teamRoster
           ).length < 2
         ) {
           return false;
@@ -52,7 +56,7 @@ export function SkipCupDrawingModal({
         seenCompetitions.add(event.competitionId);
         return true;
       });
-  }, [drawEvents, teamRoster]);
+  }, [drawEvents, teamRoster, europeanTeamRoster]);
   const [selectedCompetitions, setSelectedCompetitions] = useState<
     CupCompetitionId[]
   >(() => getCupDrawAutoSkipCompetitions());
@@ -73,7 +77,8 @@ export function SkipCupDrawingModal({
         ? "Carabao Cup"
         : "Domestic Cup");
   const roundName = (event: CupDrawCalendarEvent) =>
-    event.competitionId === "domestic_cup"
+    event.competitionId === "domestic_cup" ||
+    event.competitionId === "ucl_qualifying"
       ? event.roundName
       : dictionary[
           `${event.competitionId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${event.roundNumber}`
@@ -132,7 +137,9 @@ export function SkipCupDrawingModal({
                 ? getCupRoundParticipants(
                     event.competitionId,
                   event.roundNumber,
-                  teamRoster
+                  event.competitionId === "ucl_qualifying"
+                    ? europeanTeamRoster
+                    : teamRoster
                   ).length
                 : 0;
               return (

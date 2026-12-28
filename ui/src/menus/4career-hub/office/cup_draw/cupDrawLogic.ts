@@ -3,6 +3,7 @@ import {
   EFL_CUP_RULES,
   FA_CUP_RULES,
   getDomesticCupRules,
+  getEuropeanQualificationRules,
   type CupCompetitionId,
 } from "../../../../competitionLogic/england/rulesLogic";
 import type { FixtureItem } from "../fixtures/fixturesData";
@@ -38,6 +39,7 @@ export interface CupDrawInput {
   participants: string[];
   seasonSeed: number;
   cityMap?: Record<string, string>;
+  countryMap?: Record<string, string>;
   byeTeams?: string[];
   northClubNames?: string[];
 }
@@ -56,10 +58,14 @@ export interface CupDrawTeamRosterEntry {
   league: string;
   club_name: string;
   ovr: number;
+  tier?: number;
   based_city?: string;
   region?: "NORTH" | "SOUTH" | null;
   regionOverride?: "NORTH" | "SOUTH" | null;
   targetTier7Pool?: string | null;
+  ucl?: boolean;
+  uel?: boolean;
+  uecl?: boolean;
 }
 
 export interface CupScheduleSelection {
@@ -67,6 +73,38 @@ export interface CupScheduleSelection {
   roundNumber: number;
   matchId: string;
 }
+
+const SINGLE_DIVISION_COUNTRIES = new Set([
+  "Albania",
+  "Andorra",
+  "Armenia",
+  "Azerbaijan",
+  "Bosnia and Herzegovina",
+  "Bulgaria",
+  "Croatia",
+  "Cyprus",
+  "Czechia",
+  "Finland",
+  "Georgia",
+  "Gibraltar",
+  "Greece",
+  "Hungary",
+  "Israel",
+  "Kazakhstan",
+  "Latvia",
+  "Lithuania",
+  "Norway",
+  "Poland",
+  "Romania",
+  "Scotland",
+  "Serbia",
+  "Slovakia",
+  "Slovenia",
+  "Sweden",
+  "Switzerland",
+  "Turkey",
+  "Ukraine",
+]);
 
 const CUP_DRAW_STORAGE_KEY = "matchday_cup_draw_v5";
 const PREVIOUS_CUP_DRAW_STORAGE_KEY = "matchday_cup_draw_v4";
@@ -201,7 +239,8 @@ function loadCupDraws(): Record<string, CupDrawMatch[]> {
 export function getCupDrawCalendarEvents(
   cupCompetitions: string,
   seasonYear = 2026,
-  participantCount = 18
+  participantCount = 18,
+  includeUclQualification = false
 ): CupDrawCalendarEvent[] {
   const cupsWithNames = cupCompetitions
     .split(/[|,]/)
@@ -227,7 +266,9 @@ export function getCupDrawCalendarEvents(
         ? EFL_CUP_RULES
         : competitionId === "fa_cup"
           ? FA_CUP_RULES
-          : getDomesticCupRules(domesticCupName ?? "Domestic Cup", participantCount);
+          : competitionId === "ucl_qualifying"
+            ? getEuropeanQualificationRules(participantCount)
+            : getDomesticCupRules(domesticCupName ?? "Domestic Cup", participantCount);
     return rules.rounds.map(({ round: roundNumber, name: roundName }) => ({
       id: `${competitionId}-draw-r${roundNumber}`,
       date: getCupRoundDrawDate(competitionId, roundNumber, seasonYear),
@@ -237,7 +278,9 @@ export function getCupDrawCalendarEvents(
           ? "Carabao Cup"
           : competitionId === "fa_cup"
             ? "FA Cup"
-            : domesticCupName ?? "Domestic Cup",
+            : competitionId === "ucl_qualifying"
+              ? "UEFA Champions League Qualification"
+              : domesticCupName ?? "Domestic Cup",
       roundNumber,
       roundName,
     }));
@@ -247,6 +290,7 @@ export function getCupDrawCalendarEvents(
     ...(includesEflCup ? getCupEvents("efl_cup") : []),
     ...(includesFaCup ? getCupEvents("fa_cup") : []),
     ...(domesticCupName ? getCupEvents("domestic_cup") : []),
+    ...(includeUclQualification ? getCupEvents("ucl_qualifying") : []),
   ].sort(
     (a, b) =>
       a.date.localeCompare(b.date) ||
@@ -295,6 +339,48 @@ export function getCupRoundParticipants(
   roundNumber: number,
   teamRoster: CupDrawTeamRosterEntry[]
 ): string[] {
+  if (competitionId === "ucl_qualifying") {
+    if (roundNumber > 1) {
+      const previousRoundMatches =
+        getStoredCupDraw("ucl_qualifying", roundNumber - 1);
+      if (
+        previousRoundMatches.length === 0 ||
+        !previousRoundMatches.every((match) => Boolean(match.winner))
+      ) {
+        return [];
+      }
+      return Array.from(
+        new Set(previousRoundMatches.map((match) => match.winner!))
+      );
+    }
+    const teamsByCountry = new Map<string, CupDrawTeamRosterEntry[]>();
+    for (const team of teamRoster) {
+      if (
+        !SINGLE_DIVISION_COUNTRIES.has(team.country) ||
+        team.country === "Russia" ||
+        team.country === "Liechtenstein" ||
+        team.tier !== 1 ||
+        !team.club_name
+      ) {
+        continue;
+      }
+      const countryTeams = teamsByCountry.get(team.country) ?? [];
+      countryTeams.push(team);
+      teamsByCountry.set(team.country, countryTeams);
+    }
+
+    const rankOne: string[] = [];
+    const rankTwo: string[] = [];
+    for (const teams of teamsByCountry.values()) {
+      const ranked = [...teams].sort(
+        (a, b) => b.ovr - a.ovr || a.club_name.localeCompare(b.club_name)
+      );
+      if (ranked.length < 2) continue;
+      rankOne.push(ranked[0].club_name);
+      rankTwo.push(ranked[1].club_name);
+    }
+    return [...rankOne, ...rankTwo];
+  }
   if (competitionId === "domestic_cup") {
     const domesticCountry =
       teamRoster.find((team) => team.country !== "England")?.country;
@@ -429,7 +515,10 @@ export function getCupRoundDrawOptions(
   competitionId: CupCompetitionId,
   roundNumber: number,
   teamRoster: CupDrawTeamRosterEntry[]
-): Pick<CupDrawInput, "byeTeams" | "cityMap" | "northClubNames"> {
+): Pick<
+  CupDrawInput,
+  "byeTeams" | "cityMap" | "countryMap" | "northClubNames"
+> {
   const tierSixTeams = teamRoster
     .filter(
       (team) =>
@@ -471,6 +560,15 @@ export function getCupRoundDrawOptions(
       .filter((team) => Boolean(team.based_city))
       .map((team) => [team.club_name, team.based_city!])
   );
+  const countryMapSource =
+    competitionId === "ucl_qualifying"
+      ? teamRoster.filter((team) =>
+          SINGLE_DIVISION_COUNTRIES.has(team.country)
+        )
+      : teamRoster;
+  const countryMap = Object.fromEntries(
+    countryMapSource.map((team) => [team.club_name, team.country])
+  );
   const northClubNames = teamRoster
     .filter(
       (team) =>
@@ -479,7 +577,7 @@ export function getCupRoundDrawOptions(
     )
     .map((team) => team.club_name);
 
-  return { byeTeams, cityMap, northClubNames };
+  return { byeTeams, cityMap, countryMap, northClubNames };
 }
 
 export function performCupDraw(
@@ -648,7 +746,7 @@ export function recordStoredCupDrawWinner(
   score: string,
   penalties?: { home: number; away: number }
 ): CupMatchCompletion | undefined {
-  const matchId = /^(efl_cup|fa_cup|domestic_cup)-r(-?\d+)-\d+(?:-leg([12]))?$/.exec(
+  const matchId = /^(efl_cup|fa_cup|domestic_cup|ucl_qualifying)-r(-?\d+)-\d+(?:-leg([12]))?$/.exec(
     fixtureId
   );
   if (!matchId) return undefined;
@@ -703,6 +801,7 @@ export function settleCupMatchesBeforeDate(
     "efl_cup",
     "fa_cup",
     "domestic_cup",
+    "ucl_qualifying",
   ];
 
   for (const competitionId of competitions) {
@@ -711,7 +810,9 @@ export function settleCupMatchesBeforeDate(
         ? EFL_CUP_RULES
         : competitionId === "fa_cup"
           ? FA_CUP_RULES
-          : getDomesticCupRules(domesticCupName, domesticTeamCount);
+          : competitionId === "ucl_qualifying"
+            ? getEuropeanQualificationRules(58)
+            : getDomesticCupRules(domesticCupName, domesticTeamCount);
     for (const round of rules.rounds) {
       const matches = getStoredCupDraw(competitionId, round.round);
       if (round.legs === 2) {
@@ -748,7 +849,9 @@ export function settleCupMatchesBeforeDate(
                   ? "Carabao Cup"
                   : competitionId === "fa_cup"
                     ? "FA Cup"
-                    : domesticCupName,
+                    : competitionId === "ucl_qualifying"
+                      ? "UEFA Champions League Qualification"
+                      : domesticCupName,
               round: `${round.name} · Leg ${leg}`,
               homeTeam: home,
               awayTeam: away,
@@ -799,7 +902,9 @@ export function settleCupMatchesBeforeDate(
               ? "Carabao Cup"
               : competitionId === "fa_cup"
                 ? "FA Cup"
-                : domesticCupName,
+                : competitionId === "ucl_qualifying"
+                  ? "UEFA Champions League Qualification"
+                  : domesticCupName,
           round: round.name,
           homeTeam: match.home,
           awayTeam: match.away,
@@ -933,14 +1038,23 @@ function seededShuffle<T>(items: T[], seed: number): T[] {
  * EFL Cup R1-R2 uses regional pools; later rounds use an open draw.
  */
 export function drawCupRound(input: CupDrawInput): CupDrawMatch[] {
-  const { competitionId, roundNumber, participants, seasonSeed, cityMap } = input;
+  const {
+    competitionId,
+    roundNumber,
+    participants,
+    seasonSeed,
+    cityMap,
+    countryMap,
+  } = input;
   const config = COMPETITION_RULES_CONFIG[competitionId];
   const rules =
     competitionId === "efl_cup"
       ? EFL_CUP_RULES
       : competitionId === "fa_cup"
         ? FA_CUP_RULES
-        : getDomesticCupRules("Domestic Cup", participants.length);
+        : competitionId === "ucl_qualifying"
+          ? getEuropeanQualificationRules(participants.length)
+          : getDomesticCupRules("Domestic Cup", participants.length);
   const roundMeta = rules.rounds.find((r) => r.round === roundNumber);
   const neutralVenue = roundMeta?.neutralVenue ?? false;
   const isRegional = config.regional_draw_rounds.includes(roundNumber);
@@ -992,13 +1106,149 @@ export function drawCupRound(input: CupDrawInput): CupDrawMatch[] {
     }
   };
 
-  if (competitionId !== "domestic_cup" && teamsToDraw.length % 2 !== 0) {
+  if (
+    competitionId !== "domestic_cup" &&
+    competitionId !== "ucl_qualifying" &&
+    teamsToDraw.length % 2 !== 0
+  ) {
     throw new Error(
       `Cannot draw ${competitionId} round ${roundNumber} with an odd number of match participants.`
     );
   }
 
-  if (competitionId === "domestic_cup") {
+  if (competitionId === "ucl_qualifying") {
+    const rankOne =
+      roundNumber === 1
+        ? seededShuffle(
+            participants.slice(0, participants.length / 2),
+            baseSeed + 7
+          )
+        : [];
+    const rankTwo =
+      roundNumber === 1
+        ? seededShuffle(
+            participants.slice(participants.length / 2),
+            baseSeed + 29
+          )
+        : [];
+    const allPairCandidates =
+      roundNumber === 1
+        ? rankOne
+        : seededShuffle(participants, baseSeed + 7);
+    const byeClub =
+      roundNumber > 1 && allPairCandidates.length % 2 === 1
+        ? allPairCandidates[allPairCandidates.length - 1]
+        : undefined;
+    const pairCandidates =
+      byeClub
+        ? allPairCandidates.filter((club) => club !== byeClub)
+        : allPairCandidates;
+    const usedRankTwo = new Set<number>();
+    const pairs: Array<[string, string]> = [];
+
+    const findPairs = (rankOneIndex: number): boolean => {
+      if (rankOneIndex >= pairCandidates.length) return true;
+      const home = pairCandidates[rankOneIndex];
+      const homeCountry = countryMap?.[home];
+      const candidates =
+        roundNumber === 1
+          ? rankTwo
+          : pairCandidates.filter((_, index) => index > rankOneIndex);
+      for (let rankTwoIndex = 0; rankTwoIndex < candidates.length; rankTwoIndex += 1) {
+        if (usedRankTwo.has(rankTwoIndex)) continue;
+        const away = candidates[rankTwoIndex];
+        if (homeCountry && countryMap?.[away] === homeCountry) continue;
+        usedRankTwo.add(rankTwoIndex);
+        pairs.push([home, away]);
+        if (
+          findPairs(
+            roundNumber === 1 ? rankOneIndex + 1 : rankOneIndex + 2
+          )
+        ) {
+          return true;
+        }
+        pairs.pop();
+        usedRankTwo.delete(rankTwoIndex);
+      }
+      return false;
+    };
+
+    const findPairPool = (): boolean => {
+      const usedIndexes = new Set<number>();
+      const matchPairPool = (): boolean => {
+        const homeIndex = pairCandidates.findIndex(
+          (_, index) => !usedIndexes.has(index)
+        );
+        if (homeIndex < 0) return true;
+        const home = pairCandidates[homeIndex];
+        const homeCountry = countryMap?.[home];
+        for (
+          let awayIndex = homeIndex + 1;
+          awayIndex < pairCandidates.length;
+          awayIndex += 1
+        ) {
+          if (usedIndexes.has(awayIndex)) continue;
+          const away = pairCandidates[awayIndex];
+          if (homeCountry && countryMap?.[away] === homeCountry) continue;
+          usedIndexes.add(homeIndex);
+          usedIndexes.add(awayIndex);
+          pairs.push([home, away]);
+          if (matchPairPool()) return true;
+          pairs.pop();
+          usedIndexes.delete(homeIndex);
+          usedIndexes.delete(awayIndex);
+        }
+        return false;
+      };
+      return matchPairPool();
+    };
+
+    if (
+      roundNumber === 1
+        ? !findPairs(0)
+        : !findPairPool()
+    ) {
+      throw new Error(
+        "Could not create UEFA qualifying draw without same-country pairings."
+      );
+    }
+    pairs.forEach(([home, away], index) => {
+      matches.push({
+        id: `${competitionId}-r${roundNumber}-${index}`,
+        roundNumber,
+        home,
+        away,
+        zone: "Open",
+        neutralVenue: false,
+      });
+    });
+    const paired = new Set(pairs.flat());
+    for (const club of pairCandidates) {
+      if (paired.has(club)) continue;
+      matches.push({
+        id: `${competitionId}-r${roundNumber}-bye-${matches.length}`,
+        roundNumber,
+        home: club,
+        away: "BYE",
+        zone: "Open",
+        neutralVenue: false,
+        winner: club,
+        isBye: true,
+      });
+    }
+    if (byeClub) {
+      matches.push({
+        id: `${competitionId}-r${roundNumber}-bye-${matches.length}`,
+        roundNumber,
+        home: byeClub,
+        away: "BYE",
+        zone: "Open",
+        neutralVenue: false,
+        winner: byeClub,
+        isBye: true,
+      });
+    }
+  } else if (competitionId === "domestic_cup") {
     const shuffled = seededShuffle(teamsToDraw, baseSeed + 7);
     for (let i = 0; i + 1 < shuffled.length; i += 2) {
       matches.push({

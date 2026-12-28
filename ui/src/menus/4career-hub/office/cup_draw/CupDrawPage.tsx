@@ -4,6 +4,7 @@ import {
   EFL_CUP_RULES,
   FA_CUP_RULES,
   getDomesticCupRules,
+  getEuropeanQualificationRules,
   type CupCompetitionId,
 } from "../../../../competitionLogic/england/rulesLogic";
 import {
@@ -62,7 +63,9 @@ export function CupDrawPage({
       ? EFL_CUP_RULES
       : cupId === "fa_cup"
         ? FA_CUP_RULES
-        : getDomesticCupRules(cupName ?? "Domestic Cup", teamRoster.length);
+        : cupId === "ucl_qualifying"
+          ? getEuropeanQualificationRules(teamRoster.length)
+          : getDomesticCupRules(cupName ?? "Domestic Cup", teamRoster.length);
   const dict = t as unknown as Record<string, string>;
   const userTeamMarkerLabel =
     dict.cupDrawUserTeam ?? "Your club in this draw";
@@ -102,7 +105,7 @@ export function CupDrawPage({
     )
   );
   const getRoundName = (round: number, fallback: string) =>
-    cupId === "domestic_cup"
+    cupId === "domestic_cup" || cupId === "ucl_qualifying"
       ? fallback
       : dict[`${cupId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${round}`] ??
         fallback;
@@ -117,6 +120,12 @@ export function CupDrawPage({
   const participantsButtonLabel = (
     t.cupDrawParticipants ?? "Participants ({count})"
   ).replace("{count}", String(participantsToShow.length));
+  const getParticipantPot = (club: string): 1 | 2 | undefined => {
+    if (cupId !== "ucl_qualifying") return undefined;
+    const index = participants.indexOf(club);
+    if (index < 0) return undefined;
+    return index < participants.length / 2 ? 1 : 2;
+  };
 
   const createDraw = () => {
     const nextSeed = seasonSeed + 1;
@@ -169,14 +178,18 @@ export function CupDrawPage({
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
         <div>
           <h3 className="text-sm font-extrabold text-ink">
-            {t.cupDrawPageTitle ?? "Cup Knockout Draw"}
+            {cupId === "ucl_qualifying"
+              ? "UEFA Champions League Qualification Draw"
+              : t.cupDrawPageTitle ?? "Cup Knockout Draw"}
           </h3>
           <p className="text-[11px] text-ink-muted">
             {cupId === "fa_cup"
               ? t.cupDrawHelpFa
               : cupId === "efl_cup"
                 ? t.cupDrawHelpEfl
-                : "Each round is decided by aggregate score."}
+                : cupId === "ucl_qualifying"
+                  ? "Draw clubs from different countries into qualifying ties."
+                  : "Each round is decided by aggregate score."}
           </p>
         </div>
         <span className="rounded-menu bg-accent px-3 py-1.5 text-xs font-semibold text-canvas">
@@ -184,7 +197,9 @@ export function CupDrawPage({
             ? "Carabao Cup"
             : cupId === "fa_cup"
               ? "FA Cup"
-              : cupName ?? "Domestic Cup"}
+              : cupId === "ucl_qualifying"
+                ? "UEFA Champions League Qualification"
+                : cupName ?? "Domestic Cup"}
         </span>
       </div>
 
@@ -308,6 +323,11 @@ export function CupDrawPage({
                     {index + 1}.
                   </span>
                   <span className="truncate font-semibold">{club}</span>
+                  {getParticipantPot(club) && (
+                    <span className="shrink-0 rounded bg-accent/10 px-1.5 py-0.5 text-[9px] font-bold text-accent-bright">
+                      Pot {getParticipantPot(club)}
+                    </span>
+                  )}
                   {userClubName &&
                     normalizeFixtureClubName(club) ===
                       normalizeFixtureClubName(userClubName) && (

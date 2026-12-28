@@ -2,6 +2,7 @@ import {
   EFL_CUP_RULES,
   FA_CUP_RULES,
   getDomesticCupRules,
+  getEuropeanQualificationRules,
   type CupCompetitionId,
 } from "../../../../competitionLogic/england/rulesLogic";
 
@@ -33,6 +34,12 @@ const CUP_MATCH_DATES: Record<CupCompetitionId, Record<number, string>> = {
     3: "2027-01-16",
     4: "2027-03-13",
     5: "2027-04-24",
+  },
+  ucl_qualifying: {
+    1: "2026-08-10",
+    2: "2026-08-24",
+    3: "2026-09-07",
+    4: "2026-09-21",
   },
 };
 
@@ -68,15 +75,29 @@ const CUP_MATCHDAY_OFFSETS: Record<
     4: [-1, 0, 1],
     5: [-1, 0, 1],
   },
+  ucl_qualifying: {
+    1: [0],
+    2: [0],
+    3: [0],
+    4: [0],
+  },
 };
 
 const FIRST_CUP_DRAW_DATES: Record<CupCompetitionId, string> = {
   efl_cup: "2026-07-20",
   fa_cup: "2026-10-19",
   domestic_cup: "2026-09-05",
+  ucl_qualifying: "2026-07-20",
 };
 
 const SECOND_LEG_GAP_DAYS = 21;
+const UCL_QUALIFYING_SECOND_LEG_GAP_DAYS = 7;
+
+function getSecondLegGapDays(cupId: CupCompetitionId): number {
+  return cupId === "ucl_qualifying"
+    ? UCL_QUALIFYING_SECOND_LEG_GAP_DAYS
+    : SECOND_LEG_GAP_DAYS;
+}
 
 export function shiftCupScheduleDate(date: string, days: number): string {
   const [year, month, day] = date.split("-").map(Number);
@@ -103,7 +124,9 @@ export function getCupRoundLegCount(
       ? EFL_CUP_RULES
       : cupId === "fa_cup"
         ? FA_CUP_RULES
-        : getDomesticCupRules("Domestic Cup", 18);
+        : cupId === "ucl_qualifying"
+          ? getEuropeanQualificationRules(110)
+          : getDomesticCupRules("Domestic Cup", 18);
   return rules.rounds.find((round) => round.round === roundNumber)?.legs ?? 1;
 }
 
@@ -139,7 +162,7 @@ export function getCupMatchFixtureDate(
     offset
   );
   return leg === 2 && getCupRoundLegCount(cupId, roundNumber) === 2
-    ? shiftCupScheduleDate(firstLegDate, SECOND_LEG_GAP_DAYS)
+    ? shiftCupScheduleDate(firstLegDate, getSecondLegGapDays(cupId))
     : firstLegDate;
 }
 
@@ -162,7 +185,7 @@ export function getCupRoundFixtureDates(
     new Set([
       ...firstLegDates,
       ...firstLegDates.map((date) =>
-        shiftCupScheduleDate(date, SECOND_LEG_GAP_DAYS)
+        shiftCupScheduleDate(date, getSecondLegGapDays(cupId))
       ),
     ])
   );
@@ -179,7 +202,7 @@ function getCupRoundLastFixtureDate(
     Math.max(...offsets)
   );
   return getCupRoundLegCount(cupId, roundNumber) === 2
-    ? shiftCupScheduleDate(lastFirstLegDate, SECOND_LEG_GAP_DAYS)
+    ? shiftCupScheduleDate(lastFirstLegDate, getSecondLegGapDays(cupId))
     : lastFirstLegDate;
 }
 

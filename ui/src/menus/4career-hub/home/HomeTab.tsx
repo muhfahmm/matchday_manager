@@ -26,6 +26,7 @@ interface HomeTabProps {
   players: PlayerRow[];
   currentDate?: string;
   leagueTeams?: string[];
+  europeanTeams?: import("../office/cup_draw/cupDrawLogic").CupDrawTeamRosterEntry[];
 }
 
 function formatBudget(amount: number): string {
@@ -40,6 +41,7 @@ export function HomeTab({
   players,
   currentDate = "2026-07-01",
   leagueTeams,
+  europeanTeams = [],
 }: HomeTabProps) {
   const t = useTranslation("career-hub");
 
@@ -55,7 +57,8 @@ export function HomeTab({
         ucl: team?.ucl,
         uel: team?.uel,
         uecl: team?.uecl,
-      }
+      },
+      europeanTeams
     );
     return all.find((f) => f.date >= currentDate) ?? all[all.length - 1];
   })();
