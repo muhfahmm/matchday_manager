@@ -61,7 +61,7 @@ function HubCard({ title, subtitle, action, onClick, children }: {
     <button
       type="button"
       onClick={onClick}
-      className="group flex cursor-pointer flex-col gap-5 rounded-panel border border-hairline bg-surface p-5 text-left shadow-lg shadow-black/20 transition hover:border-accent/70 hover:shadow-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-bright motion-safe:hover:-translate-y-0.5"
+      className="group flex cursor-pointer flex-col gap-5 rounded-menu border border-hairline bg-surface p-5 text-left shadow-lg shadow-black/20 transition hover:border-accent/70 hover:shadow-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-bright motion-safe:hover:-translate-y-0.5"
     >
       <span className="block border-b border-hairline pb-3">
         <span className="block text-lg font-extrabold text-ink">{title}</span>

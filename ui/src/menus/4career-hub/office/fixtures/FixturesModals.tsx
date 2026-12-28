@@ -56,7 +56,7 @@ export function FixtureBriefingModal({
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className="w-full max-w-md rounded-panel border border-hairline bg-surface p-5 shadow-2xl">
+      <div className="w-full max-w-md rounded-menu border border-hairline bg-surface p-5 shadow-2xl">
         <div className="flex items-center justify-between border-b border-hairline pb-3">
           <div>
             <div className="text-[11px] font-bold text-accent-bright">
@@ -188,7 +188,7 @@ export function MatchweeksModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-      <div className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-panel border border-hairline bg-surface p-5 shadow-2xl">
+      <div className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-menu border border-hairline bg-surface p-5 shadow-2xl">
         <div className="flex items-center justify-between border-b border-hairline pb-3">
           <div>
             <h4 className="text-base font-extrabold text-ink">

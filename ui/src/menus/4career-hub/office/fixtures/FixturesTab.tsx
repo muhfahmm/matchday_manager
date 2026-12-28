@@ -382,17 +382,17 @@ export function FixturesTab({
 
   return (
     <div
-      className="flex h-full flex-col gap-3 overflow-hidden"
+      className="laptop-compact-stack flex min-h-0 flex-1 flex-col gap-3 overflow-hidden"
       onClick={() => contextMenu && setContextMenu(null)}
     >
       {/* Next Match Hero Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-menu border border-accent/30 bg-surface p-4">
-        <div className="flex items-center gap-4">
-          <div className="rounded-menu bg-accent/15 px-3 py-2 text-center">
+      <div className="laptop-compact-hero flex flex-wrap items-center justify-between gap-4 rounded-menu border border-accent/30 bg-surface p-4">
+        <div className="laptop-compact-inline-gap flex items-center gap-4">
+          <div className="laptop-compact-chip rounded-menu bg-accent/15 px-3 py-2 text-center">
             <div className="text-[10px] font-bold uppercase text-accent-bright">
               {(t as unknown as Record<string, string>).nextMatch ?? "Next Match"}
             </div>
-            <div className="tabular text-lg font-extrabold text-ink">
+            <div className="laptop-compact-value tabular text-lg font-extrabold text-ink">
               {nextMatch.daysFromNow}d
             </div>
           </div>
@@ -403,7 +403,7 @@ export function FixturesTab({
                 (t as unknown as Record<string, string>).weatherClear ?? "Clear"
               )}
             </div>
-            <div className="mt-0.5 text-base font-extrabold text-ink">
+            <div className="laptop-compact-title mt-0.5 text-base font-extrabold text-ink">
               {nextMatch.venue === "H"
                 ? (t as unknown as Record<string, string>).fixtureHome ?? "Home"
                 : (t as unknown as Record<string, string>).fixtureAway ?? "Away"} vs {nextMatch.opponent}
@@ -449,43 +449,43 @@ export function FixturesTab({
       </div>
 
       {/* 4 KPI Ringkas */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-menu border border-hairline bg-surface px-4 py-3">
+      <div className="laptop-compact-stat-grid grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="laptop-compact-stat rounded-menu border border-hairline bg-surface px-4 py-3">
           <div className="text-[11px] text-ink-muted">
             {(t as unknown as Record<string, string>).matchesPlayed ?? "Matches Played"}
           </div>
-          <div className="tabular mt-0.5 text-lg font-extrabold text-ink">
+          <div className="laptop-compact-value tabular mt-0.5 text-lg font-extrabold text-ink">
             {playedCount}
           </div>
         </div>
-        <div className="rounded-menu border border-hairline bg-surface px-4 py-3">
+        <div className="laptop-compact-stat rounded-menu border border-hairline bg-surface px-4 py-3">
           <div className="text-[11px] text-ink-muted">
             {(t as unknown as Record<string, string>).remaining ?? "Remaining"}
           </div>
-          <div className="tabular mt-0.5 text-lg font-extrabold text-accent-bright">
+          <div className="laptop-compact-value tabular mt-0.5 text-lg font-extrabold text-accent-bright">
             {remainingCount}
           </div>
         </div>
-        <div className="rounded-menu border border-hairline bg-surface px-4 py-3">
+        <div className="laptop-compact-stat rounded-menu border border-hairline bg-surface px-4 py-3">
           <div className="text-[11px] text-ink-muted">
             {(t as unknown as Record<string, string>).restGapAvg ?? "Rest Gap Avg"}
           </div>
-          <div className="tabular mt-0.5 text-lg font-extrabold text-ink">
+          <div className="laptop-compact-value tabular mt-0.5 text-lg font-extrabold text-ink">
             {avgRest} {(t as unknown as Record<string, string>).daysUnit ?? "days"}
           </div>
         </div>
-        <div className="rounded-menu border border-hairline bg-surface px-4 py-3">
+        <div className="laptop-compact-stat rounded-menu border border-hairline bg-surface px-4 py-3">
           <div className="text-[11px] text-ink-muted">
             {(t as unknown as Record<string, string>).congestionAlerts ?? "Congestion Alerts"}
           </div>
-          <div className="tabular mt-0.5 text-lg font-extrabold text-amber-400">
+          <div className="laptop-compact-value tabular mt-0.5 text-lg font-extrabold text-amber-400">
             {congestionCount}
           </div>
         </div>
       </div>
 
       {/* Fixtures Calendar Grid */}
-      <div className="min-h-0 flex-1 rounded-menu border border-hairline bg-surface p-3">
+      <div className="laptop-compact-panel min-h-0 flex-1 rounded-menu border border-hairline bg-surface p-3">
 
         {/* Fixtures Calendar Grid */}
         <FixturesCalendarGrid

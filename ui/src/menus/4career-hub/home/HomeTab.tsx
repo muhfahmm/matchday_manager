@@ -84,9 +84,9 @@ export function HomeTab({
   const suspendedCount = 0;
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+    <div className="laptop-home-dashboard grid h-full min-h-0 grid-cols-1 gap-4 md:grid-cols-3 md:grid-rows-[auto_minmax(0,1fr)]">
       {/* 2. Inbox / Action Queue (Prioritas Tinggi) */}
-      <section className="flex flex-col gap-3 rounded-menu border border-hairline bg-surface p-5 lg:col-span-7">
+      <section className="flex min-h-0 min-w-0 flex-col gap-3 rounded-menu border border-hairline bg-surface p-5">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-bold text-accent-bright">
             {t.actionQueueTitle}
@@ -142,7 +142,7 @@ export function HomeTab({
       </section>
 
       {/* 3. Next / Today's Match Schedule */}
-      <section className="flex flex-col justify-between gap-4 rounded-menu border border-hairline bg-surface p-5 lg:col-span-5">
+      <section className="flex min-h-0 min-w-0 flex-col justify-between gap-4 rounded-menu border border-hairline bg-surface p-5">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-bold text-accent-bright">
             {isToday
@@ -275,7 +275,7 @@ export function HomeTab({
       </section>
 
       {/* 5. League Standings Mini-Widget */}
-      <section className="flex flex-col gap-3 rounded-menu border border-hairline bg-surface p-5 lg:col-span-4">
+      <section className="flex min-h-0 min-w-0 flex-col gap-3 rounded-menu border border-hairline bg-surface p-5">
         <h2 className="text-sm font-bold text-accent-bright">
           {t.standingsTitle}
         </h2>
@@ -315,7 +315,7 @@ export function HomeTab({
       </section>
 
       {/* 6. Board & Dressing Room Pulse */}
-      <section className="flex flex-col gap-3 rounded-menu border border-hairline bg-surface p-5 lg:col-span-4">
+      <section className="flex min-h-0 min-w-0 flex-col gap-3 rounded-menu border border-hairline bg-surface p-5">
         <h2 className="text-sm font-bold text-accent-bright">{t.pulseTitle}</h2>
         <div className="flex flex-col gap-2 text-xs">
           <div className="flex justify-between rounded-menu border border-hairline bg-elevated px-3 py-2">
@@ -334,7 +334,7 @@ export function HomeTab({
       </section>
 
       {/* 7. Finance & Transfer Ticker */}
-      <section className="flex flex-col gap-3 rounded-menu border border-hairline bg-surface p-5 lg:col-span-6">
+      <section className="flex min-h-0 min-w-0 flex-col gap-3 rounded-menu border border-hairline bg-surface p-5">
         <h2 className="text-sm font-bold text-accent-bright">
           {t.financeTitle}
         </h2>
@@ -373,7 +373,7 @@ export function HomeTab({
       </section>
 
       {/* 8. Scouting & Academy Feed */}
-      <section className="flex flex-col gap-3 rounded-menu border border-hairline bg-surface p-5 lg:col-span-6">
+      <section className="flex min-h-0 min-w-0 flex-col gap-3 rounded-menu border border-hairline bg-surface p-5">
         <h2 className="text-sm font-bold text-accent-bright">
           {t.scoutingTitle}
         </h2>

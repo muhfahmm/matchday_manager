@@ -136,7 +136,7 @@ export function FixturesCalendarGrid({
   }
 
   return (
-    <div className="flex h-full flex-col gap-2">
+    <div className="laptop-compact-calendar-spacing flex h-full flex-col gap-2">
       {/* Month Navigation */}
       <div className="flex items-center justify-between">
         <h4 className="text-sm font-extrabold text-ink">
@@ -170,7 +170,7 @@ export function FixturesCalendarGrid({
       </div>
 
       {/* Calendar Grid (6 rows x 7 cols = 42 cells, fills available height) */}
-      <div className="grid min-h-0 flex-1 grid-cols-7 grid-rows-6 gap-1.5">
+      <div className="laptop-compact-calendar grid min-h-0 flex-1 grid-cols-7 grid-rows-6 gap-1.5">
         {Array.from({ length: leadingEmpty }).map((_, idx) => (
           <div
             key={`empty-${idx}`}

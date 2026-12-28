@@ -1,0 +1,69 @@
+@layer components {
+  @media (max-height: 850px) {
+    .laptop-responsive .laptop-compact-topbar {
+      @apply py-2;
+    }
+
+    .laptop-responsive .laptop-compact-page {
+      @apply p-3;
+    }
+
+    .laptop-responsive .laptop-compact-stack,
+    .laptop-responsive .laptop-compact-inline-gap,
+    .laptop-responsive .laptop-compact-stat-grid {
+      @apply gap-2;
+    }
+
+    .laptop-responsive .laptop-compact-hero {
+      @apply gap-2 p-3;
+    }
+
+    .laptop-responsive .laptop-compact-chip {
+      @apply px-2 py-1.5;
+    }
+
+    .laptop-responsive .laptop-compact-value {
+      @apply text-base;
+    }
+
+    .laptop-responsive .laptop-compact-title {
+      @apply text-sm;
+    }
+
+    .laptop-responsive .laptop-compact-stat {
+      @apply px-3 py-2;
+    }
+
+    .laptop-responsive .laptop-compact-panel {
+      @apply p-2;
+    }
+
+    .laptop-responsive .laptop-compact-calendar {
+      @apply gap-1;
+    }
+
+    .laptop-responsive .laptop-compact-calendar-spacing {
+      @apply gap-1.5;
+    }
+
+    .laptop-responsive .laptop-home-dashboard {
+      @apply gap-2;
+    }
+
+    .laptop-responsive .laptop-home-dashboard > section {
+      @apply gap-2 p-3;
+    }
+
+    .laptop-responsive .laptop-home-dashboard > section .rounded-menu.bg-elevated {
+      @apply p-2;
+    }
+
+    .laptop-responsive .laptop-home-dashboard > section .text-sm {
+      @apply text-xs;
+    }
+
+    .laptop-responsive .laptop-home-dashboard > section .text-lg {
+      @apply text-base;
+    }
+  }
+}

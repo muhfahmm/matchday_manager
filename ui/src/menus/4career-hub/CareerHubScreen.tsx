@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "../../i18n/useTranslation";
+import { LaptopResponsive } from "../../components/LaptopResponsive";
 import type { TeamOption } from "../2team-picker/TeamPickerScreen";
 import { HomeTab, type PlayerRow } from "./home/HomeTab";
 import { SquadTab } from "./squad/SquadTab";
@@ -87,7 +88,7 @@ const CAREER_HUB_POLISH = [
   "[&_input:focus-visible]:outline-2 [&_input:focus-visible]:outline-offset-2 [&_input:focus-visible]:outline-accent-bright",
   "[&_[tabindex]:focus-visible]:outline-2 [&_[tabindex]:focus-visible]:outline-offset-2 [&_[tabindex]:focus-visible]:outline-accent-bright",
   "[&_.fixed.inset-0]:backdrop-blur-[6px] [&_.fixed.inset-0]:animate-hub-fade",
-  "[&_.fixed.inset-0>.rounded-panel]:animate-hub-rise [&_.fixed.inset-0>.rounded-panel]:border-t-[3px] [&_.fixed.inset-0>.rounded-panel]:border-accent [&_.fixed.inset-0>.rounded-panel]:shadow-[0_30px_70px_-20px_rgb(0_0_0_/_0.85)] [&_.fixed.inset-0>.rounded-panel]:max-h-[90vh] [&_.fixed.inset-0>.rounded-panel]:overflow-y-auto",
+  "[&_.fixed.inset-0>:is(.rounded-panel,.rounded-menu)]:animate-hub-rise [&_.fixed.inset-0>:is(.rounded-panel,.rounded-menu)]:border-t-[3px] [&_.fixed.inset-0>:is(.rounded-panel,.rounded-menu)]:border-accent [&_.fixed.inset-0>:is(.rounded-panel,.rounded-menu)]:shadow-[0_30px_70px_-20px_rgb(0_0_0_/_0.85)] [&_.fixed.inset-0>:is(.rounded-panel,.rounded-menu)]:max-h-[90vh] [&_.fixed.inset-0>:is(.rounded-panel,.rounded-menu)]:overflow-y-auto",
   "[&_.fixed.bottom-5.right-5]:animate-[hub-rise_.2s_ease-out] [&_.fixed.bottom-5.right-5]:transition-[opacity,transform] [&_.fixed.bottom-5.right-5]:duration-200",
   "[&_.tabular]:[font-variant-numeric:tabular-nums]",
   "[&_.overflow-y-auto]:[scrollbar-width:thin] [&_.overflow-y-auto]:[scrollbar-color:var(--color-hairline)_transparent]",
@@ -845,7 +846,7 @@ export function CareerHubScreen({
   ];
 
   return (
-    <div className={`flex h-full w-full flex-col overflow-hidden bg-canvas text-ink md:flex-row ${CAREER_HUB_POLISH}`}>
+    <LaptopResponsive className={`flex h-full w-full flex-col overflow-hidden bg-canvas text-ink md:flex-row ${CAREER_HUB_POLISH}`}>
       <HubNav
         items={navItems}
         active={activeTab}
@@ -859,7 +860,7 @@ export function CareerHubScreen({
       />
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-b border-hairline bg-surface px-4 py-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:px-6">
+        <header className="laptop-compact-topbar grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-b border-hairline bg-surface px-4 py-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:px-6">
           <div className="min-w-0">
             <span className="tabular block truncate text-base font-extrabold text-ink">
               {formatDate(currentDate)}
@@ -928,14 +929,14 @@ export function CareerHubScreen({
         </header>
 
         <main
-          className={`min-h-0 flex-1 p-3 sm:p-4 lg:p-6 ${
+          className={`laptop-compact-page min-h-0 flex-1 p-3 sm:p-4 lg:p-6 ${
             activeTab === "office" && cupDrawTarget
               ? "overflow-hidden"
               : "overflow-y-auto"
           }`}
         >
           {/* batasi lebar agar konten tidak melar di monitor besar */}
-          <div className={`mx-auto w-full max-w-[1400px] ${activeTab === "office" && cupDrawTarget ? "h-full" : ""}`}>
+          <div className={`mx-auto w-full max-w-[1400px] ${activeTab === "office" || activeTab === "home" ? "h-full min-h-0" : ""}`}>
           {seasonTransitionError && (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-menu border border-red-500/50 bg-red-950/30 px-4 py-3 text-sm text-red-200">
               <span>{seasonTransitionError}</span>
@@ -1031,6 +1032,6 @@ export function CareerHubScreen({
           }}
         />
       )}
-    </div>
+    </LaptopResponsive>
   );
 }

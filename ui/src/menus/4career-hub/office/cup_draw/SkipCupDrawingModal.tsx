@@ -74,7 +74,7 @@ export function SkipCupDrawingModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-      <div className="w-full max-w-2xl rounded-panel border border-hairline bg-surface p-5 shadow-2xl">
+      <div className="w-full max-w-2xl rounded-menu border border-hairline bg-surface p-5 shadow-2xl">
         <div className="flex items-start justify-between gap-4 border-b border-hairline pb-3">
           <div>
             <h4 className="text-base font-extrabold text-ink">

@@ -6,6 +6,7 @@ import type {
   CupScheduleSelection,
 } from "./cup_draw/cupDrawLogic";
 import type { BackgroundLeagueRoster } from "./fixtures/fixturesData";
+import { BackButton, HubGrid } from "../shared/HubCards";
 import { ObjectivesView } from "./objectives/ObjectivesView";
 import { StandingsTab } from "./standings/StandingsTab";
 import { FixturesTab } from "./fixtures/FixturesTab";
@@ -85,22 +86,19 @@ export function OfficeTab({
   if (section !== "hub") {
     return (
       <div
-        className={`flex flex-col gap-3 ${
-          section === "cup-draw" ? "h-full min-h-0" : ""
+        className={`laptop-compact-stack flex flex-col gap-3 ${
+          section === "cup-draw" || section === "calendar"
+            ? "h-full min-h-0"
+            : ""
         }`}
       >
-        <div className="shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              setSection("hub");
-              if (section === "cup-draw") onCloseCupDraw?.();
-            }}
-            className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent"
-          >
-            ← {t.office ?? "Office"}
-          </button>
-        </div>
+        <BackButton
+          label={t.office ?? "Office"}
+          onClick={() => {
+            setSection("hub");
+            if (section === "cup-draw") onCloseCupDraw?.();
+          }}
+        />
         {section === "objectives" && <ObjectivesView />}
         {section === "standings" && (
           <StandingsTab
@@ -144,154 +142,63 @@ export function OfficeTab({
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-      <button
-        type="button"
-        onClick={() => setSection("objectives")}
-        className="flex cursor-pointer flex-col justify-between rounded-panel border border-hairline bg-surface p-6 text-left transition hover:border-accent hover:bg-elevated/40"
-      >
-        <div className="text-center">
-          <h3 className="text-lg font-extrabold text-ink">
-            {t.offObjectives ?? "Objectives"}
-          </h3>
-          <p className="mt-1 text-xs font-semibold text-emerald-400">
-            {team?.club_name ?? "Club"}
-          </p>
-        </div>
-        <div className="my-6 text-center">
-          <div className="tabular text-3xl font-extrabold text-ink">0 / 3</div>
-          <div className="mt-1 text-xs text-ink-muted">{t.shortTerm ?? "Short Term"}</div>
-        </div>
-        <div className="text-center text-xs font-bold text-accent-bright">
-          {t.openObjectives ?? "Open Objectives"} →
-        </div>
-      </button>
-
-      <button
-        type="button"
-        onClick={() => setSection("standings")}
-        className="flex cursor-pointer flex-col justify-between rounded-panel border border-hairline bg-surface p-6 text-left transition hover:border-accent hover:bg-elevated/40"
-      >
-        <div className="text-center">
-          <h3 className="text-lg font-extrabold text-ink">
-            {t.offStandings ?? "Standings"}
-          </h3>
-          <p className="mt-1 text-xs font-semibold text-emerald-400">
-            {team?.league ?? "Premier League"}
-          </p>
-        </div>
-        <div className="my-6 text-center text-xs text-ink-muted">
-          {t.leagueContinentalCup ?? "League, Continental & Cup Brackets"}
-        </div>
-        <div className="text-center text-xs font-bold text-accent-bright">
-          {t.openStandings ?? "Open Standings"} →
-        </div>
-      </button>
-
-      <button
-        type="button"
-        onClick={() => setSection("calendar")}
-        className="flex cursor-pointer flex-col justify-between rounded-panel border border-hairline bg-surface p-6 text-left transition hover:border-accent hover:bg-elevated/40"
-      >
-        <div className="text-center">
-          <h3 className="text-lg font-extrabold text-ink">
-            {t.offCalendar ?? "Calendar"}
-          </h3>
-          <p className="mt-1 text-xs font-semibold text-emerald-400">
-            {t.schedule ?? "Schedule"}
-          </p>
-        </div>
-        <div className="my-6 text-center text-xs text-ink-muted">
-          {t.upcomingSchedule ?? "View your team's upcoming schedule."}
-        </div>
-        <div className="text-center text-xs font-bold text-accent-bright">
-          {t.openCalendar ?? "Open Calendar"} →
-        </div>
-      </button>
-
-      <button
-        type="button"
-        onClick={() => setSection("budget")}
-        className="flex cursor-pointer flex-col justify-between rounded-panel border border-hairline bg-surface p-6 text-left transition hover:border-accent hover:bg-elevated/40"
-      >
-        <div className="text-center">
-          <h3 className="text-lg font-extrabold text-ink">
-            {t.offBudget ?? "Budget Overview"}
-          </h3>
-          <p className="mt-1 text-xs font-semibold text-emerald-400">
-            {t.finances ?? "Finances"}
-          </p>
-        </div>
-        <div className="my-6 text-center text-xs text-ink-muted">
-          {t.currentBudgetSeason ?? "Current Budget & Seasonal Spending"}
-        </div>
-        <div className="text-center text-xs font-bold text-accent-bright">
-          {t.openBudget ?? "Open Budget"} →
-        </div>
-      </button>
-
-      <button
-        type="button"
-        onClick={() => setSection("career")}
-        className="flex cursor-pointer flex-col justify-between rounded-panel border border-hairline bg-surface p-6 text-left transition hover:border-accent hover:bg-elevated/40"
-      >
-        <div className="text-center">
-          <h3 className="text-lg font-extrabold text-ink">
-            {t.offCareer ?? "My Career"}
-          </h3>
-          <p className="mt-1 text-xs font-semibold text-emerald-400">
-            {t.trophiesRecords ?? "Trophies & Records"}
-          </p>
-        </div>
-        <div className="my-6 text-center text-xs text-ink-muted">
-          {t.lookBackCareer ?? "Look back at what you've achieved so far."}
-        </div>
-        <div className="text-center text-xs font-bold text-accent-bright">
-          {t.openCareer ?? "Open My Career"} →
-        </div>
-      </button>
-
-      <button
-        type="button"
-        onClick={() => setSection("market")}
-        className="flex cursor-pointer flex-col justify-between rounded-panel border border-hairline bg-surface p-6 text-left transition hover:border-accent hover:bg-elevated/40"
-      >
-        <div className="text-center">
-          <h3 className="text-lg font-extrabold text-ink">
-            {t.offMarket ?? "Manager Market"}
-          </h3>
-          <p className="mt-1 text-xs font-semibold text-emerald-400">
-            {t.availableJobs ?? "Available Jobs"}
-          </p>
-        </div>
-        <div className="my-6 text-center text-xs text-ink-muted">
-          Europe · Asia · N. America · S. America
-        </div>
-        <div className="text-center text-xs font-bold text-accent-bright">
-          {t.openMarket ?? "Open Market"} →
-        </div>
-      </button>
-
-      <button
-        type="button"
-        onClick={() => setSection("stats")}
-        className="flex cursor-pointer flex-col justify-between rounded-panel border border-hairline bg-surface p-6 text-left transition hover:border-accent hover:bg-elevated/40"
-      >
-        <div className="text-center">
-          <h3 className="text-lg font-extrabold text-ink">
-            {t.offStats ?? "Player Stats"}
-          </h3>
-          <p className="mt-1 text-xs font-semibold text-emerald-400">
-            {t.noStatsAvailable ?? "No Stats Available"}
-          </p>
-        </div>
-        <div className="my-6 text-center text-xs text-ink-muted">
-          {t.statsUnavailableShort ?? "Statistics aren't available yet as no tournament has started."}
-        </div>
-        <div className="text-center text-xs font-bold text-accent-bright">
-          {t.openPlayerStats ?? "Open Player Stats"} →
-        </div>
-      </button>
-    </div>
+    <HubGrid<Exclude<OfficeSection, "hub" | "cup-draw">>
+      onOpen={setSection}
+      cards={[
+        {
+          id: "objectives",
+          title: t.offObjectives ?? "Objectives",
+          tag: team?.club_name ?? "Club",
+          desc: t.shortTerm ?? "Short Term",
+          action: t.openObjectives ?? "Open Objectives",
+          value: "0 / 3",
+        },
+        {
+          id: "standings",
+          title: t.offStandings ?? "Standings",
+          tag: team?.league ?? "Premier League",
+          desc: t.leagueContinentalCup ?? "League, Continental & Cup Brackets",
+          action: t.openStandings ?? "Open Standings",
+        },
+        {
+          id: "calendar",
+          title: t.offCalendar ?? "Calendar",
+          tag: t.schedule ?? "Schedule",
+          desc: t.upcomingSchedule ?? "View your team's upcoming schedule.",
+          action: t.openCalendar ?? "Open Calendar",
+          wide: true,
+        },
+        {
+          id: "budget",
+          title: t.offBudget ?? "Budget Overview",
+          tag: t.finances ?? "Finances",
+          desc: t.currentBudgetSeason ?? "Current Budget & Seasonal Spending",
+          action: t.openBudget ?? "Open Budget",
+        },
+        {
+          id: "career",
+          title: t.offCareer ?? "My Career",
+          tag: t.trophiesRecords ?? "Trophies & Records",
+          desc: t.lookBackCareer ?? "Look back at what you've achieved so far.",
+          action: t.openCareer ?? "Open My Career",
+        },
+        {
+          id: "market",
+          title: t.offMarket ?? "Manager Market",
+          tag: t.availableJobs ?? "Available Jobs",
+          desc: "Europe, Asia, N. America, S. America",
+          action: t.openMarket ?? "Open Market",
+        },
+        {
+          id: "stats",
+          title: t.offStats ?? "Player Stats",
+          tag: t.noStatsAvailable ?? "No Stats Available",
+          desc:
+            t.statsUnavailableShort ??
+            "Statistics aren't available yet as no tournament has started.",
+          action: t.openPlayerStats ?? "Open Player Stats",
+        },
+      ]}
+    />
   );
 }
