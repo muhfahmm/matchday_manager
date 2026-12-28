@@ -19,6 +19,13 @@ export interface StandingRow {
   zone?: "ucl" | "uel" | "uecl" | "promotion" | "promotion_playoff" | "relegation";
 }
 
+export interface ContinentalCompetitionTeam {
+  club_name: string;
+  ucl: boolean;
+  uel: boolean;
+  uecl: boolean;
+}
+
 export interface BracketMatch {
   id: string;
   home: string;
@@ -210,9 +217,24 @@ export function getLeagueStandings(
 
 export function getContinentalStandings(
   comp: "ucl" | "uel" | "uecl",
-  teams: string[]
+  teams: ContinentalCompetitionTeam[]
 ): StandingRow[] {
-  return getLeagueStandings(teams, "Premier League")
-    .filter((row) => row.zone === comp)
-    .map((row, index) => ({ ...row, pos: index + 1 }));
+  return teams
+    .filter((team) => team[comp])
+    .map((team) => team.club_name)
+    .sort((a, b) => a.localeCompare(b))
+    .map((club, index) => ({
+      pos: index + 1,
+      club,
+      played: 0,
+      won: 0,
+      drawn: 0,
+      lost: 0,
+      gf: 0,
+      ga: 0,
+      gd: 0,
+      pts: 0,
+      form: [],
+      zone: comp,
+    }));
 }

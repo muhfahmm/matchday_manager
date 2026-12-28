@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain } = require("electron");
 const path = require("path");
 const {
   getTeams,
+  getContinentalTeams,
   getPlayersByClub,
   updateTeamImage,
   ensurePromotionRelegationSchema,
@@ -37,6 +38,7 @@ function createWindow() {
 
 function registerDatabaseHandlers() {
   ipcMain.handle("db:getTeams", () => getTeams());
+  ipcMain.handle("db:getContinentalTeams", () => getContinentalTeams());
   ipcMain.handle("db:getPlayersByClub", (_event, clubId) =>
     getPlayersByClub(clubId)
   );

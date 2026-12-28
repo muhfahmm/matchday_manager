@@ -159,6 +159,9 @@ async function ensurePromotionRelegationSchema(pool) {
     "region_override",
     "ENUM('NORTH', 'SOUTH') DEFAULT NULL"
   );
+  await ensureColumn(pool, "ucl", "BOOLEAN NOT NULL DEFAULT FALSE");
+  await ensureColumn(pool, "uel", "BOOLEAN NOT NULL DEFAULT FALSE");
+  await ensureColumn(pool, "uecl", "BOOLEAN NOT NULL DEFAULT FALSE");
   for (const ddl of TABLE_DDL) {
     await pool.query(ddl);
   }
@@ -223,6 +226,7 @@ async function createCareerSave(pool, { clubId, managerName, gameDate, seed }) {
     if (result.affectedRows === 0) {
       throw new Error("Cannot create career without English league teams.");
     }
+    await ensureSavedClubLeague(connection, saveId);
     await connection.commit();
     return { saveId };
   } catch (error) {
@@ -233,13 +237,73 @@ async function createCareerSave(pool, { clubId, managerName, gameDate, seed }) {
   }
 }
 
+async function ensureSavedClubLeague(pool, saveId) {
+  if (!saveId) {
+    throw new Error("Career save ID is required to load career teams.");
+  }
+
+  const [savedClubs] = await pool.query(
+    `SELECT l.id AS team_id, l.country, l.league
+     FROM tb_saves s
+     JOIN tb_league l ON l.id = s.club_id
+     WHERE s.id = ?`,
+    [saveId]
+  );
+  const savedClub = savedClubs[0];
+  if (!savedClub) {
+    throw new Error(`Career save ${saveId} has no registered selected club.`);
+  }
+  if (!savedClub.country || !savedClub.league) {
+    throw new Error(`Career club ${savedClub.team_id} has no country or league.`);
+  }
+
+  const [leagueRows] = await pool.query(
+    `SELECT COUNT(*) AS team_count
+     FROM tb_league
+     WHERE country = ? AND league = ?`,
+    [savedClub.country, savedClub.league]
+  );
+  const expectedTeamCount = Number(leagueRows[0]?.team_count ?? 0);
+  if (expectedTeamCount < 2) {
+    throw new Error(
+      `No complete league roster found for ${savedClub.country} - ${savedClub.league}.`
+    );
+  }
+
+  await pool.query(
+    `INSERT IGNORE INTO tb_career_league_teams
+      (save_id, team_id, league, tier, region, target_tier7_pool, region_override)
+     SELECT ?, id, league, tier, region, target_tier7_pool, region_override
+     FROM tb_league
+     WHERE country = ? AND league = ?`,
+    [saveId, savedClub.country, savedClub.league]
+  );
+
+  const [careerLeagueRows] = await pool.query(
+    `SELECT COUNT(*) AS team_count
+     FROM tb_career_league_teams c
+     JOIN tb_league l ON l.id = c.team_id
+     WHERE c.save_id = ? AND l.country = ? AND l.league = ?`,
+    [saveId, savedClub.country, savedClub.league]
+  );
+  const careerTeamCount = Number(careerLeagueRows[0]?.team_count ?? 0);
+  if (careerTeamCount !== expectedTeamCount) {
+    throw new Error(
+      `Career roster for ${savedClub.country} - ${savedClub.league} is incomplete (${careerTeamCount}/${expectedTeamCount} clubs).`
+    );
+  }
+}
+
 async function getCareerTeams(pool, saveId) {
+  await ensureSavedClubLeague(pool, saveId);
   await rebalanceRegionalCareerDivisions(pool, saveId);
   const [rows] = await pool.query(
-    `SELECT l.*, c.league AS career_league, c.tier AS career_tier,
+    `SELECT l.*, (c.team_id = s.club_id) AS is_selected_club,
+            c.league AS career_league, c.tier AS career_tier,
             c.region AS career_region, c.target_tier7_pool AS career_target_tier7_pool,
             c.region_override AS career_region_override
      FROM tb_career_league_teams c
+     JOIN tb_saves s ON s.id = c.save_id
      JOIN tb_league l ON l.id = c.team_id
      WHERE c.save_id = ?
      ORDER BY c.tier, l.ovr DESC`,
@@ -247,6 +311,9 @@ async function getCareerTeams(pool, saveId) {
   );
   return rows.map((row) => ({
     ...row,
+    ucl: row.ucl === true || row.ucl === 1 || row.ucl === "1",
+    uel: row.uel === true || row.uel === 1 || row.uel === "1",
+    uecl: row.uecl === true || row.uecl === 1 || row.uecl === "1",
     league: row.career_league,
     tier: row.career_tier,
     region: row.career_region,

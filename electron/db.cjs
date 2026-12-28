@@ -23,7 +23,26 @@ async function getTeams() {
   const [rows] = await pool.query(
     "SELECT * FROM tb_league ORDER BY ovr DESC"
   );
-  return rows;
+  return rows.map(normalizeCompetitionFlags);
+}
+
+async function getContinentalTeams() {
+  const [rows] = await pool.query(
+    `SELECT club_name, ucl, uel, uecl
+     FROM tb_league
+     WHERE ucl = TRUE OR uel = TRUE OR uecl = TRUE
+     ORDER BY club_name`
+  );
+  return rows.map(normalizeCompetitionFlags);
+}
+
+function normalizeCompetitionFlags(row) {
+  return {
+    ...row,
+    ucl: row.ucl === true || row.ucl === 1 || row.ucl === "1",
+    uel: row.uel === true || row.uel === 1 || row.uel === "1",
+    uecl: row.uecl === true || row.uecl === 1 || row.uecl === "1",
+  };
 }
 
 async function getPlayersByClub(clubId) {
@@ -54,6 +73,7 @@ async function updateTeamImage(clubId, field, imageData) {
 module.exports = {
   pool,
   getTeams,
+  getContinentalTeams,
   getPlayersByClub,
   updateTeamImage,
   ensurePromotionRelegationSchema: () => ensurePromotionRelegationSchema(pool),

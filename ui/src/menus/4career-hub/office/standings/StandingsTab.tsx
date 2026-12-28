@@ -4,6 +4,7 @@ import {
   LEAGUE_STANDINGS_UPDATED_EVENT,
   getLeagueStandings,
   getContinentalStandings,
+  type ContinentalCompetitionTeam,
   type BracketRound,
 } from "./standingsData";
 import {
@@ -41,8 +42,11 @@ interface DatabaseLeagueTeam {
 interface StandingsTabProps {
   saveId: string;
   careerTeams: DatabaseLeagueTeam[];
+  careerTeamsLoading: boolean;
+  careerTeamsError: string | null;
   currentDate?: string;
   team?: {
+    country?: string;
     name?: string;
     club_name?: string;
     league?: string;
@@ -53,6 +57,8 @@ interface StandingsTabProps {
 export function StandingsTab({
   saveId,
   careerTeams,
+  careerTeamsLoading,
+  careerTeamsError,
   team,
   currentDate = "2026-07-01",
 }: StandingsTabProps) {
@@ -62,11 +68,15 @@ export function StandingsTab({
   const leagueName = team?.league ?? "Premier League";
   const [selectedLeague, setSelectedLeague] = useState<string>(leagueName);
   const [leagueMenuOpen, setLeagueMenuOpen] = useState(false);
-  const teamsLoading = careerTeams.length === 0;
-  const teamsError = teamsLoading
-    ? ((t as unknown as Record<string, string>).careerLeagueTeamsUnavailable ??
-      "Career league teams are not available.")
-    : null;
+  const teamsLoading = careerTeamsLoading;
+  const teamsError = teamsLoading ? null : careerTeamsError;
+  const [competitionTeams, setCompetitionTeams] = useState<
+    ContinentalCompetitionTeam[]
+  >([]);
+  const [competitionTeamsLoading, setCompetitionTeamsLoading] = useState(true);
+  const [competitionTeamsError, setCompetitionTeamsError] = useState<
+    string | null
+  >(null);
   const [leagueStandingsVersion, setLeagueStandingsVersion] = useState(0);
   const [playoffVersion, setPlayoffVersion] = useState(0);
   const [seasonMovements, setSeasonMovements] = useState<
@@ -76,6 +86,42 @@ export function StandingsTab({
       movement: "promotion" | "relegation";
     }[]
   >([]);
+
+  useEffect(() => {
+    let active = true;
+    const api = window.matchdayApi;
+    const loadCompetitionTeams =
+      api?.getContinentalTeams ?? api?.getTeams;
+    if (!loadCompetitionTeams) {
+      const message =
+        "Could not load continental competition teams: the database bridge is unavailable.";
+      console.error(message);
+      setCompetitionTeamsError(message);
+      setCompetitionTeamsLoading(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    loadCompetitionTeams()
+      .then((rows) => {
+        if (active) setCompetitionTeams(rows);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        console.error("Could not load continental competition teams.", error);
+        setCompetitionTeamsError(
+          "Could not load continental competition teams from the database."
+        );
+      })
+      .finally(() => {
+        if (active) setCompetitionTeamsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const seasonYear = getSeasonStartYear(currentDate);
@@ -96,13 +142,20 @@ export function StandingsTab({
       });
   }, [saveId, currentDate]);
 
+  const selectedCountry = team?.country ?? "England";
   const countryDivisions = useMemo(() => {
     const divisions = new Map<
       string,
       { name: string; tier: number; teams: string[] }
     >();
     for (const row of careerTeams) {
-      if (row.country !== "England" || !row.league || !row.club_name) continue;
+      if (
+        row.country !== selectedCountry ||
+        !row.league ||
+        !row.club_name
+      ) {
+        continue;
+      }
       const division = divisions.get(row.league) ?? {
         name: row.league,
         tier: row.tier,
@@ -114,7 +167,7 @@ export function StandingsTab({
     return Array.from(divisions.values()).sort(
       (a, b) => a.tier - b.tier || a.name.localeCompare(b.name)
     );
-  }, [careerTeams]);
+  }, [careerTeams, selectedCountry]);
 
   useEffect(() => {
     if (countryDivisions.length === 0) return;
@@ -151,12 +204,6 @@ export function StandingsTab({
       setSubTab("league");
     }
   }, [movementRules, subTab]);
-  const premierLeagueTeams = useMemo(
-    () =>
-      countryDivisions.find((division) => division.name === "Premier League")
-        ?.teams ?? [],
-    [countryDivisions]
-  );
   const playoffFixtures = useMemo<FixtureItem[]>(
     () =>
       getLeaguePlayoffFixtures(
@@ -209,16 +256,16 @@ export function StandingsTab({
           .map((movement) => movement.club_name)
       );
   const uclRows = useMemo(
-    () => getContinentalStandings("ucl", premierLeagueTeams),
-    [premierLeagueTeams, leagueStandingsVersion]
+    () => getContinentalStandings("ucl", competitionTeams),
+    [competitionTeams]
   );
   const uelRows = useMemo(
-    () => getContinentalStandings("uel", premierLeagueTeams),
-    [premierLeagueTeams, leagueStandingsVersion]
+    () => getContinentalStandings("uel", competitionTeams),
+    [competitionTeams]
   );
   const ueclRows = useMemo(
-    () => getContinentalStandings("uecl", premierLeagueTeams),
-    [premierLeagueTeams, leagueStandingsVersion]
+    () => getContinentalStandings("uecl", competitionTeams),
+    [competitionTeams]
   );
   const [cupVersion, setCupVersion] = useState(0);
   const activeCupName = subTab.startsWith("cup:") ? subTab.slice(4) : "FA Cup";
@@ -339,7 +386,7 @@ export function StandingsTab({
             {leagueMenuOpen && (
               <div className="absolute left-0 top-full z-30 mt-1.5 w-60 rounded-menu border border-hairline bg-surface p-1.5 shadow-2xl">
                 <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-ink-muted">
-                  {dict.englandDivisions ?? "England Divisions"}
+                  {dict.countryDivisions ?? `${selectedCountry} Divisions`}
                 </div>
                 {countryDivisions.map((div) => (
                   <button
@@ -382,7 +429,8 @@ export function StandingsTab({
         )}
         {subTab === "league" && !teamsLoading && !teamsError && !activeDivision && (
           <p className="py-6 text-center text-sm text-ink-muted" role="status">
-            {dict.noEnglishLeagueTeams ?? "No English league teams were found in the database."}
+            {dict.noCountryLeagueTeams ??
+              `No ${selectedCountry} league teams were found in the database.`}
           </p>
         )}
         {subTab === "league" && !teamsLoading && !teamsError && activeDivision && (
@@ -404,15 +452,34 @@ export function StandingsTab({
             userClubName={userClubName}
           />
         )}
-        {subTab === "ucl" && (
-          <StandingsTable rows={uclRows} userClubName={userClubName} />
-        )}
-        {subTab === "uel" && (
-          <StandingsTable rows={uelRows} userClubName={userClubName} />
-        )}
-        {subTab === "uecl" && (
-          <StandingsTable rows={ueclRows} userClubName={userClubName} />
-        )}
+        {["ucl", "uel", "uecl"].includes(subTab) &&
+          competitionTeamsLoading && (
+            <p className="py-6 text-center text-sm text-ink-muted" role="status">
+              {dict.loadingLeagueTeams ?? "Loading competition teams from database…"}
+            </p>
+          )}
+        {["ucl", "uel", "uecl"].includes(subTab) &&
+          !competitionTeamsLoading &&
+          competitionTeamsError && (
+            <p className="py-6 text-center text-sm text-red-300" role="alert">
+              {competitionTeamsError}
+            </p>
+          )}
+        {subTab === "ucl" &&
+          !competitionTeamsLoading &&
+          !competitionTeamsError && (
+            <StandingsTable rows={uclRows} userClubName={userClubName} />
+          )}
+        {subTab === "uel" &&
+          !competitionTeamsLoading &&
+          !competitionTeamsError && (
+            <StandingsTable rows={uelRows} userClubName={userClubName} />
+          )}
+        {subTab === "uecl" &&
+          !competitionTeamsLoading &&
+          !competitionTeamsError && (
+            <StandingsTable rows={ueclRows} userClubName={userClubName} />
+          )}
         {subTab.startsWith("cup:") && (
           <CupBracketView
             rounds={cupRounds}

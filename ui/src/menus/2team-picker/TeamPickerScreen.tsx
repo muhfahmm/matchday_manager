@@ -40,6 +40,7 @@ export interface TeamOption {
   board_culture?: string;
   supporter_culture?: string;
   club_status?: string;
+  is_selected_club?: boolean | number;
   owner_status?: string;
   finances?: string;
   stadium_capacity?: string;
@@ -48,6 +49,9 @@ export interface TeamOption {
   cup_competitions?: string;
   notable_rivals?: string;
   transfer_policy?: string;
+  ucl: boolean;
+  uel: boolean;
+  uecl: boolean;
 }
 
 interface PlayerSummary {
@@ -64,6 +68,14 @@ declare global {
   interface Window {
     matchdayApi?: {
       getTeams: () => Promise<TeamOption[]>;
+      getContinentalTeams: () => Promise<
+        {
+          club_name: string;
+          ucl: boolean;
+          uel: boolean;
+          uecl: boolean;
+        }[]
+      >;
       getPlayersByClub: (clubId: string) => Promise<unknown[]>;
       updateTeamImage: (
         clubId: string,
@@ -517,7 +529,9 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
                         <div>
                           <span className="block text-[10px] text-ink-muted">{t.founded}</span>
                           <span className="tabular font-bold text-ink">
-                            {selectedTeam.founded ?? "—"}
+                            {selectedTeam.founded && selectedTeam.founded > 0
+                              ? selectedTeam.founded
+                              : "—"}
                           </span>
                         </div>
                         <div>

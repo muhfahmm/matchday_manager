@@ -79,6 +79,21 @@ function formatBudget(amount: number): string {
   return `€${amount.toLocaleString()}`;
 }
 
+function findCareerClub(teams: TeamOption[], clubId: string) {
+  const normalizedClubId = String(clubId).trim().toLowerCase();
+  return (
+    teams.find(
+      (candidate) =>
+        String(candidate.id).trim().toLowerCase() === normalizedClubId
+    ) ??
+    teams.find(
+      (candidate) =>
+        candidate.is_selected_club === true ||
+        candidate.is_selected_club === 1
+    )
+  );
+}
+
 export function CareerHubScreen({
   team,
   startDate,
@@ -92,6 +107,8 @@ export function CareerHubScreen({
   const [activeTab, setActiveTab] = useState<HubTab>("home");
   const [currentDate, setCurrentDate] = useState(startDate || "2026-07-01");
   const [careerTeams, setCareerTeams] = useState<TeamOption[]>([]);
+  const [careerTeamsLoading, setCareerTeamsLoading] = useState(true);
+  const [careerTeamsError, setCareerTeamsError] = useState<string | null>(null);
   const [leagueTeams, setLeagueTeams] = useState<string[]>([]);
   const [cupTeamRoster, setCupTeamRoster] = useState<
     CupDrawTeamRosterEntry[]
@@ -121,26 +138,37 @@ export function CareerHubScreen({
   useEffect(() => {
     let active = true;
     const api = window.matchdayApi;
+    setCareerTeams([]);
+    setCareerTeamsLoading(true);
+    setCareerTeamsError(null);
     if (!api?.getCareerTeams) {
-      console.error("Could not load career clubs: the database bridge is unavailable.");
-      return;
+      const message =
+        "Could not load career clubs: the database bridge is unavailable.";
+      console.error(message);
+      setCareerTeamsError(message);
+      setCareerTeamsLoading(false);
+      return () => {
+        active = false;
+      };
     }
 
     api
       .getCareerTeams(saveId)
       .then((rows) => {
         if (!active) return;
-        const selectedTeam = rows.find((row) => row.id === team.id);
-        if (!selectedTeam) {
-          throw new Error(`Club ${team.club_name} is missing from career ${saveId}.`);
-        }
         setCareerTeams(rows);
+        const selectedTeam = findCareerClub(rows, team.id);
+        if (!selectedTeam) {
+          throw new Error(
+            `Club ${team.club_name} is missing from career ${saveId}'s database roster.`
+          );
+        }
         setCareerTeam(selectedTeam);
         setCupTeamRoster(
           rows
             .filter(
               (row) =>
-                row.country === "England" &&
+                row.country === selectedTeam.country &&
                 Boolean(row.league) &&
                 Boolean(row.club_name)
             )
@@ -171,7 +199,15 @@ export function CareerHubScreen({
       .catch((error: unknown) => {
         if (active) {
           console.error("Could not load career league clubs.", error);
+          setCareerTeamsError(
+            error instanceof Error
+              ? error.message
+              : "Could not load career league clubs."
+          );
         }
+      })
+      .finally(() => {
+        if (active) setCareerTeamsLoading(false);
       });
 
     return () => {
@@ -678,9 +714,11 @@ export function CareerHubScreen({
       });
       console.log("End season backend applied", result);
       const updatedTeams = await api.getCareerTeams(saveId);
-      const selectedTeam = updatedTeams.find((club) => club.id === careerTeam.id);
+      const selectedTeam = findCareerClub(updatedTeams, careerTeam.id);
       if (!selectedTeam) {
-        throw new Error(`Club ${careerTeam.club_name} is missing after season transition.`);
+        throw new Error(
+          `Club ${careerTeam.club_name} is missing after season transition.`
+        );
       }
       resetCareerMatchData();
       setCareerTeams(updatedTeams);
@@ -689,7 +727,7 @@ export function CareerHubScreen({
         updatedTeams
           .filter(
             (club) =>
-              club.country === "England" &&
+              club.country === selectedTeam.country &&
               Boolean(club.league) &&
               Boolean(club.club_name)
           )
@@ -947,6 +985,8 @@ export function CareerHubScreen({
             <OfficeTab
               saveId={saveId}
               careerTeams={careerTeams}
+              careerTeamsLoading={careerTeamsLoading}
+              careerTeamsError={careerTeamsError}
               team={careerTeam}
               leagueTeams={currentLeagueTeams}
               backgroundLeagueRosters={backgroundLeagueRosters}

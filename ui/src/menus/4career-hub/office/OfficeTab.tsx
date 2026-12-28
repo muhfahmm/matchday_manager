@@ -34,7 +34,10 @@ interface OfficeTabProps {
     tier: number;
     club_name: string;
   }[];
+  careerTeamsLoading: boolean;
+  careerTeamsError: string | null;
   team?: {
+    country?: string;
     club_name?: string;
     league?: string;
     cup_competitions?: string;
@@ -55,6 +58,8 @@ interface OfficeTabProps {
 export function OfficeTab({
   saveId,
   careerTeams,
+  careerTeamsLoading,
+  careerTeamsError,
   team,
   leagueTeams,
   backgroundLeagueRosters,
@@ -100,6 +105,8 @@ export function OfficeTab({
         {section === "standings" && (
           <StandingsTab
             careerTeams={careerTeams}
+            careerTeamsLoading={careerTeamsLoading}
+            careerTeamsError={careerTeamsError}
             team={team}
             currentDate={currentDate}
             saveId={saveId}
