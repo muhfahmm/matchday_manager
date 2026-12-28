@@ -1,11 +1,19 @@
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
 import type { FixtureItem } from "./fixturesData";
 import type { CupDrawCalendarEvent } from "../cup_draw/cupDrawLogic";
+import type { EuropeanCompetitionId } from "../../../../competitionLogic/europe/europeanScheduleLogic";
+
+interface EuropeanPlayoffDrawEvent {
+  id: string;
+  date: string;
+  competition: EuropeanCompetitionId;
+}
 
 interface FixturesCalendarGridProps {
   fixtures: FixtureItem[];
   cupDrawEvents?: CupDrawCalendarEvent[];
+  europeanPlayoffDrawEvents?: EuropeanPlayoffDrawEvent[];
   rotateIds: Record<string, boolean>;
   currentDate?: string;
   endOfSeasonDate: string;
@@ -24,6 +32,7 @@ const MONTH_NAMES = [
 export function FixturesCalendarGrid({
   fixtures,
   cupDrawEvents = [],
+  europeanPlayoffDrawEvents = [],
   rotateIds,
   currentDate = "2026-07-01",
   endOfSeasonDate,
@@ -87,7 +96,7 @@ export function FixturesCalendarGrid({
   const [year, setYear] = useState(initY || 2026);
   const [month, setMonth] = useState(initM ? initM - 1 : 6); // 0-indexed: 6 = July 2026
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const [displayYear, displayMonth] = displayDate.split("-").map(Number);
     setYear(displayYear || 2026);
     setMonth(displayMonth ? displayMonth - 1 : 6);
@@ -179,9 +188,12 @@ export function FixturesCalendarGrid({
         ))}
 
         {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((day) => {
+          const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
           const dayFixtures = fixturesByDay.get(day) ?? [];
           const dayDrawEvents = drawsByDay.get(day) ?? [];
-          const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+          const dayEuropeanDrawEvents = europeanPlayoffDrawEvents.filter(
+            (event) => event.date === dateStr
+          );
           const isCurrentDay = dateStr === currentDate;
           const isPastDay = dateStr < currentDate;
           const isEndOfSeasonDay = dateStr === endOfSeasonDate;
@@ -201,7 +213,9 @@ export function FixturesCalendarGrid({
                   ? "border-accent bg-accent/15 ring-1 ring-accent"
                   : isPastDay
                   ? "border-hairline/30 bg-surface/60 opacity-60"
-                  : dayFixtures.length > 0 || dayDrawEvents.length > 0
+                  : dayFixtures.length > 0 ||
+                    dayDrawEvents.length > 0 ||
+                    dayEuropeanDrawEvents.length > 0
                   ? "border-hairline bg-elevated/70"
                   : isEndOfSeasonDay
                   ? "border-amber-500/70 bg-amber-500/10"
@@ -268,6 +282,23 @@ export function FixturesCalendarGrid({
                     >
                       <span aria-hidden="true" className="font-extrabold">
                         {dictionary.calendarDrawShort ?? "DRAW"}
+                      </span>
+                      <span className="truncate font-bold">{label}</span>
+                    </div>
+                  );
+                })}
+                {dayEuropeanDrawEvents.map((event) => {
+                  const label = (
+                    dict.europeanPlayoffDrawCalendarLabel ??
+                    "{competition} play-off draw"
+                  ).replace("{competition}", event.competition.toUpperCase());
+                  return (
+                    <div
+                      key={event.id}
+                      className="flex min-h-0 items-center gap-1 overflow-hidden rounded border border-violet-500/40 bg-violet-500/10 px-1 py-1 text-[9px] leading-tight text-violet-200"
+                    >
+                      <span aria-hidden="true" className="font-extrabold">
+                        {dict.calendarDrawShort ?? "DRAW"}
                       </span>
                       <span className="truncate font-bold">{label}</span>
                     </div>

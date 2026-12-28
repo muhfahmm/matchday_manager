@@ -29,7 +29,6 @@ import {
 import { getCupMatchFixtureDate } from "./cupSchedule";
 import { normalizeFixtureClubName } from "./fixturesData";
 import { UserClubMarker } from "../UserClubMarker";
-import { processCalendar } from "../../../../backend/rustBackend";
 
 function OtherMatchesSection({ fixture }: { fixture: FixtureItem }) {
   if (fixture.comp !== "league") return null;
@@ -125,16 +124,6 @@ interface FixtureModalProps {
   fixture: FixtureItem;
   onClose: () => void;
   onJumpToTactics?: (fixture: FixtureItem) => void;
-}
-
-interface ScheduleMatchItem {
-  id: string;
-  date: string;
-  home: string;
-  away: string;
-  time: string;
-  score?: string;
-  isUser?: boolean;
 }
 
 export function FixtureBriefingModal({
@@ -477,93 +466,19 @@ export function MatchweeksView({
       ? current.homeTeam
       : current.awayTeam
     : "";
-  const others = useMemo(
-    () =>
-      current && isLeagueSchedule
-        ? getOtherMatchesForDate(
-            current.date,
-            userClub,
-            current.opponent,
-            selectedIdx === scheduleGroups.length - 1,
-            current.leagueTeams
-          )
-        : [],
-    [current, isLeagueSchedule, scheduleGroups.length, selectedIdx, userClub]
-  );
-  const rawScheduleMatches = useMemo<ScheduleMatchItem[]>(() => {
-    if (!selectedGroup) return [];
-    const matches: ScheduleMatchItem[] = drawRoundMatches.length > 0
-      ? drawRoundMatches
-      : europeanRoundMatches.length > 0
-      ? europeanRoundMatches
-      : isLeagueSchedule
-      ? [
-          {
-            id: current!.id,
-            date: current!.date,
-            home: current!.homeTeam,
-            away: current!.awayTeam,
-            time: current!.time,
-            score:
-              current!.status === "played" ? current!.score : undefined,
-            isUser: true,
-          },
-          ...others.map((match) => ({ ...match, isUser: false })),
-        ]
-      : selectedGroup.items.map((fixture) => ({
-          id: fixture.id,
-          date: fixture.date,
-          home: fixture.homeTeam,
-          away: fixture.awayTeam,
-          time: fixture.time,
-          score:
-            getRecordedFixtureResult(fixture.id)?.score ??
-            (fixture.status === "played" ? fixture.score : undefined),
-          isUser: true,
-        }));
-    return matches.sort((a, b) => a.date.localeCompare(b.date));
-  }, [
-    current,
-    drawRoundMatches,
-    europeanRoundMatches,
-    isLeagueSchedule,
-    others,
-    selectedGroup,
-  ]);
-  const [processedScheduleMatches, setProcessedScheduleMatches] =
-    useState<ScheduleMatchItem[] | null>(null);
-  const [scheduleBackendError, setScheduleBackendError] =
-    useState<string | null>(null);
+  const others = current && isLeagueSchedule
+    ? getOtherMatchesForDate(
+        current.date,
+        userClub,
+        current.opponent,
+        selectedIdx === scheduleGroups.length - 1,
+        current.leagueTeams
+      )
+    : [];
 
   useEffect(() => {
     setSelectedIdx(0);
   }, [activeCompetition]);
-
-  useEffect(() => {
-    let active = true;
-    setProcessedScheduleMatches(null);
-    setScheduleBackendError(null);
-    processCalendar({
-        currentDate: currentDate ?? "2026-07-01",
-        fixtures: rawScheduleMatches,
-      })
-      .then((matches) => {
-        if (active) setProcessedScheduleMatches(matches);
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        console.error("Could not process schedule matches in Rust.", error);
-        setScheduleBackendError(
-          error instanceof Error
-            ? error.message
-            : "Rust could not process schedule matches."
-        );
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [currentDate, rawScheduleMatches]);
 
   return (
     <section className="laptop-compact-stack flex min-h-0 flex-1 flex-col">
@@ -636,18 +551,40 @@ export function MatchweeksView({
           </button>
         </div>
 
-        {selectedGroup && (
-          scheduleBackendError ? (
-            <p className="mt-4 text-center text-sm text-red-300" role="alert">
-              {scheduleBackendError}
-            </p>
-          ) : !processedScheduleMatches ? (
-            <p className="mt-4 text-center text-sm text-ink-muted" role="status">
-              Processing match schedule with the Rust backend…
-            </p>
-          ) : (() => {
-          const byDate = new Map<string, ScheduleMatchItem[]>();
-          for (const m of processedScheduleMatches) {
+        {selectedGroup && (() => {
+          const allMatches = drawRoundMatches.length > 0
+            ? drawRoundMatches
+            : europeanRoundMatches.length > 0
+            ? europeanRoundMatches
+            : isLeagueSchedule
+            ? [
+                {
+                  id: current!.id,
+                  date: current!.date,
+                  home: current!.homeTeam,
+                  away: current!.awayTeam,
+                  time: current!.time,
+                  score:
+                    current!.status === "played" ? current!.score : undefined,
+                  isUser: true,
+                },
+                ...others.map((match) => ({ ...match, isUser: false })),
+              ]
+            : selectedGroup.items.map((fixture) => ({
+                id: fixture.id,
+                date: fixture.date,
+                home: fixture.homeTeam,
+                away: fixture.awayTeam,
+                time: fixture.time,
+                score:
+                  getRecordedFixtureResult(fixture.id)?.score ??
+                  (fixture.status === "played" ? fixture.score : undefined),
+                isUser: true,
+              }));
+          allMatches.sort((a, b) => a.date.localeCompare(b.date));
+
+          const byDate = new Map<string, typeof allMatches>();
+          for (const m of allMatches) {
             const list = byDate.get(m.date) ?? [];
             list.push(m);
             byDate.set(m.date, list);
@@ -710,8 +647,7 @@ export function MatchweeksView({
               ))}
             </div>
           );
-          })()
-        )}
+        })()}
       </div>
     </section>
   );

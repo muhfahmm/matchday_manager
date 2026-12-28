@@ -67,13 +67,11 @@ pub fn calculate_standings(request: StandingsRequest) -> Result<Vec<StandingRow>
     }
 
     for game in request.matches {
-        let home_key = normalize(&game.home);
-        let away_key = normalize(&game.away);
         let home_index = *team_keys
-            .get(&home_key)
+            .get(&normalize(&game.home))
             .ok_or_else(|| format!("Unknown home team: {}", game.home))?;
         let away_index = *team_keys
-            .get(&away_key)
+            .get(&normalize(&game.away))
             .ok_or_else(|| format!("Unknown away team: {}", game.away))?;
         if home_index == away_index {
             return Err(format!("A team cannot play itself: {}", game.home));

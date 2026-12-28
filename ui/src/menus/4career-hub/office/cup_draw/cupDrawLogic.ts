@@ -12,9 +12,14 @@ import {
   getCupRoundLegCount,
   getCupMatchFixtureDate,
   getCupRoundDrawDate,
+  getCupRoundFixtureDate,
   getSeasonStartYear,
   shiftCupScheduleDate,
 } from "../fixtures/cupSchedule";
+import {
+  getEuropeanMatchdayDateWindow,
+  type EuropeanCompetitionId,
+} from "../../../../competitionLogic/europe/europeanScheduleLogic";
 
 export type RegionalZone = "North" | "South" | "Open";
 
@@ -240,7 +245,8 @@ export function getCupDrawCalendarEvents(
   cupCompetitions: string,
   seasonYear = 2026,
   participantCount = 18,
-  includeUclQualification = false
+  includeUclQualification = false,
+  fixedMatchDates: readonly string[] = []
 ): CupDrawCalendarEvent[] {
   const cupsWithNames = cupCompetitions
     .split(/[|,]/)
@@ -297,25 +303,57 @@ export function getCupDrawCalendarEvents(
       a.competitionId.localeCompare(b.competitionId)
   );
 
+  const continentalMatchDates = (
+    ["ucl", "uel", "uecl"] as const satisfies readonly EuropeanCompetitionId[]
+  ).flatMap((competition) =>
+    Array.from({ length: 8 }, (_, index) => {
+      const window = getEuropeanMatchdayDateWindow(
+        competition,
+        index + 1,
+        seasonYear
+      );
+      if (!window) return [];
+      const dates: string[] = [];
+      for (
+        let date = window.earliest;
+        date <= window.latest;
+        date = shiftCupScheduleDate(date, 1)
+      ) {
+        dates.push(date);
+      }
+      return dates;
+    }).flat()
+  );
+  const fixedDates = new Set([
+    ...fixedMatchDates,
+    ...continentalMatchDates,
+  ]);
   const scheduledDates = new Set<string>();
   for (const event of events) {
-    if (!scheduledDates.has(event.date)) {
-      scheduledDates.add(event.date);
-      continue;
+    const originalDate = event.date;
+    const nextCupFixtureDate = getCupRoundFixtureDate(
+      event.competitionId,
+      event.roundNumber,
+      seasonYear
+    );
+    let resolvedDate: string | undefined;
+    for (let offset = 0; ; offset += 1) {
+      const candidate = shiftCupScheduleDate(originalDate, offset);
+      if (candidate >= nextCupFixtureDate) break;
+      if (!fixedDates.has(candidate) && !scheduledDates.has(candidate)) {
+        resolvedDate = candidate;
+        break;
+      }
     }
 
-    const originalDate = event.date;
-    const shiftedDate = [1, 2]
-      .map((days) => shiftCupScheduleDate(originalDate, days))
-      .find((date) => !scheduledDates.has(date));
-    if (!shiftedDate) {
+    if (!resolvedDate) {
       throw new Error(
-        `Could not resolve overlapping cup draws on ${originalDate}.`
+        `Could not schedule the ${event.cupName} draw before its ${event.roundName} fixture.`
       );
     }
 
-    event.date = shiftedDate;
-    scheduledDates.add(shiftedDate);
+    event.date = resolvedDate;
+    scheduledDates.add(resolvedDate);
   }
 
   return events.sort((a, b) => a.date.localeCompare(b.date));

@@ -35,22 +35,12 @@ pub fn process_calendar(mut request: CalendarRequest) -> Result<Vec<CalendarFixt
         status != "played" && status != "postponed" && fixture.date >= request.current_date
     });
 
-    let mut previous_date: Option<String> = None;
     for (index, fixture) in request.fixtures.iter_mut().enumerate() {
-        let days_from_now =
-            date_difference(&request.current_date, &fixture.date).unwrap_or_default();
+        let days_from_now = date_difference(&request.current_date, &fixture.date)?;
         fixture.fields.insert(
             "daysFromNow".to_owned(),
             serde_json::Value::from(days_from_now),
         );
-
-        if let Some(previous) = &previous_date {
-            let rest_days = date_difference(previous, &fixture.date).unwrap_or_default();
-            fixture
-                .fields
-                .insert("restDays".to_owned(), serde_json::Value::from(rest_days));
-        }
-        previous_date = Some(fixture.date.clone());
 
         let status = string_field(fixture, "status");
         if status != "played" && status != "postponed" {
@@ -140,7 +130,8 @@ mod tests {
             serde_json::from_value(json!({
                 "id": "earlier",
                 "date": "2026-08-10",
-                "status": "upcoming"
+                "status": "upcoming",
+                "restDays": 7
             }))
             .unwrap(),
         ];
@@ -151,6 +142,13 @@ mod tests {
         .unwrap();
 
         assert_eq!(result[0].id, "earlier");
+        assert_eq!(
+            result[0]
+                .fields
+                .get("restDays")
+                .and_then(|value| value.as_i64()),
+            Some(7)
+        );
         assert_eq!(
             result[0]
                 .fields

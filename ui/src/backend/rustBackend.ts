@@ -45,7 +45,10 @@ export function processCalendar<T>(input: {
   fixtures: T[];
 }): Promise<T[]> {
   if (window.matchdayApi?.processCalendar) {
-    return window.matchdayApi.processCalendar(input);
+    return window.matchdayApi.processCalendar({
+      currentDate: input.currentDate,
+      fixtures: input.fixtures as unknown as Record<string, unknown>[],
+    }) as Promise<T[]>;
   }
   if (isTauriRuntime()) {
     return invoke<T[]>("process_calendar", { input });
@@ -61,7 +64,9 @@ export function calculateStandings(
   input: RustStandingsInput
 ): Promise<RustStandingRow[]> {
   if (window.matchdayApi?.calculateStandings) {
-    return window.matchdayApi.calculateStandings(input);
+    return window.matchdayApi.calculateStandings(input) as Promise<
+      RustStandingRow[]
+    >;
   }
   if (isTauriRuntime()) {
     return invoke<RustStandingRow[]>("calculate_standings", { input });

@@ -5,6 +5,7 @@ import {
   getEuropeanQualificationRules,
   type CupCompetitionId,
 } from "../../../../competitionLogic/england/rulesLogic";
+import { getEuropeanMatchdayDateWindow } from "../../../../competitionLogic/europe/europeanScheduleLogic";
 
 const CUP_MATCH_DATES: Record<CupCompetitionId, Record<number, string>> = {
   efl_cup: {
@@ -105,6 +106,35 @@ export function shiftCupScheduleDate(date: string, days: number): string {
   return `${shifted.getFullYear()}-${String(shifted.getMonth() + 1).padStart(2, "0")}-${String(shifted.getDate()).padStart(2, "0")}`;
 }
 
+const continentalMatchDatesBySeason = new Map<number, Set<string>>();
+
+function getContinentalMatchDates(seasonYear: number): Set<string> {
+  const cached = continentalMatchDatesBySeason.get(seasonYear);
+  if (cached) return cached;
+
+  const dates = new Set<string>();
+  for (const competition of ["ucl", "uel", "uecl"] as const) {
+    for (let matchday = 1; matchday <= 8; matchday += 1) {
+      const window = getEuropeanMatchdayDateWindow(
+        competition,
+        matchday,
+        seasonYear
+      );
+      if (!window) continue;
+      for (
+        let date = window.earliest;
+        date <= window.latest;
+        date = shiftCupScheduleDate(date, 1)
+      ) {
+        dates.add(date);
+      }
+    }
+  }
+
+  continentalMatchDatesBySeason.set(seasonYear, dates);
+  return dates;
+}
+
 export function getSeasonStartYear(date: string): number {
   const [year, month] = date.split("-").map(Number);
   return month >= 7 ? year : year - 1;
@@ -135,6 +165,16 @@ export function getCupRoundFixtureDate(
   roundNumber: number,
   seasonYear = 2026
 ): string {
+  const baseDate = getBaseCupRoundFixtureDate(cupId, roundNumber, seasonYear);
+  const advanceDays = getCupRoundAdvanceDays(cupId, roundNumber, seasonYear);
+  return shiftCupScheduleDate(baseDate, -advanceDays);
+}
+
+function getBaseCupRoundFixtureDate(
+  cupId: CupCompetitionId,
+  roundNumber: number,
+  seasonYear: number
+): string {
   if (cupId === "domestic_cup" && roundNumber >= 1) {
     const firstLegDate = "2026-10-03";
     return dateForSeason(
@@ -146,6 +186,39 @@ export function getCupRoundFixtureDate(
     CUP_MATCH_DATES[cupId][roundNumber] ?? "2027-05-22",
     seasonYear
   );
+}
+
+function getCupRoundAdvanceDays(
+  cupId: CupCompetitionId,
+  roundNumber: number,
+  seasonYear: number
+): number {
+  if (cupId === "ucl_qualifying") return 0;
+
+  const baseDate = getBaseCupRoundFixtureDate(cupId, roundNumber, seasonYear);
+  const offsets = CUP_MATCHDAY_OFFSETS[cupId][roundNumber] ?? [0];
+  const hasSecondLeg = getCupRoundLegCount(cupId, roundNumber) === 2;
+  const continentalDates = getContinentalMatchDates(seasonYear);
+
+  for (let advanceDays = 0; ; advanceDays += 1) {
+    const hasConflict = offsets.some((offset) => {
+      const firstLegDate = shiftCupScheduleDate(
+        baseDate,
+        offset - advanceDays
+      );
+      return (
+        continentalDates.has(firstLegDate) ||
+        (hasSecondLeg &&
+          continentalDates.has(
+            shiftCupScheduleDate(
+              firstLegDate,
+              getSecondLegGapDays(cupId)
+            )
+          ))
+      );
+    });
+    if (!hasConflict) return advanceDays;
+  }
 }
 
 export function getCupMatchFixtureDate(

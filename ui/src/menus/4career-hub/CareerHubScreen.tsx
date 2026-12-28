@@ -10,7 +10,6 @@ import { NotificationTab } from "./notification/NotificationTab";
 import { ScoutingTab } from "./scouting/ScoutingTab";
 import { AcademyTab } from "./academy/AcademyTab";
 import { OfficeTab } from "./office/OfficeTab";
-import { getEuropeanCompetitionId } from "../../competitionLogic/europe/europeanScheduleLogic";
 import {
   generateLeagueFixtures,
   areAllLeaguePlayoffsComplete,
@@ -35,6 +34,7 @@ import { simulateSkippedMatch } from "./office/fixtures/skipMatchSim";
 import { HubNav } from "./HubNav";
 import { MatchMenuScreen } from "../match_menu/MatchMenuScreen";
 import type { CustomManagerProfile } from "../3custom-manager/CustomManagerScreen";
+import { getEuropeanCompetitionId } from "../../competitionLogic/europe/europeanScheduleLogic";
 import {
   CUP_DRAW_UPDATED_EVENT,
   getCupDrawCalendarEvents,
@@ -389,6 +389,7 @@ export function CareerHubScreen({
             fixture.comp === "continental" && !fixture.cupId
               ? getEuropeanCompetitionId(fixture.compName)
               : undefined,
+          europeanPlayoffTieId: fixture.europeanPlayoffTieId,
         }
       );
       if (fixture.comp === "league") {
@@ -530,7 +531,10 @@ export function CareerHubScreen({
         careerTeam.cup_competitions ?? "FA Cup, Carabao Cup",
         getSeasonStartYear(currentDate),
         cupTeamRoster.length,
-        isSecondSeason && isUclQualificationParticipant
+        isSecondSeason && isUclQualificationParticipant,
+        seasonFixtures
+          .filter((fixture) => fixture.comp === "continental")
+          .map((fixture) => fixture.date)
       ),
       [
         careerTeam.cup_competitions,
@@ -539,6 +543,7 @@ export function CareerHubScreen({
         isUclQualificationParticipant,
         currentDate,
         cupTeamRoster.length,
+        seasonFixtures,
       ]
   );
 
@@ -1104,6 +1109,7 @@ export function CareerHubScreen({
                     todayFixture.comp === "continental" && !todayFixture.cupId
                       ? getEuropeanCompetitionId(todayFixture.compName)
                       : undefined,
+                  europeanPlayoffTieId: todayFixture.europeanPlayoffTieId,
                 }
               );
               if (todayFixture.comp === "league") {

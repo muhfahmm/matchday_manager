@@ -138,6 +138,36 @@ export function getEuropeanMatchdayDateWindow(
   };
 }
 
+export function getEuropeanPlayoffDrawDate(
+  competitionId: EuropeanCompetitionId,
+  seasonYear: number
+): string | undefined {
+  const finalMatchday = getEuropeanMatchdayDateWindow(
+    competitionId,
+    8,
+    seasonYear
+  );
+  return finalMatchday
+    ? shiftDate(finalMatchday.latest, 2)
+    : undefined;
+}
+
+export function getEuropeanPlayoffMatchDates(
+  competitionId: EuropeanCompetitionId,
+  seasonYear: number
+): [string, string] | undefined {
+  const finalMatchday = getEuropeanMatchdayDateWindow(
+    competitionId,
+    8,
+    seasonYear
+  );
+  if (!finalMatchday) return undefined;
+  return [
+    shiftDate(finalMatchday.latest, 14),
+    shiftDate(finalMatchday.latest, 21),
+  ];
+}
+
 export function getEuropeanCompetitionId(
   competitionName: string
 ): EuropeanCompetitionId | undefined {

@@ -21,6 +21,8 @@ export interface EuropeanLeaguePhaseMatch {
 
 const leaguePhaseScheduleCache =
   new Map<string, EuropeanLeaguePhaseMatch[][]>();
+const leaguePhaseSchedulePromises =
+  new Map<string, Promise<EuropeanLeaguePhaseMatch[][]>>();
 
 function hashName(name: string): number {
   let hash = 2166136261;
@@ -91,6 +93,60 @@ function getParticipants(
         a.club_name.localeCompare(b.club_name)
     )
     .slice(0, 36);
+}
+
+function getScheduleCacheKey(
+  competition: EuropeanLeaguePhaseCompetition,
+  participants: CupDrawTeamRosterEntry[]
+): string {
+  const rosterKey = participants
+    .map(
+      (team) =>
+        `${normalizeClubName(team.club_name)}:${team.country}:${team.ovr}`
+    )
+    .sort()
+    .join("|");
+  return `${competition}:${rosterKey}`;
+}
+
+export function getEuropeanLeaguePhaseScheduleAsync(
+  competition: EuropeanLeaguePhaseCompetition,
+  teamRoster: CupDrawTeamRosterEntry[]
+): Promise<EuropeanLeaguePhaseMatch[][]> {
+  const participants = getParticipants(competition, teamRoster);
+  if (participants.length !== 36) return Promise.resolve([]);
+
+  const cacheKey = getScheduleCacheKey(competition, participants);
+  const cached = leaguePhaseScheduleCache.get(cacheKey);
+  if (cached) return Promise.resolve(cached);
+
+  const pending = leaguePhaseSchedulePromises.get(cacheKey);
+  if (pending) return pending;
+
+  const schedulePromise = new Promise<EuropeanLeaguePhaseMatch[][]>(
+    (resolve, reject) => {
+      const worker = new Worker(
+        new URL("./europeanLeaguePhase.worker.ts", import.meta.url),
+        { type: "module" }
+      );
+      worker.onmessage = (
+        event: MessageEvent<EuropeanLeaguePhaseMatch[][]>
+      ) => {
+        leaguePhaseScheduleCache.set(cacheKey, event.data);
+        leaguePhaseSchedulePromises.delete(cacheKey);
+        worker.terminate();
+        resolve(event.data);
+      };
+      worker.onerror = (event) => {
+        leaguePhaseSchedulePromises.delete(cacheKey);
+        worker.terminate();
+        reject(new Error(event.message || "European schedule worker failed."));
+      };
+      worker.postMessage({ competition, teamRoster: participants });
+    }
+  );
+  leaguePhaseSchedulePromises.set(cacheKey, schedulePromise);
+  return schedulePromise;
 }
 
 export function getEuropeanLeaguePhaseOpponents(
@@ -305,14 +361,7 @@ export function getEuropeanLeaguePhaseRoundMatches(
 ): EuropeanLeaguePhaseMatch[] {
   const participants = getParticipants(competition, teamRoster);
   if (participants.length !== 36) return [];
-  const rosterKey = participants
-    .map(
-      (team) =>
-        `${normalizeClubName(team.club_name)}:${team.country}:${team.ovr}`
-    )
-    .sort()
-    .join("|");
-  const cacheKey = `${competition}:${rosterKey}`;
+  const cacheKey = getScheduleCacheKey(competition, participants);
   let schedule = leaguePhaseScheduleCache.get(cacheKey);
   if (!schedule) {
     schedule = getEuropeanLeaguePhaseSchedule(

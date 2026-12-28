@@ -1,4 +1,4 @@
-﻿import type React from "react";
+import type React from "react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../i18n/useTranslation";
 import { CustomSelect } from "../../components/CustomSelect";
@@ -118,46 +118,6 @@ function sortTeams(teams: TeamOption[]): TeamOption[] {
 declare global {
   interface Window {
     matchdayApi?: {
-      processCalendar: <T>(input: {
-        currentDate: string;
-        fixtures: T[];
-      }) => Promise<T[]>;
-      calculateStandings: (input: {
-        teams: string[];
-        matches: {
-          home: string;
-          away: string;
-          homeScore: number;
-          awayScore: number;
-        }[];
-        zonesByPosition?: Record<number, string>;
-        defaultZone?:
-          | "ucl"
-          | "uel"
-          | "uecl"
-          | "promotion"
-          | "promotion_playoff"
-          | "relegation";
-      }) => Promise<{
-        pos: number;
-        club: string;
-        played: number;
-        won: number;
-        drawn: number;
-        lost: number;
-        gf: number;
-        ga: number;
-        gd: number;
-        pts: number;
-        form: ("W" | "D" | "L")[];
-        zone?:
-          | "ucl"
-          | "uel"
-          | "uecl"
-          | "promotion"
-          | "promotion_playoff"
-          | "relegation";
-      }[]>;
       getTeams: () => Promise<TeamOption[]>;
       getContinentalTeams: () => Promise<
         {
@@ -203,6 +163,34 @@ declare global {
         playoffTies: PlayoffTie[];
         movements: SeasonMovement[];
       }) => Promise<{ applied: boolean; alreadyApplied: boolean }>;
+      processCalendar: (input: {
+        currentDate: string;
+        fixtures: Record<string, unknown>[];
+      }) => Promise<Record<string, unknown>[]>;
+      calculateStandings: (input: {
+        teams: string[];
+        matches: {
+          home: string;
+          away: string;
+          homeScore: number;
+          awayScore: number;
+        }[];
+        zonesByPosition?: Record<number, string>;
+        defaultZone?: string;
+      }) => Promise<{
+        pos: number;
+        club: string;
+        played: number;
+        won: number;
+        drawn: number;
+        lost: number;
+        gf: number;
+        ga: number;
+        gd: number;
+        pts: number;
+        form: ("W" | "D" | "L")[];
+        zone?: string;
+      }[]>;
     };
   }
 }
