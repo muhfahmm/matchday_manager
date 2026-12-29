@@ -1,36 +1,50 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
 import type { CupCompetitionId } from "../../../../competitionLogic/england/rulesLogic";
+import type { EuropeanCompetitionId } from "../../../../competitionLogic/europe/europeanScheduleLogic";
 import {
   getCupDrawAutoSkipCompetitions,
   getCupRoundParticipants,
   isCupDrawCompleted,
+  type AutoSkipDrawCompetitionId,
   type CupDrawCalendarEvent,
   type CupDrawTeamRosterEntry,
 } from "./cupDrawLogic";
+import { getStoredContinentalPlayoffDraw } from "../standings/continentalPlayoffBracketLogic";
 
 interface SkipCupDrawingModalProps {
   drawEvents: CupDrawCalendarEvent[];
   teamRoster: CupDrawTeamRosterEntry[];
   europeanTeamRoster: CupDrawTeamRosterEntry[];
+  europeanDrawEvents: {
+    date: string;
+    competition: EuropeanCompetitionId;
+    seasonYear: number;
+  }[];
   onClose: () => void;
-  onSave: (competitionIds: CupCompetitionId[]) => void;
+  onSave: (competitionIds: AutoSkipDrawCompetitionId[]) => void;
 }
 
 export function SkipCupDrawingModal({
   drawEvents,
   teamRoster,
   europeanTeamRoster,
+  europeanDrawEvents,
   onClose,
   onSave,
 }: SkipCupDrawingModalProps) {
   const t = useTranslation("career-hub");
   const dictionary = t as unknown as Record<string, string>;
-  const competitions = useMemo(
-    () =>
-      [...new Set(drawEvents.map((event) => event.competitionId))].sort(),
-    [drawEvents]
+  const uclDrawEvent = europeanDrawEvents.find(
+    (event) => event.competition === "ucl"
   );
+  const competitions = useMemo(() => {
+    const ids: AutoSkipDrawCompetitionId[] = [
+      ...new Set(drawEvents.map((event) => event.competitionId)),
+    ];
+    if (uclDrawEvent) ids.push("ucl_playoff");
+    return [...new Set(ids)].sort();
+  }, [drawEvents, uclDrawEvent]);
   const availableEvents = useMemo(() => {
     const seenCompetitions = new Set<CupCompetitionId>();
     return [...drawEvents]
@@ -57,9 +71,10 @@ export function SkipCupDrawingModal({
         return true;
       });
   }, [drawEvents, teamRoster, europeanTeamRoster]);
-  const [selectedCompetitions, setSelectedCompetitions] = useState<
-    CupCompetitionId[]
-  >(() => getCupDrawAutoSkipCompetitions());
+  const [selectedCompetitions, setSelectedCompetitions] =
+    useState<AutoSkipDrawCompetitionId[]>(() =>
+      getCupDrawAutoSkipCompetitions()
+    );
 
   useEffect(() => {
     setSelectedCompetitions((selected) =>
@@ -132,16 +147,28 @@ export function SkipCupDrawingModal({
                 (availableEvent) =>
                   availableEvent.competitionId === competitionId
               );
+              const isUclPlayoff = competitionId === "ucl_playoff";
+              const playoffEvent = isUclPlayoff ? uclDrawEvent : undefined;
               const isSelected = selectedCompetitions.includes(competitionId);
-              const participantCount = event
-                ? getCupRoundParticipants(
-                    event.competitionId,
-                  event.roundNumber,
-                  event.competitionId === "ucl_qualifying"
-                    ? europeanTeamRoster
-                    : teamRoster
-                  ).length
-                : 0;
+              const participantCount = playoffEvent
+                ? europeanTeamRoster.filter((club) => club.ucl === true).length
+                : event
+                  ? getCupRoundParticipants(
+                      event.competitionId,
+                      event.roundNumber,
+                      event.competitionId === "ucl_qualifying"
+                        ? europeanTeamRoster
+                        : teamRoster
+                    ).length
+                  : 0;
+              const playoffDrawCompleted = playoffEvent
+                ? Boolean(
+                    getStoredContinentalPlayoffDraw(
+                      "ucl",
+                      playoffEvent.seasonYear
+                    )
+                  )
+                : false;
               return (
                 <label
                   key={competitionId}
@@ -167,10 +194,21 @@ export function SkipCupDrawingModal({
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-bold text-ink">
-                      {competitionName(competitionId)}
+                      {isUclPlayoff
+                        ? dictionary.skipCupDrawingUcl ??
+                          "UCL"
+                        : competitionName(competitionId)}
                     </span>
                     <span className="mt-1 block text-xs text-ink-muted">
-                      {event
+                      {playoffEvent
+                        ? playoffDrawCompleted
+                          ? dictionary.europeanPlayoffDrawCompleted ??
+                            `Play-off draw completed (${playoffEvent.date}).`
+                          : `${dictionary.europeanPlayoffDrawLabel ?? "Play-off draw"} · ${playoffEvent.date} · ${participantCount} ${
+                              dictionary.skipCupDrawingParticipants ??
+                              "participating teams"
+                            }`
+                        : event
                         ? `${roundName(event)} · ${event.date} · ${participantCount} ${
                             dictionary.skipCupDrawingParticipants ?? "participating teams"
                           }`

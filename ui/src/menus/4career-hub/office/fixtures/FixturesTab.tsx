@@ -24,7 +24,9 @@ import {
 import {
   CONTINENTAL_PLAYOFF_DRAW_UPDATED_EVENT,
   getStoredContinentalPlayoffDraw,
+  performContinentalPlayoffDraw,
 } from "../standings/continentalPlayoffBracketLogic";
+import { getContinentalStandings } from "../standings/standingsData";
 import { processCalendar } from "../../../../backend/rustBackend";
 import { FixtureBriefingModal, MatchReportModal, MatchweeksView } from "./FixturesModals";
 import { FixturesCalendarGrid } from "./FixturesCalendarGrid";
@@ -42,6 +44,7 @@ import {
   setCupDrawAutoSkipCompetitions,
   type CupDrawTeamRosterEntry,
   type CupScheduleSelection,
+  type AutoSkipDrawCompetitionId,
 } from "../cup_draw/cupDrawLogic";
 
 type FixturesSubTab = "all" | "league" | "cup" | "results" | "congestion";
@@ -179,7 +182,12 @@ export function FixturesTab({
           getSeasonStartYear(currentDate)
         );
         return date
-          ? [{ id: `${competition}-playoff-draw`, date, competition }]
+          ? [{
+              id: `${competition}-playoff-draw`,
+              date,
+              competition,
+              seasonYear: getSeasonStartYear(currentDate),
+            }]
           : [];
       });
     },
@@ -367,9 +375,9 @@ export function FixturesTab({
     setTimeout(() => setToast(null), 3000);
   };
 
-  const saveAutoSkipPreferences = (competitionIds: Parameters<
-    typeof setCupDrawAutoSkipCompetitions
-  >[0]) => {
+  const saveAutoSkipPreferences = (
+    competitionIds: AutoSkipDrawCompetitionId[]
+  ) => {
     try {
       setCupDrawAutoSkipCompetitions(competitionIds);
       setShowSkipDrawing(false);
@@ -405,13 +413,46 @@ export function FixturesTab({
         )
     );
     if (pendingEuropeanDraw) {
-      setSkippingTo(null);
-      showToast(
-        (t as unknown as Record<string, string>)
-          .europeanPlayoffDrawReached ??
-          "European play-off draw day reached. Conduct the draw from standings to continue."
-      );
-      return;
+      if (
+        pendingEuropeanDraw.competition === "ucl" &&
+        autoSkipCompetitions.has("ucl_playoff")
+      ) {
+        try {
+          performContinentalPlayoffDraw(
+            "ucl",
+            getSeasonStartYear(currentDate),
+            currentDate,
+            getContinentalStandings(
+              "ucl",
+              europeanTeamRoster.map((club) => ({
+                club_name: club.club_name,
+                ucl: club.ucl === true,
+                uel: club.uel === true,
+                uecl: club.uecl === true,
+              }))
+            )
+          );
+        } catch (error: unknown) {
+          console.error("Could not automatically conduct the UCL playoff draw.", error);
+          setSkippingTo(null);
+          const message =
+            error instanceof Error ? error.message : String(error);
+          showToast(
+            `${(t as unknown as Record<string, string>)
+              .europeanPlayoffDrawAutoError ??
+              "Could not automatically conduct the UCL play-off draw."} ${message}`
+          );
+          return;
+        }
+      } else {
+        setSkippingTo(null);
+        showToast(
+          (t as unknown as Record<string, string>)
+            .europeanPlayoffDrawReached ??
+            "European play-off draw day reached. Conduct the draw from standings to continue."
+        );
+        return;
+      }
     }
     const currentDrawEvents = cupDrawEvents.filter(
       (event) => event.date === currentDate && !isCupDrawCompleted(event)
@@ -866,6 +907,10 @@ export function FixturesTab({
             (event) =>
               event.date > currentDate &&
               event.date <= effectiveTargetDate &&
+              !(
+                event.competition === "ucl" &&
+                autoSkipCompetitions.has("ucl_playoff")
+              ) &&
               !getStoredContinentalPlayoffDraw(
                 event.competition,
                 getSeasonStartYear(currentDate)
@@ -895,6 +940,7 @@ export function FixturesTab({
           drawEvents={cupDrawEvents}
           teamRoster={cupTeamRoster}
           europeanTeamRoster={europeanTeamRoster}
+          europeanDrawEvents={europeanPlayoffDrawEvents}
           onClose={() => setShowSkipDrawing(false)}
           onSave={saveAutoSkipPreferences}
         />
