@@ -1,11 +1,20 @@
 import { useTranslation } from "../../../../i18n/useTranslation";
 import type { FixtureItem } from "./fixturesData";
 import type { CupDrawCalendarEvent } from "../cup_draw/cupDrawLogic";
-import type { EuropeanCompetitionId } from "../../../../competitionLogic/europe/europeanScheduleLogic";
+import type {
+  EuropeanCompetitionId,
+  EuropeanKnockoutDrawRound,
+} from "../../../../competitionLogic/europe/europeanScheduleLogic";
 
 interface EuropeanPlayoffDrawEvent {
   date: string;
   competition: EuropeanCompetitionId;
+}
+
+interface EuropeanKnockoutDrawEvent {
+  date: string;
+  competition: EuropeanCompetitionId;
+  round: EuropeanKnockoutDrawRound;
 }
 
 interface SkipToDateModalProps {
@@ -14,6 +23,7 @@ interface SkipToDateModalProps {
   skippedMatches?: FixtureItem[];
   drawEvents?: CupDrawCalendarEvent[];
   europeanDrawEvent?: EuropeanPlayoffDrawEvent;
+  europeanKnockoutDrawEvent?: EuropeanKnockoutDrawEvent;
   onCancel: () => void;
   onConfirm: (targetDate: string) => void;
 }
@@ -24,6 +34,7 @@ export function SkipToDateModal({
   skippedMatches = [],
   drawEvents = [],
   europeanDrawEvent,
+  europeanKnockoutDrawEvent,
   onCancel,
   onConfirm,
 }: SkipToDateModalProps) {
@@ -31,6 +42,23 @@ export function SkipToDateModal({
   const hasMatches = skippedMatches.length > 0;
   const firstDrawEvent = drawEvents[0];
   const dictionary = t as unknown as Record<string, string>;
+  const knockoutDrawRoundName = europeanKnockoutDrawEvent
+    ? {
+        round_of_16: dictionary.europeanRoundOf16 ?? "Round of 16",
+        quarter_final: dictionary.europeanQuarterFinal ?? "Quarter-final",
+        semi_final: dictionary.europeanSemiFinal ?? "Semi-final",
+      }[europeanKnockoutDrawEvent.round]
+    : "";
+  const knockoutDrawPauseNotice = europeanKnockoutDrawEvent
+    ? (dictionary.europeanKnockoutDrawSkipNotice ??
+        "Skipping will stop on {date} for the {competition} {round} draw.")
+        .replace("{date}", europeanKnockoutDrawEvent.date)
+        .replace(
+          "{competition}",
+          europeanKnockoutDrawEvent.competition.toUpperCase()
+        )
+        .replace("{round}", knockoutDrawRoundName)
+    : null;
   const drawRoundName = firstDrawEvent
     ? firstDrawEvent.competitionId === "domestic_cup" ||
       firstDrawEvent.competitionId === "ucl_qualifying"
@@ -91,6 +119,11 @@ export function SkipToDateModal({
                 .replace(
                   "{competition}",
                   europeanDrawEvent.competition.toUpperCase()
+                )}
+                {knockoutDrawPauseNotice && (
+                  <p className="mt-2 rounded-menu border border-violet-500/30 bg-violet-500/10 p-2 text-xs font-semibold text-violet-200">
+                    {knockoutDrawPauseNotice}
+                  </p>
                 )}
             </p>
           )}
@@ -155,6 +188,11 @@ export function SkipToDateModal({
               .replace(
                 "{competition}",
                 europeanDrawEvent.competition.toUpperCase()
+              )}
+              {knockoutDrawPauseNotice && (
+                <p className="mt-3 rounded-menu border border-violet-500/30 bg-violet-500/10 p-2 text-xs font-semibold text-violet-200">
+                  {knockoutDrawPauseNotice}
+                </p>
               )}
           </p>
         )}

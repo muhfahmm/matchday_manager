@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   getEuropeanPlayoffDrawDate,
+  getEuropeanPlayoffMatchDates,
   UCL_LEAGUE_PHASE_RULES,
   type EuropeanCompetitionId,
 } from "../../../../competitionLogic/europe/europeanScheduleLogic";
-import { useTranslation } from "../../../../i18n/useTranslation";
+import { getActiveLang, useTranslation } from "../../../../i18n/useTranslation";
 import {
+  EUROPEAN_PLAYOFF_RESULT_UPDATED_EVENT,
+  getEuropeanPlayoffFixtureId,
+  getEuropeanPlayoffPenaltyShootoutScore,
   getRecordedFixtureResult,
   normalizeFixtureClubName,
 } from "../fixtures/fixturesData";
@@ -33,16 +37,35 @@ export function ContinentalPlayoffBracket({
   seasonYear,
 }: ContinentalPlayoffBracketProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
+  const dateFormatter = new Intl.DateTimeFormat(
+    getActiveLang() === "id" ? "id-ID" : "en-GB",
+    {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    }
+  );
   const [drawVersion, setDrawVersion] = useState(0);
   const [drawError, setDrawError] = useState<string | null>(null);
   useEffect(() => {
     const refreshDraw = () => setDrawVersion((version) => version + 1);
     window.addEventListener(CONTINENTAL_PLAYOFF_DRAW_UPDATED_EVENT, refreshDraw);
+    window.addEventListener(
+      EUROPEAN_PLAYOFF_RESULT_UPDATED_EVENT,
+      refreshDraw
+    );
     return () =>
-      window.removeEventListener(
-        CONTINENTAL_PLAYOFF_DRAW_UPDATED_EVENT,
-        refreshDraw
-      );
+      {
+        window.removeEventListener(
+          CONTINENTAL_PLAYOFF_DRAW_UPDATED_EVENT,
+          refreshDraw
+        );
+        window.removeEventListener(
+          EUROPEAN_PLAYOFF_RESULT_UPDATED_EVENT,
+          refreshDraw
+        );
+      };
   }, []);
 
   const bracket = useMemo(
@@ -50,6 +73,7 @@ export function ContinentalPlayoffBracket({
     [competition, drawVersion, rows, seasonYear]
   );
   const drawDate = getEuropeanPlayoffDrawDate(competition, seasonYear);
+  const matchDates = getEuropeanPlayoffMatchDates(competition, seasonYear);
   const phaseComplete =
     rows.length === UCL_LEAGUE_PHASE_RULES.teamCount &&
     rows.every((row) => row.played >= UCL_LEAGUE_PHASE_RULES.matchdayCount);
@@ -89,6 +113,11 @@ export function ContinentalPlayoffBracket({
   };
 
   const draw = bracket.draw;
+  const playoffParticipants = rows.filter(
+    (row) =>
+      row.pos > 8 &&
+      row.pos <= UCL_LEAGUE_PHASE_RULES.knockoutPlayoffPositions
+  );
   const drawGroups = bracket.seedGroups.map((group) => ({
     ...group,
     ties: draw?.ties.filter(
@@ -98,13 +127,15 @@ export function ContinentalPlayoffBracket({
   }));
   const getLegScores = (tieId: string) => {
     const firstLeg = getRecordedFixtureResult(
-      `fix-euro-playoff-${competition}-${seasonYear}-${tieId}-leg1`
+      getEuropeanPlayoffFixtureId(competition, seasonYear, tieId, 1)
     );
     const secondLeg = getRecordedFixtureResult(
-      `fix-euro-playoff-${competition}-${seasonYear}-${tieId}-leg2`
+      getEuropeanPlayoffFixtureId(competition, seasonYear, tieId, 2)
     );
     return { firstLeg, secondLeg };
   };
+  const formatMatchDate = (date: string | undefined) =>
+    date ? dateFormatter.format(new Date(`${date}T00:00:00Z`)) : "—";
 
   return (
     <section className="flex flex-col gap-4">
@@ -133,6 +164,33 @@ export function ContinentalPlayoffBracket({
                 <div className="flex flex-1 flex-col justify-around gap-2.5">
                   {group.ties.map((tie) => {
                     const { firstLeg, secondLeg } = getLegScores(tie.id);
+                    const firstLegGoals = firstLeg?.score.match(/^(\d+)-(\d+)/);
+                    const secondLegGoals = secondLeg?.score.match(/^(\d+)-(\d+)/);
+                    const aggregateTied =
+                      firstLegGoals &&
+                      secondLegGoals &&
+                      Number(firstLegGoals[1]) + Number(secondLegGoals[2]) ===
+                        Number(firstLegGoals[2]) + Number(secondLegGoals[1]);
+                    const storedShootout =
+                      secondLeg && /\((\d+)-(\d+)p\)/.exec(secondLeg.score);
+                    let shootout = storedShootout
+                      ? `${storedShootout[1]}-${storedShootout[2]}p`
+                      : undefined;
+                    if (!shootout && aggregateTied) {
+                      const penalties = getEuropeanPlayoffPenaltyShootoutScore(
+                        getEuropeanPlayoffFixtureId(
+                          competition,
+                          seasonYear,
+                          tie.id,
+                          2
+                        )
+                      );
+                      shootout = `${penalties.home}-${penalties.away}p`;
+                    }
+                    const displayedSecondLegScore =
+                      secondLeg?.score && shootout && !storedShootout
+                        ? `${secondLeg.score} (${shootout})`
+                        : secondLeg?.score;
                     return (
                       <div
                         key={tie.id}
@@ -140,6 +198,16 @@ export function ContinentalPlayoffBracket({
                       >
                         {[tie.unseededTeam, tie.seededTeam].map((club) => {
                           const isUser = isUserClub(club.club);
+                          const isUnseeded =
+                            club.pos === tie.unseededTeam.pos;
+                          const aggregateScore = firstLegGoals
+                            ? Number(firstLegGoals[isUnseeded ? 1 : 2]) +
+                              (secondLegGoals
+                                ? Number(
+                                    secondLegGoals[isUnseeded ? 2 : 1]
+                                  )
+                                : 0)
+                            : undefined;
                           return (
                             <div
                               key={club.club}
@@ -160,21 +228,22 @@ export function ContinentalPlayoffBracket({
                                   />
                                 )}
                               </span>
-                              <span className="tabular text-[11px] text-ink-muted">
-                                —
+                              <span className="tabular text-[11px] font-bold text-ink-muted">
+                                {aggregateScore ?? "—"}
                               </span>
                             </div>
                           );
                         })}
                         <div className="my-1 border-t border-hairline/50" />
                         <div className="flex items-center justify-between text-[10px] font-medium text-ink-muted">
-                          <span>
+                          <span className="whitespace-nowrap">
                             {t.europeanFirstLeg ?? "Leg 1"}:{" "}
-                            {firstLeg?.score ?? "—"}
+                            {firstLeg?.score ?? formatMatchDate(matchDates?.[0])}
                           </span>
-                          <span>
+                          <span className="whitespace-nowrap">
                             {t.europeanSecondLeg ?? "Leg 2"}:{" "}
-                            {secondLeg?.score ?? "—"}
+                            {displayedSecondLegScore ??
+                              formatMatchDate(matchDates?.[1])}
                           </span>
                         </div>
                         <div className="pt-1 text-center text-[10px] font-medium text-ink-muted">
@@ -230,30 +299,65 @@ export function ContinentalPlayoffBracket({
           </div>
         </div>
       ) : (
-        <div className="flex flex-col gap-3 rounded-menu border border-hairline bg-elevated/40 p-4">
-          <p className="text-sm font-semibold text-ink">
-            {t.europeanPlayoffDrawDateLabel ?? "Play-off draw date"}:{" "}
-            <span className="tabular text-accent-bright">{drawDate}</span>
-          </p>
-          <p className="text-xs text-ink-muted">
-            {t.europeanPlayoffDrawWait ??
-              "Opponent pairings stay hidden until the scheduled draw is conducted."}
-          </p>
-          {drawError && (
-            <p className="text-xs text-red-300" role="alert">
-              {drawError}
-            </p>
-          )}
-          {canDraw && (
-            <button
-              type="button"
-              onClick={performDraw}
-              className="w-fit cursor-pointer rounded-menu bg-accent px-4 py-2 text-xs font-bold text-canvas hover:brightness-110"
-            >
-              {t.europeanConductPlayoffDraw ?? "Conduct play-off draw"}
-            </button>
-          )}
-        </div>
+        <>
+          <section className="flex flex-col gap-3 rounded-menu border border-hairline bg-elevated/40 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-ink">
+                  {t.europeanPlayoffDrawDateLabel ?? "Play-off draw date"}:{" "}
+                  <span className="tabular text-accent-bright">{drawDate}</span>
+                </p>
+                <p className="mt-1 text-xs text-ink-muted">
+                  {t.europeanPlayoffDrawWait ??
+                    "Opponent pairings stay hidden until the scheduled draw is conducted."}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={!canDraw}
+                onClick={performDraw}
+                className="cursor-pointer rounded-menu bg-accent px-4 py-2 text-xs font-extrabold text-canvas hover:bg-accent-bright disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {t.continueToDrawing ?? "Continue to Drawing"}
+              </button>
+            </div>
+            {drawError && (
+              <p className="text-xs text-red-300" role="alert">
+                {drawError}
+              </p>
+            )}
+            <div className="rounded-menu border border-hairline bg-surface/70 p-3">
+              <h4 className="mb-2 text-xs font-extrabold uppercase tracking-wide text-accent-bright">
+                {t.skipCupDrawingParticipants ?? "Participating Teams"}
+              </h4>
+              <div className="grid grid-cols-1 gap-x-4 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                {playoffParticipants.map((club) => {
+                  const isUser = isUserClub(club.club);
+                  return (
+                    <div
+                      key={club.club}
+                      className={`flex min-w-0 items-center gap-2 rounded px-2 py-1.5 text-xs ${
+                        isUser
+                          ? "font-bold text-accent-bright"
+                          : "font-semibold text-ink"
+                      }`}
+                    >
+                      <span className="w-7 shrink-0 text-right tabular text-ink-muted">
+                        {club.pos}.
+                      </span>
+                      <span className="truncate">{club.club}</span>
+                      {isUser && (
+                        <UserClubMarker
+                          label={t.cupDrawUserTeam ?? "Your club in this draw"}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+        </>
       )}
     </section>
   );

@@ -113,18 +113,30 @@ export function CupBracketView({
                         <div className="mt-2 border-t border-hairline/50 pt-1.5 text-center text-[10px] font-medium text-ink-muted">
                           {matchDate && secondLegDate ? (
                             <div className="flex items-center justify-center gap-3">
-                              <span>{matchDate}</span>
+                              <span>
+                                {dict.europeanFirstLegShort ?? "Leg 1"}:{" "}
+                                {matchDate}
+                              </span>
                               <span aria-hidden="true" className="text-hairline">·</span>
-                              <span>{secondLegDate}</span>
+                              <span>
+                                {dict.europeanSecondLegShort ?? "Leg 2"}:{" "}
+                                {secondLegDate}
+                              </span>
                             </div>
                           ) : (
                             matchDate
                           )}
-                          {m.firstLegScore && m.secondLegScore && (
+                          {(m.firstLegScore || m.secondLegScore) && (
                             <div className="mt-1 flex items-center justify-center gap-3 tabular-nums text-ink">
-                              <span>{m.firstLegScore}</span>
+                              <span>
+                                {dict.europeanFirstLegShort ?? "Leg 1"}:{" "}
+                                {m.firstLegScore ?? "—"}
+                              </span>
                               <span aria-hidden="true" className="text-hairline">—</span>
-                              <span>{m.secondLegScore}</span>
+                              <span>
+                                {dict.europeanSecondLegShort ?? "Leg 2"}:{" "}
+                                {m.secondLegScore ?? "—"}
+                              </span>
                             </div>
                           )}
                           {aggregateScore?.[3] && aggregateScore?.[4] && (

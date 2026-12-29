@@ -2,6 +2,10 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "../../../i18n/useTranslation";
 import type { CupCompetitionId } from "../../../competitionLogic/england/rulesLogic";
 import type {
+  EuropeanCompetitionId,
+  EuropeanKnockoutDrawRound,
+} from "../../../competitionLogic/europe/europeanScheduleLogic";
+import type {
   CupDrawTeamRosterEntry,
   CupScheduleSelection,
 } from "./cup_draw/cupDrawLogic";
@@ -11,6 +15,8 @@ import { ObjectivesView } from "./objectives/ObjectivesView";
 import { StandingsTab } from "./standings/StandingsTab";
 import { FixturesTab } from "./fixtures/FixturesTab";
 import { CupDrawPage } from "./cup_draw/CupDrawPage";
+import { ContinentalPlayoffDrawPage } from "./standings/ContinentalPlayoffDrawPage";
+import { ContinentalKnockoutDrawPage } from "./standings/ContinentalKnockoutDrawPage";
 import { BudgetOverviewView } from "./budget_overview/BudgetOverviewView";
 import { MyCareerView } from "./my_career/MyCareerView";
 import { ManagerMarketView } from "./manager_market/ManagerMarketView";
@@ -25,7 +31,9 @@ type OfficeSection =
   | "career"
   | "market"
   | "stats"
-  | "cup-draw";
+  | "cup-draw"
+  | "continental-draw"
+  | "continental-knockout-draw";
 
 interface OfficeTabProps {
   saveId: string;
@@ -60,9 +68,20 @@ interface OfficeTabProps {
     roundNumber: number;
     cupName?: string;
   } | null;
+  continentalPlayoffDrawTarget?: {
+    competition: EuropeanCompetitionId;
+    seasonYear: number;
+  } | null;
+  continentalKnockoutDrawTarget?: {
+    competition: EuropeanCompetitionId;
+    seasonYear: number;
+    round: Exclude<EuropeanKnockoutDrawRound, "final">;
+  } | null;
   cupScheduleTarget?: CupScheduleSelection | null;
   onOpenCupSchedule?: (selection: CupScheduleSelection) => void;
   onCloseCupDraw?: () => void;
+  onCloseContinentalPlayoffDraw?: () => void;
+  onCloseContinentalKnockoutDraw?: () => void;
 }
 
 export function OfficeTab({
@@ -80,25 +99,47 @@ export function OfficeTab({
   endOfSeasonDate,
   onDateChange,
   cupDrawTarget,
+  continentalPlayoffDrawTarget,
+  continentalKnockoutDrawTarget,
   cupScheduleTarget,
   onOpenCupSchedule,
   onCloseCupDraw,
+  onCloseContinentalPlayoffDraw,
+  onCloseContinentalKnockoutDraw,
 }: OfficeTabProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const [section, setSection] = useState<OfficeSection>(
-    cupDrawTarget ? "cup-draw" : "hub"
+    cupDrawTarget
+      ? "cup-draw"
+      : continentalPlayoffDrawTarget
+        ? "continental-draw"
+        : continentalKnockoutDrawTarget
+          ? "continental-knockout-draw"
+        : "hub"
   );
 
   useEffect(() => {
     if (cupDrawTarget) setSection("cup-draw");
+    else if (continentalPlayoffDrawTarget) setSection("continental-draw");
+    else if (continentalKnockoutDrawTarget) {
+      setSection("continental-knockout-draw");
+    }
     else if (cupScheduleTarget) setSection("calendar");
-  }, [cupDrawTarget, cupScheduleTarget]);
+  }, [
+    cupDrawTarget,
+    continentalPlayoffDrawTarget,
+    continentalKnockoutDrawTarget,
+    cupScheduleTarget,
+  ]);
 
   if (section !== "hub") {
     return (
       <div
         className={`laptop-compact-stack flex flex-col gap-3 ${
-          section === "cup-draw" || section === "calendar"
+          section === "cup-draw" ||
+          section === "continental-draw" ||
+          section === "continental-knockout-draw" ||
+          section === "calendar"
             ? "h-full min-h-0"
             : ""
         }`}
@@ -108,6 +149,12 @@ export function OfficeTab({
           onClick={() => {
             setSection("hub");
             if (section === "cup-draw") onCloseCupDraw?.();
+            if (section === "continental-draw") {
+              onCloseContinentalPlayoffDraw?.();
+            }
+            if (section === "continental-knockout-draw") {
+              onCloseContinentalKnockoutDraw?.();
+            }
           }}
         />
         {section === "objectives" && <ObjectivesView />}
@@ -151,6 +198,29 @@ export function OfficeTab({
             onSelectMatch={onOpenCupSchedule}
           />
         )}
+        {section === "continental-draw" &&
+          continentalPlayoffDrawTarget && (
+            <ContinentalPlayoffDrawPage
+              key={`${continentalPlayoffDrawTarget.competition}-${continentalPlayoffDrawTarget.seasonYear}`}
+              competition={continentalPlayoffDrawTarget.competition}
+              seasonYear={continentalPlayoffDrawTarget.seasonYear}
+              currentDate={currentDate ?? "2026-07-01"}
+              userClubName={team?.club_name}
+              teamRoster={europeanTeamRoster}
+            />
+          )}
+        {section === "continental-knockout-draw" &&
+          continentalKnockoutDrawTarget && (
+            <ContinentalKnockoutDrawPage
+              key={`${continentalKnockoutDrawTarget.competition}-${continentalKnockoutDrawTarget.seasonYear}-${continentalKnockoutDrawTarget.round}`}
+              competition={continentalKnockoutDrawTarget.competition}
+              seasonYear={continentalKnockoutDrawTarget.seasonYear}
+              round={continentalKnockoutDrawTarget.round}
+              currentDate={currentDate ?? "2026-07-01"}
+              userClubName={team?.club_name}
+              teamRoster={europeanTeamRoster}
+            />
+          )}
         {section === "calendar" && (
           <FixturesTab
             key={cupScheduleTarget?.matchId ?? "calendar"}
@@ -171,7 +241,9 @@ export function OfficeTab({
   }
 
   return (
-    <HubGrid<Exclude<OfficeSection, "hub" | "cup-draw">>
+    <HubGrid<
+      Exclude<OfficeSection, "hub" | "cup-draw" | "continental-draw">
+    >
       onOpen={setSection}
       cards={[
         {

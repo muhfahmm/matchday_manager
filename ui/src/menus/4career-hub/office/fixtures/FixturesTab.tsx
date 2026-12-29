@@ -9,6 +9,8 @@ import {
   syncEuropeanMatchesThroughDate,
   simulateBackgroundLeagueMatchesForDate,
   simulateBackgroundLeaguePlayoffMatchesForDate,
+  simulateEuropeanPlayoffMatchesThroughDate,
+  simulateEuropeanKnockoutMatchesThroughDate,
   simulateOtherPlayoffMatchesForDate,
   simulateOtherMatchesForDate,
   type BackgroundLeagueRoster,
@@ -18,14 +20,20 @@ import {
 } from "./fixturesData";
 import { simulateSkippedMatch } from "./skipMatchSim";
 import {
+  getEuropeanKnockoutDrawDate,
   getEuropeanCompetitionId,
   getEuropeanPlayoffDrawDate,
+  type EuropeanKnockoutDrawRound,
 } from "../../../../competitionLogic/europe/europeanScheduleLogic";
 import {
   CONTINENTAL_PLAYOFF_DRAW_UPDATED_EVENT,
   getStoredContinentalPlayoffDraw,
   performContinentalPlayoffDraw,
 } from "../standings/continentalPlayoffBracketLogic";
+import {
+  CONTINENTAL_KNOCKOUT_DRAW_UPDATED_EVENT,
+  getStoredContinentalKnockoutDraw,
+} from "../standings/continentalKnockoutDrawLogic";
 import { getContinentalStandings } from "../standings/standingsData";
 import { processCalendar } from "../../../../backend/rustBackend";
 import { FixtureBriefingModal, MatchReportModal, MatchweeksView } from "./FixturesModals";
@@ -200,6 +208,51 @@ export function FixturesTab({
       userClubName,
     ]
   );
+  const europeanKnockoutDrawEvents = useMemo(() => {
+    const userEuropeanEntry = europeanTeamRoster.find(
+      (club) =>
+        normalizeFixtureClubName(club.club_name) ===
+        normalizeFixtureClubName(userClubName)
+    );
+    return (["ucl", "uel", "uecl"] as const).flatMap((competition) => {
+      const isParticipant =
+        team?.[competition] === true ||
+        userEuropeanEntry?.[competition] === true;
+      if (!isParticipant) return [];
+
+      const seasonYear = getSeasonStartYear(currentDate);
+      const rounds: EuropeanKnockoutDrawRound[] = [
+        "round_of_16",
+        "quarter_final",
+        "semi_final",
+      ];
+      return rounds.flatMap((round) => {
+        const date = getEuropeanKnockoutDrawDate(
+          competition,
+          seasonYear,
+          round
+        );
+        return date
+          ? [
+              {
+                id: `${competition}-${round}-draw`,
+                date,
+                competition,
+                round,
+              },
+            ]
+          : [];
+      });
+    });
+  }, [
+    currentDate,
+    drawVersion,
+    europeanTeamRoster,
+    team?.ucl,
+    team?.uel,
+    team?.uecl,
+    userClubName,
+  ]);
   useEffect(() => {
     let active = true;
     setCalendarError(null);
@@ -280,6 +333,19 @@ export function FixturesTab({
       window.removeEventListener(
         CONTINENTAL_PLAYOFF_DRAW_UPDATED_EVENT,
         refreshEuropeanPlayoffDraw
+      );
+  }, []);
+  useEffect(() => {
+    const refreshEuropeanKnockoutDraw = () =>
+      setDrawVersion((version) => version + 1);
+    window.addEventListener(
+      CONTINENTAL_KNOCKOUT_DRAW_UPDATED_EVENT,
+      refreshEuropeanKnockoutDraw
+    );
+    return () =>
+      window.removeEventListener(
+        CONTINENTAL_KNOCKOUT_DRAW_UPDATED_EVENT,
+        refreshEuropeanKnockoutDraw
       );
   }, []);
   useEffect(() => {
@@ -454,6 +520,28 @@ export function FixturesTab({
         return;
       }
     }
+    const pendingEuropeanKnockoutDraw = europeanKnockoutDrawEvents.find(
+      (event) =>
+        event.date === currentDate &&
+        !getStoredContinentalKnockoutDraw(
+          event.competition,
+          getSeasonStartYear(currentDate),
+          event.round
+        ) &&
+        !(
+          event.competition === "ucl" &&
+          autoSkipCompetitions.has("ucl_playoff")
+        )
+    );
+    if (pendingEuropeanKnockoutDraw) {
+      setSkippingTo(null);
+      showToast(
+        (t as unknown as Record<string, string>)
+          .europeanKnockoutDrawReached ??
+          `${pendingEuropeanKnockoutDraw.competition.toUpperCase()} draw day reached. Complete the draw before skipping ahead.`
+      );
+      return;
+    }
     const currentDrawEvents = cupDrawEvents.filter(
       (event) => event.date === currentDate && !isCupDrawCompleted(event)
     );
@@ -535,6 +623,8 @@ export function FixturesTab({
                 : undefined,
             continentalFixtureKey: f.europeanFixtureKey,
             europeanPlayoffTieId: f.europeanPlayoffTieId,
+            europeanKnockoutTieId: f.europeanKnockoutTieId,
+            europeanKnockoutRound: f.europeanKnockoutRound,
           }
         );
         if (f.comp === "league") {
@@ -579,6 +669,14 @@ export function FixturesTab({
         backgroundLeagueRosters,
         team?.league ?? "Premier League"
       );
+      simulateEuropeanPlayoffMatchesThroughDate(
+        currentDate,
+        userClubName
+      );
+      simulateEuropeanKnockoutMatchesThroughDate(
+        currentDate,
+        userClubName
+      );
       if (todaysUnplayed.length > 0) {
         setResultsVersion((v) => v + 1);
       }
@@ -614,6 +712,7 @@ export function FixturesTab({
     backgroundLeagueRosters,
     cupDrawEvents,
     europeanPlayoffDrawEvents,
+    europeanKnockoutDrawEvents,
     cupTeamRoster,
     europeanTeamRoster,
     autoSkipVersion,
@@ -786,6 +885,7 @@ export function FixturesTab({
           fixtures={calendarFixtures}
           cupDrawEvents={cupDrawEvents}
           europeanPlayoffDrawEvents={europeanPlayoffDrawEvents}
+          europeanKnockoutDrawEvents={europeanKnockoutDrawEvents}
           rotateIds={rotateIds}
           currentDate={currentDate}
           endOfSeasonDate={endOfSeasonDate}
@@ -917,6 +1017,22 @@ export function FixturesTab({
               )
           )
           .sort((first, second) => first.date.localeCompare(second.date))[0];
+        const europeanKnockoutDrawEvent = europeanKnockoutDrawEvents
+          .filter(
+            (event) =>
+              event.date > currentDate &&
+              event.date <= effectiveTargetDate &&
+              !(
+                event.competition === "ucl" &&
+                autoSkipCompetitions.has("ucl_playoff")
+              ) &&
+              !getStoredContinentalKnockoutDraw(
+                event.competition,
+                getSeasonStartYear(currentDate),
+                event.round
+              )
+          )
+          .sort((first, second) => first.date.localeCompare(second.date))[0];
         return (
           <SkipToDateModal
             currentDate={currentDate}
@@ -924,6 +1040,7 @@ export function FixturesTab({
             skippedMatches={skippedMatches}
             drawEvents={skippedDrawEvents}
             europeanDrawEvent={europeanDrawEvent}
+            europeanKnockoutDrawEvent={europeanKnockoutDrawEvent}
             onCancel={() => setSkipTargetDate(null)}
             onConfirm={(target) => {
               setSkipTargetDate(null);

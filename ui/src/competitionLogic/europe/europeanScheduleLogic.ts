@@ -14,6 +14,11 @@ export type UclKnockoutRound =
   | "semi_final"
   | "final";
 
+export type EuropeanKnockoutDrawRound =
+  | "round_of_16"
+  | "quarter_final"
+  | "semi_final";
+
 export type UclKnockoutEntry =
   | "round_of_16"
   | "knockout_playoff"
@@ -97,6 +102,48 @@ const UCL_KNOCKOUT_BASE_DATES: Record<
   final: ["2027-05-29"],
 };
 
+const EUROPEAN_KNOCKOUT_SECOND_LEG_DATES: Record<
+  EuropeanCompetitionId,
+  Record<"round_of_16" | "quarter_final", string>
+> = {
+  ucl: {
+    round_of_16: "2027-03-16",
+    quarter_final: "2027-04-13",
+  },
+  uel: {
+    round_of_16: "2027-03-18",
+    quarter_final: "2027-04-15",
+  },
+  uecl: {
+    round_of_16: "2027-03-18",
+    quarter_final: "2027-04-15",
+  },
+};
+
+const EUROPEAN_KNOCKOUT_MATCH_DATES: Record<
+  EuropeanCompetitionId,
+  Record<
+    "round_of_16" | "quarter_final" | "semi_final",
+    readonly [string, string]
+  >
+> = {
+  ucl: {
+    round_of_16: ["2027-03-09", "2027-03-16"],
+    quarter_final: ["2027-04-06", "2027-04-13"],
+    semi_final: ["2027-04-27", "2027-05-04"],
+  },
+  uel: {
+    round_of_16: ["2027-03-11", "2027-03-18"],
+    quarter_final: ["2027-04-08", "2027-04-15"],
+    semi_final: ["2027-04-29", "2027-05-06"],
+  },
+  uecl: {
+    round_of_16: ["2027-03-11", "2027-03-18"],
+    quarter_final: ["2027-04-08", "2027-04-15"],
+    semi_final: ["2027-04-29", "2027-05-06"],
+  },
+};
+
 function hashName(name: string): number {
   let hash = 2166136261;
   for (let index = 0; index < name.length; index += 1) {
@@ -165,6 +212,51 @@ export function getEuropeanPlayoffMatchDates(
   return [
     shiftDate(finalMatchday.latest, 14),
     shiftDate(finalMatchday.latest, 21),
+  ];
+}
+
+export function getEuropeanKnockoutDrawDate(
+  competitionId: EuropeanCompetitionId,
+  seasonYear: number,
+  round: EuropeanKnockoutDrawRound
+): string | undefined {
+  if (round === "round_of_16") {
+    const playoffDates = getEuropeanPlayoffMatchDates(
+      competitionId,
+      seasonYear
+    );
+    return playoffDates ? shiftDate(playoffDates[1], 2) : undefined;
+  }
+
+  const completedRound =
+    round === "quarter_final" ? "round_of_16" : "quarter_final";
+  const secondLegDate =
+    EUROPEAN_KNOCKOUT_SECOND_LEG_DATES[competitionId][completedRound];
+  const latestClubOffset = competitionId === "ucl" ? 1 : 0;
+  return shiftDate(
+    shiftDate(dateForSeason(secondLegDate, seasonYear), latestClubOffset),
+    2
+  );
+}
+
+export function getEuropeanKnockoutMatchDates(
+  competitionId: EuropeanCompetitionId,
+  seasonYear: number,
+  round: EuropeanKnockoutDrawRound,
+  home: string,
+  away: string
+): [string, string] {
+  const canonicalPair = [home, away]
+    .map((club) => club.toLowerCase().replace(/[^a-z0-9]/g, ""))
+    .sort()
+    .join("__");
+  const clubOffset =
+    competitionId === "ucl" ? hashName(canonicalPair) % 2 : 0;
+  const [firstLegDate, secondLegDate] =
+    EUROPEAN_KNOCKOUT_MATCH_DATES[competitionId][round];
+  return [
+    shiftDate(dateForSeason(firstLegDate, seasonYear), clubOffset),
+    shiftDate(dateForSeason(secondLegDate, seasonYear), clubOffset),
   ];
 }
 
