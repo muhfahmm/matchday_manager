@@ -22,6 +22,7 @@ import {
   simulateLeaguePlayoffsThroughDate,
   simulateEuropeanPlayoffMatchesThroughDate,
   simulateEuropeanKnockoutMatchesThroughDate,
+  syncEuropeanMatchesThroughDate,
   ensureLeaguePlayoffsCompleteThroughDate,
   rebuildLeagueStandingsFromResults,
   recordFixtureResult,
@@ -544,6 +545,19 @@ export function CareerHubScreen({
         careerTeam.club_name
       ) > 0 || settledAny;
 
+    void syncEuropeanMatchesThroughDate(
+      currentDate,
+      careerTeam.club_name,
+      europeanTeamRoster,
+      seasonFixtures
+    )
+      .then((updated) => {
+        if (updated) setStandingsRevision((revision) => revision + 1);
+      })
+      .catch((error: unknown) => {
+        console.error("Could not advance European competitions.", error);
+      });
+
     if (settledAny) {
       setStandingsRevision((revision) => revision + 1);
     }
@@ -556,6 +570,7 @@ export function CareerHubScreen({
     saveId,
     seasonFixtures,
     seasonYear,
+    europeanTeamRoster,
   ]);
 
   const endOfSeasonDate = getSeasonEndDate(seasonYear);

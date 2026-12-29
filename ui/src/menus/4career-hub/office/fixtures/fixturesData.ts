@@ -5,6 +5,7 @@ import {
   resetLeagueStandings,
   getLeagueStandings,
   recordContinentalMatchToStandings,
+  getContinentalStandings,
 } from "../standings/standingsData";
 import { PROMOTION_RELEGATION_RULES } from "../../../../competitionLogic/england/promotionRelegationRules";
 import {
@@ -22,16 +23,21 @@ import {
   getEuropeanPlayoffDrawDate,
   getEuropeanPlayoffMatchDates,
   getEuropeanMatchScheduleSlot,
+  UCL_LEAGUE_PHASE_RULES,
   type EuropeanKnockoutDrawRound,
 } from "../../../../competitionLogic/europe/europeanScheduleLogic";
 import {
   getStoredContinentalPlayoffDraw,
+  performContinentalPlayoffDraw,
   resetContinentalPlayoffDraws,
 } from "../standings/continentalPlayoffBracketLogic";
 import {
   CONTINENTAL_KNOCKOUT_DRAW_UPDATED_EVENT,
+  getContinentalRoundOf16DrawTeams,
   getEuropeanKnockoutFixtureId,
   getStoredContinentalKnockoutDraw,
+  performContinentalKnockoutDraw,
+  performContinentalRoundOf16Draw,
   resetContinentalKnockoutDraws,
   type ContinentalKnockoutDrawTeam,
 } from "../standings/continentalKnockoutDrawLogic";
@@ -1351,6 +1357,47 @@ export function getEuropeanPlayoffPenaltyShootoutScore(
   return { home, away };
 }
 
+function getContinentalPlayoffRoundWinners(
+  competition: EuropeanLeaguePhaseCompetition,
+  seasonYear: number
+): ContinentalKnockoutDrawTeam[] {
+  const draw = getStoredContinentalPlayoffDraw(competition, seasonYear);
+  if (!draw) return [];
+
+  return draw.ties.flatMap((tie) => {
+    const firstLeg = playedResults.get(
+      getEuropeanPlayoffFixtureId(competition, seasonYear, tie.id, 1)
+    );
+    const secondLeg = playedResults.get(
+      getEuropeanPlayoffFixtureId(competition, seasonYear, tie.id, 2)
+    );
+    const firstScore = firstLeg && getStoredFixtureScores(firstLeg);
+    const secondScore = secondLeg && getStoredFixtureScores(secondLeg);
+    if (!firstScore || !secondScore) return [];
+
+    const seededGoals = firstScore.awayScore + secondScore.homeScore;
+    const unseededGoals = firstScore.homeScore + secondScore.awayScore;
+    const shootout = getEuropeanPlayoffPenaltyShootoutScore(
+      getEuropeanPlayoffFixtureId(competition, seasonYear, tie.id, 2)
+    );
+    const winner =
+      seededGoals === unseededGoals
+        ? secondLeg.winnerClub ??
+          (shootout.home > shootout.away
+            ? tie.seededTeam.club
+            : tie.unseededTeam.club)
+        : seededGoals > unseededGoals
+          ? tie.seededTeam.club
+          : tie.unseededTeam.club;
+    const team =
+      normalizeFixtureClubName(winner) ===
+      normalizeFixtureClubName(tie.seededTeam.club)
+        ? tie.seededTeam
+        : tie.unseededTeam;
+    return [{ club: team.club, pos: team.pos }];
+  });
+}
+
 export function simulateEuropeanPlayoffMatchesThroughDate(
   currentDate: string,
   userClubName: string
@@ -1559,6 +1606,175 @@ export function getContinentalKnockoutRoundWinners(
         : seededGoals > unseededGoals;
     return [seededWon ? tie.seededTeam : tie.unseededTeam];
   });
+}
+
+function advanceUnfollowedEuropeanCompetitionsThroughDate(
+  currentDate: string,
+  userClubName: string,
+  europeanTeams: CupDrawTeamRosterEntry[],
+  userFixtures: FixtureItem[]
+): boolean {
+  const seasonYear = getSeasonStartYear(currentDate);
+  const competitions: EuropeanLeaguePhaseCompetition[] = [
+    "ucl",
+    "uel",
+    "uecl",
+  ];
+  const standingsTeams = europeanTeams.map((club) => ({
+    club_name: club.club_name,
+    ucl: club.ucl === true,
+    uel: club.uel === true,
+    uecl: club.uecl === true,
+  }));
+  const rowsByCompetition = new Map(
+    competitions.map((competition) => [
+      competition,
+      getContinentalStandings(competition, standingsTeams),
+    ])
+  );
+  const isUserParticipant = (competition: EuropeanLeaguePhaseCompetition) =>
+    europeanTeams.some(
+      (club) =>
+        normalizeFixtureClubName(club.club_name) ===
+          normalizeFixtureClubName(userClubName) &&
+        club[competition] === true
+    ) ||
+    userFixtures.some(
+      (fixture) =>
+        fixture.comp === "continental" &&
+        !fixture.cupId &&
+        getEuropeanCompetitionId(fixture.compName) === competition
+    );
+  let updatedAny = false;
+
+  for (const competition of competitions) {
+    if (isUserParticipant(competition)) continue;
+    const rows = rowsByCompetition.get(competition) ?? [];
+    const leaguePhaseComplete =
+      rows.length === UCL_LEAGUE_PHASE_RULES.teamCount &&
+      rows.every(
+        (row) => row.played >= UCL_LEAGUE_PHASE_RULES.matchdayCount
+      );
+    const playoffDrawDate = getEuropeanPlayoffDrawDate(
+      competition,
+      seasonYear
+    );
+    if (
+      leaguePhaseComplete &&
+      playoffDrawDate &&
+      playoffDrawDate <= currentDate &&
+      !getStoredContinentalPlayoffDraw(competition, seasonYear)
+    ) {
+      performContinentalPlayoffDraw(
+        competition,
+        seasonYear,
+        currentDate,
+        rows
+      );
+      updatedAny = true;
+    }
+  }
+
+  updatedAny =
+    simulateEuropeanPlayoffMatchesThroughDate(
+      currentDate,
+      userClubName
+    ) > 0 || updatedAny;
+
+  for (const competition of competitions) {
+    if (isUserParticipant(competition)) continue;
+    const rows = rowsByCompetition.get(competition) ?? [];
+    const playoffWinners = getContinentalPlayoffRoundWinners(
+      competition,
+      seasonYear
+    ).flatMap((winner) => {
+      const row = rows.find(
+        (standing) =>
+          normalizeFixtureClubName(standing.club) ===
+          normalizeFixtureClubName(winner.club)
+      );
+      return row ? [row] : [];
+    });
+    const { seededTeams, unseededTeams } =
+      getContinentalRoundOf16DrawTeams(rows, playoffWinners);
+    const roundOf16Date = getEuropeanKnockoutDrawDate(
+      competition,
+      seasonYear,
+      "round_of_16"
+    );
+    if (
+      roundOf16Date &&
+      roundOf16Date <= currentDate &&
+      !getStoredContinentalKnockoutDraw(
+        competition,
+        seasonYear,
+        "round_of_16"
+      ) &&
+      seededTeams.length === 8 &&
+      unseededTeams.length === 8
+    ) {
+      performContinentalRoundOf16Draw(
+        competition,
+        seasonYear,
+        currentDate,
+        seededTeams,
+        unseededTeams
+      );
+      updatedAny = true;
+    }
+  }
+
+  updatedAny =
+    simulateEuropeanKnockoutMatchesThroughDate(
+      currentDate,
+      userClubName
+    ) > 0 || updatedAny;
+
+  for (const [round, previousRound] of [
+    ["quarter_final", "round_of_16"],
+    ["semi_final", "quarter_final"],
+  ] as const) {
+    for (const competition of competitions) {
+      if (isUserParticipant(competition)) continue;
+      const drawDate = getEuropeanKnockoutDrawDate(
+        competition,
+        seasonYear,
+        round
+      );
+      const teams = getContinentalKnockoutRoundWinners(
+        competition,
+        seasonYear,
+        previousRound
+      );
+      const expectedCount = round === "quarter_final" ? 8 : 4;
+      if (
+        drawDate &&
+        drawDate <= currentDate &&
+        teams.length === expectedCount &&
+        !getStoredContinentalKnockoutDraw(
+          competition,
+          seasonYear,
+          round
+        )
+      ) {
+        performContinentalKnockoutDraw(
+          competition,
+          seasonYear,
+          round,
+          currentDate,
+          teams
+        );
+        updatedAny = true;
+      }
+    }
+    updatedAny =
+      simulateEuropeanKnockoutMatchesThroughDate(
+        currentDate,
+        userClubName
+      ) > 0 || updatedAny;
+  }
+
+  return updatedAny;
 }
 
 export interface RecordedStandingsMatch {
@@ -2005,6 +2221,13 @@ export async function syncEuropeanMatchesThroughDate(
     }
   }
 
+  updatedAny =
+    advanceUnfollowedEuropeanCompetitionsThroughDate(
+      currentDate,
+      userClubName,
+      europeanTeams,
+      userFixtures
+    ) || updatedAny;
   if (updatedAny) notifyLeagueStandingsUpdated();
   return updatedAny;
 }

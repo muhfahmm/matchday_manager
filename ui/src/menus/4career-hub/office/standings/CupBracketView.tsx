@@ -42,9 +42,9 @@ export function CupBracketView({
 
   return (
     <div className="overflow-x-auto pb-2">
-      <div className="flex min-w-max gap-4">
+      <div className="flex min-w-max gap-8">
         {rounds.map((round) => (
-          <div key={round.name} className="flex w-56 shrink-0 flex-col gap-3">
+          <div key={round.name} className="flex w-64 shrink-0 flex-col gap-3">
             <div className="border-b border-hairline pb-1.5 text-xs font-extrabold text-accent-bright">
               {round.name}
             </div>
