@@ -68,6 +68,8 @@ export function CupDrawPage({
         : isEuropeanQualificationCupId(cupId)
           ? getEuropeanQualificationRules(teamRoster.length, cupId)
           : getDomesticCupRules(cupName ?? "Domestic Cup", teamRoster.length);
+  const isSingleRoundEuropeanQualification =
+    isEuropeanQualificationCupId(cupId) && rules.rounds.length === 1;
   const dict = t as unknown as Record<string, string>;
   const userTeamMarkerLabel =
     dict.cupDrawUserTeam ?? "Your club in this draw";
@@ -372,7 +374,13 @@ export function CupDrawPage({
           </p>
         )}
         <div className="min-h-0 flex-1 overflow-x-auto pb-2">
-          <div className="flex h-full min-w-max items-stretch gap-3">
+          <div
+            className={`flex h-full gap-3 ${
+              isSingleRoundEuropeanQualification
+                ? "w-full min-w-0"
+                : "min-w-max items-stretch"
+            }`}
+          >
             {rules.rounds.map((round) => {
               const storedRoundMatches =
                 round.round === roundNumber
@@ -387,7 +395,11 @@ export function CupDrawPage({
               return (
                 <div
                   key={round.round}
-                  className={`flex h-full min-h-0 w-64 shrink-0 flex-col rounded-menu border p-2 ${
+                  className={`flex h-full min-h-0 ${
+                    isSingleRoundEuropeanQualification
+                      ? "w-full min-w-0"
+                      : "w-64 shrink-0"
+                  } flex-col rounded-menu border p-2 ${
                     round.round === roundNumber
                       ? "border-accent/60 bg-accent/5"
                       : "border-hairline bg-elevated/30"
@@ -401,7 +413,13 @@ export function CupDrawPage({
                       </span>
                     )}
                   </h5>
-                  <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
+                  <div
+                    className={`min-h-0 flex-1 overflow-y-auto pr-1 ${
+                      isSingleRoundEuropeanQualification
+                        ? "grid grid-cols-1 content-start gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+                        : "flex flex-col gap-2"
+                    }`}
+                  >
                     {roundMatches.length > 0 ? (
                       roundMatches.map((match) => {
                         const isUserHome =

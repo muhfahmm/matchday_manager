@@ -754,14 +754,13 @@ function simulateBackgroundLeagueFixture(
   fixture: BackgroundLeagueFixture,
   notifyStandings: boolean
 ): void {
-  let seed = 2166136261;
-  for (const char of fixture.id) {
-    seed = Math.imul(seed ^ char.charCodeAt(0), 16777619) >>> 0;
-  }
+  const { homeScore, awayScore } = getDeterministicBackgroundLeagueScore(
+    fixture.id
+  );
   recordFixtureResult(
     fixture.id,
-    seed % 4,
-    (seed >>> 8) % 4,
+    homeScore,
+    awayScore,
     true,
     undefined,
     {
@@ -771,6 +770,17 @@ function simulateBackgroundLeagueFixture(
       notify: notifyStandings,
     }
   );
+}
+
+function getDeterministicBackgroundLeagueScore(fixtureId: string): {
+  homeScore: number;
+  awayScore: number;
+} {
+  let seed = 2166136261;
+  for (const char of fixtureId) {
+    seed = Math.imul(seed ^ char.charCodeAt(0), 16777619) >>> 0;
+  }
+  return { homeScore: seed % 4, awayScore: (seed >>> 8) % 4 };
 }
 
 export function simulateBackgroundLeagueMatchesForDate(
@@ -815,6 +825,56 @@ export function simulateOtherCountryLeagueMatchesThroughDate(
   }
   if (simulatedCount > 0) notifyLeagueStandingsUpdated();
   return simulatedCount;
+}
+
+export function getOtherCountryLeagueResultsThroughDate(
+  country: string,
+  leagueName: string,
+  teams: string[],
+  currentDate: string,
+  seasonYear: number
+): { home: string; away: string; homeScore: number; awayScore: number }[] {
+  return getOtherCountryLeagueFixtures(
+    country,
+    leagueName,
+    teams,
+    seasonYear
+  )
+    .filter((fixture) => fixture.date < currentDate)
+    .map((fixture) => {
+      const recorded = playedResults.get(fixture.id);
+      if (recorded) {
+        const score =
+          /^(\d+)-(\d+)/.exec(recorded.score) ??
+          (recorded.homeScore !== undefined &&
+          recorded.awayScore !== undefined
+            ? [
+                recorded.score,
+                String(recorded.homeScore),
+                String(recorded.awayScore),
+              ]
+            : null);
+        if (!score) {
+          throw new Error(
+            `Cannot read the recorded result for ${fixture.id}.`
+          );
+        }
+        return {
+          home: recorded.homeClub ?? fixture.homeTeam,
+          away: recorded.awayClub ?? fixture.awayTeam,
+          homeScore: Number(score[1]),
+          awayScore: Number(score[2]),
+        };
+      }
+      const { homeScore, awayScore } =
+        getDeterministicBackgroundLeagueScore(fixture.id);
+      return {
+        home: fixture.homeTeam,
+        away: fixture.awayTeam,
+        homeScore,
+        awayScore,
+      };
+    });
 }
 
 export function rebuildBackgroundLeagueStandingsThroughDate(
@@ -993,6 +1053,29 @@ function getKnockoutTieWinner(
     return firstAggregate > secondAggregate
       ? tie.firstLegHome
       : tie.firstLegAway;
+  }
+  if (secondLegResult.winnerClub) {
+    const winnerKey = normalizeFixtureClubName(secondLegResult.winnerClub);
+    if (winnerKey === normalizeFixtureClubName(tie.firstLegHome.club)) {
+      return tie.firstLegHome;
+    }
+    if (winnerKey === normalizeFixtureClubName(tie.firstLegAway.club)) {
+      return tie.firstLegAway;
+    }
+  }
+  const penalties = /\((\d+)-(\d+)p\)/.exec(secondLegResult.score);
+  if (penalties && secondLegResult.homeClub && secondLegResult.awayClub) {
+    const winnerClub =
+      Number(penalties[1]) > Number(penalties[2])
+        ? secondLegResult.homeClub
+        : secondLegResult.awayClub;
+    const winnerKey = normalizeFixtureClubName(winnerClub);
+    if (winnerKey === normalizeFixtureClubName(tie.firstLegHome.club)) {
+      return tie.firstLegHome;
+    }
+    if (winnerKey === normalizeFixtureClubName(tie.firstLegAway.club)) {
+      return tie.firstLegAway;
+    }
   }
   return tie.firstLegHome.pos < tie.firstLegAway.pos
     ? tie.firstLegHome
@@ -1798,6 +1881,37 @@ export function getRecordedFixtureResult(
   return playedResults.get(fixtureId);
 }
 
+export function getRecordedEuropeanKnockoutWinner(
+  competition: EuropeanLeaguePhaseCompetition,
+  seasonYear: number
+): string | undefined {
+  const finalPrefix =
+    `fix-euro-knockout-${competition}-${seasonYear}-final-`;
+  for (const [fixtureId, result] of playedResults) {
+    if (!fixtureId.startsWith(finalPrefix) || result.europeanKnockoutRound !== "final") {
+      continue;
+    }
+    if (result.winnerClub) return result.winnerClub;
+    if (!result.homeClub || !result.awayClub) continue;
+    if (
+      result.homeScore !== undefined &&
+      result.awayScore !== undefined &&
+      result.homeScore !== result.awayScore
+    ) {
+      return result.homeScore > result.awayScore
+        ? result.homeClub
+        : result.awayClub;
+    }
+    const penalties = /\((\d+)-(\d+)p\)/.exec(result.score);
+    if (penalties) {
+      return Number(penalties[1]) > Number(penalties[2])
+        ? result.homeClub
+        : result.awayClub;
+    }
+  }
+  return undefined;
+}
+
 export function clearEuropeanKnockoutResults(
   competition: EuropeanLeaguePhaseCompetition,
   seasonYear: number
@@ -1959,6 +2073,155 @@ function getStoredFixtureScores(
     : undefined;
 }
 
+function simulatePenaltyShootout(
+  fixtureId: string
+): { home: number; away: number } {
+  const seed = Array.from(fixtureId).reduce(
+    (value, char) =>
+     Math.imul(value ^ char.charCodeAt(0), 16777619) >>> 0,
+    2166136261
+  );
+  const home = 3 + (seed % 3);
+  let away = 3 + ((seed >>> 5) % 3);
+  if (home === away) away = (away % 5) + 1;
+  return { home, away };
+}
+
+function getLegacyEuropeanTieWinner(
+  fixtureId: string,
+  result: RecordedFixtureResult
+): string | undefined {
+  if (
+    result.europeanPlayoffTieId &&
+    result.homeClub &&
+    result.awayClub
+  ) {
+    const homeScore = result.homeScore ?? 0;
+    const awayScore = result.awayScore ?? 0;
+    return homeScore >= awayScore ? result.homeClub : result.awayClub;
+  }
+  if (
+    !result.europeanKnockoutTieId ||
+    !result.europeanKnockoutRound ||
+    result.europeanKnockoutRound === "final" ||
+    !result.continentalCompetition
+  ) {
+    return undefined;
+  }
+  const seasonYear = Number(
+    /^fix-euro-knockout-(?:ucl|uel|uecl)-(\d+)-/.exec(fixtureId)?.[1]
+  );
+  if (!Number.isInteger(seasonYear)) return undefined;
+  const round = result.europeanKnockoutRound;
+  if (round === "round_of_16") {
+    const tie = getStoredContinentalRoundOf16Draw(
+        result.continentalCompetition,
+        seasonYear
+    )?.ties.find((entry) => entry.id === result.europeanKnockoutTieId);
+    if (!tie) return undefined;
+    return tie.directTeam.pos < tie.playoffWinner.pos
+        ? tie.directTeam.club
+        : tie.playoffWinner.club;
+  }
+  if (round !== "quarter_final" && round !== "semi_final") {
+    return undefined;
+  }
+  const tie = getStoredContinentalKnockoutDraw(
+    result.continentalCompetition,
+    seasonYear,
+    round
+  )?.ties.find((entry) => entry.id === result.europeanKnockoutTieId);
+  if (!tie) return undefined;
+  return tie.firstTeam.pos < tie.secondTeam.pos
+    ? tie.firstTeam.club
+    : tie.secondTeam.club;
+}
+
+function migrateLegacyEuropeanTieShootouts(): void {
+  let changed = false;
+  for (const [fixtureId, storedResult] of playedResults) {
+    const result = { ...storedResult };
+    const isFinal = result.europeanKnockoutRound === "final";
+    const isSecondLeg =
+      fixtureId.endsWith("-leg2") &&
+      (Boolean(result.europeanPlayoffTieId) ||
+        Boolean(result.europeanKnockoutTieId));
+    if (!isFinal && !isSecondLeg) continue;
+
+    const scores = getStoredFixtureScores(result);
+    if (!scores) continue;
+    let aggregateTied = false;
+    if (isSecondLeg) {
+      const firstLegResult = playedResults.get(
+        fixtureId.replace(/-leg2$/, "-leg1")
+      );
+      const firstLegScores = firstLegResult
+        ? getStoredFixtureScores(firstLegResult)
+        : undefined;
+      if (!firstLegScores) continue;
+      aggregateTied =
+        firstLegScores.homeScore + scores.awayScore ===
+        firstLegScores.awayScore + scores.homeScore;
+    }
+    if (
+      isFinal
+        ? scores.homeScore !== scores.awayScore
+        : !aggregateTied
+    ) {
+      continue;
+    }
+    if (!result.homeClub || !result.awayClub) continue;
+
+    const recordedPenalties = /\((\d+)-(\d+)p\)/.exec(result.score);
+    const penalties = recordedPenalties
+      ? {
+          home: Number(recordedPenalties[1]),
+          away: Number(recordedPenalties[2]),
+        }
+      : simulatePenaltyShootout(fixtureId);
+    let winnerClub =
+      penalties.home > penalties.away
+        ? result.homeClub
+        : result.awayClub;
+    if (!recordedPenalties) {
+      const legacyWinner = getLegacyEuropeanTieWinner(fixtureId, result);
+      if (
+        legacyWinner &&
+        normalizeFixtureClubName(legacyWinner) !==
+          normalizeFixtureClubName(winnerClub)
+      ) {
+        [penalties.home, penalties.away] = [
+          penalties.away,
+          penalties.home,
+        ];
+        winnerClub = legacyWinner;
+      }
+      result.score =
+        `${scores.homeScore}-${scores.awayScore} ` +
+        `(${penalties.home}-${penalties.away}p)`;
+    }
+    if (result.winnerClub !== winnerClub || !recordedPenalties) {
+      result.winnerClub = winnerClub;
+      playedResults.set(fixtureId, result);
+      changed = true;
+    }
+  }
+  if (!changed) return;
+  try {
+    sessionStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(Array.from(playedResults.entries()))
+    );
+  } catch (error) {
+    console.error(
+      "Could not persist migrated continental penalty shootouts.",
+      error
+    );
+  }
+}
+
+migrateLegacyEuropeanTieShootouts();
+
 export function resetCareerMatchData(): void {
   playedResults.clear();
   scheduleSeed = Math.floor(Math.random() * 0xffffffff);
@@ -2000,38 +2263,72 @@ export function recordFixtureResult(
 ): void {
   if (playedResults.has(fixtureId)) return;
   let shootout = penalties;
-  if (meta?.comp === "playoff" && homeScore === awayScore && !shootout) {
-    const seed = Array.from(fixtureId).reduce(
-      (value, char) => (Math.imul(value ^ char.charCodeAt(0), 16777619) >>> 0),
-      2166136261
+  const isKnockoutFinal = meta?.europeanKnockoutRound === "final";
+  const isEuropeanTwoLegTie =
+    Boolean(meta?.europeanPlayoffTieId) ||
+    Boolean(
+      meta?.europeanKnockoutTieId &&
+        meta.europeanKnockoutRound &&
+        meta.europeanKnockoutRound !== "final"
     );
-    const homePenalties = 3 + (seed % 3);
-    let awayPenalties = 3 + ((seed >>> 5) % 3);
-    if (homePenalties === awayPenalties) {
-      awayPenalties = (awayPenalties % 5) + 1;
-    }
-    shootout = { home: homePenalties, away: awayPenalties };
+  const isSecondLeg = isEuropeanTwoLegTie && fixtureId.endsWith("-leg2");
+  const firstLegResult = isSecondLeg
+    ? playedResults.get(fixtureId.replace(/-leg2$/, "-leg1"))
+    : undefined;
+  const firstLegScores = firstLegResult
+    ? getStoredFixtureScores(firstLegResult)
+    : undefined;
+  const aggregateTied = firstLegScores
+    ? firstLegScores.homeScore + awayScore ===
+      firstLegScores.awayScore + homeScore
+    : false;
+  const requiresShootout =
+    (meta?.comp === "playoff" && homeScore === awayScore) ||
+    (isKnockoutFinal && homeScore === awayScore) ||
+    aggregateTied;
+  if (requiresShootout && !shootout) {
+    shootout = simulatePenaltyShootout(fixtureId);
   }
   const myScore = isHome ? homeScore : awayScore;
   const oppScore = isHome ? awayScore : homeScore;
   let result: "W" | "D" | "L" = myScore > oppScore ? "W" : myScore < oppScore ? "L" : "D";
   let score = `${homeScore}-${awayScore}`;
-  if (shootout && homeScore === awayScore) {
+  if (shootout && (homeScore === awayScore || aggregateTied)) {
     const myPen = isHome ? shootout.home : shootout.away;
     const oppPen = isHome ? shootout.away : shootout.home;
-    result = myPen > oppPen ? "W" : "L";
+    if (homeScore === awayScore) {
+      result = myPen > oppPen ? "W" : "L";
+    }
     score = `${homeScore}-${awayScore} (${shootout.home}-${shootout.away}p)`;
   }
-  const winnerClub =
-    meta?.comp === "playoff" && meta.homeClub && meta.awayClub
-      ? homeScore === awayScore
-        ? shootout && shootout.home > shootout.away
+  let winnerClub: string | undefined;
+  if (meta?.homeClub && meta.awayClub) {
+    if (isSecondLeg && firstLegScores && firstLegResult) {
+      const firstLegHomeAggregate = firstLegScores.homeScore + awayScore;
+      const firstLegAwayAggregate = firstLegScores.awayScore + homeScore;
+      winnerClub =
+        firstLegHomeAggregate > firstLegAwayAggregate
+          ? firstLegResult.homeClub
+          : firstLegAwayAggregate > firstLegHomeAggregate
+            ? firstLegResult.awayClub
+            : shootout
+              ? shootout.home > shootout.away
+                ? meta.homeClub
+                : meta.awayClub
+              : undefined;
+    } else if (meta.comp === "playoff" || isKnockoutFinal) {
+      winnerClub =
+        homeScore > awayScore
           ? meta.homeClub
-          : meta.awayClub
-        : homeScore > awayScore
-          ? meta.homeClub
-          : meta.awayClub
-      : undefined;
+          : awayScore > homeScore
+            ? meta.awayClub
+            : shootout
+              ? shootout.home > shootout.away
+                ? meta.homeClub
+                : meta.awayClub
+              : undefined;
+    }
+  }
   playedResults.set(fixtureId, {
     score,
     result,
@@ -2150,16 +2447,38 @@ export function performContinentalRoundOf16DrawForCompetition(
 
     const seededAggregate = leg1Score.awayScore + leg2Score.homeScore;
     const unseededAggregate = leg1Score.homeScore + leg2Score.awayScore;
-    const winner =
+    let winner =
       seededAggregate > unseededAggregate
         ? tie.seededTeam
         : unseededAggregate > seededAggregate
           ? tie.unseededTeam
-          : leg2Score.homeScore > leg2Score.awayScore
+          : undefined;
+    if (!winner && leg2.winnerClub) {
+      const winnerKey = normalizeFixtureClubName(leg2.winnerClub);
+      winner =
+        winnerKey === normalizeFixtureClubName(tie.seededTeam.club)
+          ? tie.seededTeam
+          : winnerKey === normalizeFixtureClubName(tie.unseededTeam.club)
+            ? tie.unseededTeam
+            : undefined;
+    }
+    if (!winner && seededAggregate === unseededAggregate) {
+      const penalties = /\((\d+)-(\d+)p\)/.exec(leg2.score);
+      if (penalties && leg2.homeClub && leg2.awayClub) {
+        const winnerClub =
+          Number(penalties[1]) > Number(penalties[2])
+            ? leg2.homeClub
+            : leg2.awayClub;
+        const winnerKey = normalizeFixtureClubName(winnerClub);
+        winner =
+          winnerKey === normalizeFixtureClubName(tie.seededTeam.club)
             ? tie.seededTeam
-            : leg2Score.awayScore > leg2Score.homeScore
+            : winnerKey === normalizeFixtureClubName(tie.unseededTeam.club)
               ? tie.unseededTeam
-              : tie.seededTeam;
+              : undefined;
+      }
+    }
+    winner ??= tie.seededTeam;
     const row = rows.find(
       (entry) =>
         normalizeFixtureClubName(entry.club) ===
@@ -2322,10 +2641,7 @@ export function simulateContinentalPlayoffMatchesThroughDate(
           seed = Math.imul(seed ^ character.charCodeAt(0), 16777619) >>> 0;
         }
         const homeScore = seed % 4;
-        let awayScore = (seed >>> 8) % 4;
-        if (round === "final" && homeScore === awayScore) {
-          awayScore = (awayScore + 1) % 4;
-        }
+        const awayScore = (seed >>> 8) % 4;
         recordFixtureResult(
           fixture.id,
           homeScore,

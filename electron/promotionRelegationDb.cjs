@@ -1,5 +1,6 @@
 const { randomBytes } = require("crypto");
 const regionalSeed = require("../databases/england_region_seed.json");
+const associationPyramids = require("../databases/association_pyramid_rules.json");
 
 const LEAGUES = {
   premier_league: { name: "Premier League", tier: 1 },
@@ -29,6 +30,8 @@ const TIER_7_POOLS = {
     region: "SOUTH",
   },
 };
+
+const PYRAMID_COUNTRIES = Object.keys(associationPyramids);
 
 const TABLE_DDL = [
   `CREATE TABLE IF NOT EXISTS tb_career_league_teams (
@@ -279,6 +282,17 @@ async function ensureSavedClubLeague(pool, saveId) {
     [saveId, savedClub.country, savedClub.league]
   );
 
+  // Semua tier negara karier dan negara berpiramida ikut disimpan per save.
+  // INSERT IGNORE: klub yang sudah pindah divisi tidak ditimpa.
+  await pool.query(
+    `INSERT IGNORE INTO tb_career_league_teams
+      (save_id, team_id, league, tier, region, target_tier7_pool, region_override)
+     SELECT ?, id, league, tier, region, target_tier7_pool, region_override
+     FROM tb_league
+     WHERE country IN (?) AND league IS NOT NULL AND tier IS NOT NULL`,
+    [saveId, [...new Set([...PYRAMID_COUNTRIES, savedClub.country])]]
+  );
+
   const [careerLeagueRows] = await pool.query(
     `SELECT COUNT(*) AS team_count
      FROM tb_career_league_teams c
@@ -465,14 +479,40 @@ async function rebalanceRegionalCareerDivisions(pool, saveId) {
   }
 }
 
-function validateSeasonPayload({ seasonYear, standings, playoffTies, movements }) {
+function validateSeasonPayload({
+  seasonYear,
+  standings,
+  playoffTies,
+  movements,
+  associationStandings = [],
+  associationMovements = [],
+}) {
   if (!Number.isInteger(seasonYear) || seasonYear < 1900) {
     throw new Error("Season year must be a valid integer.");
   }
   if (!Array.isArray(standings) || !Array.isArray(playoffTies) || !Array.isArray(movements)) {
     throw new Error("Season transition payload is incomplete.");
   }
+  if (!Array.isArray(associationStandings) || !Array.isArray(associationMovements)) {
+    throw new Error("Association transition payload is invalid.");
+  }
   const movedTeamIds = new Set();
+  for (const movement of associationMovements) {
+    if (movedTeamIds.has(movement.teamId)) {
+      throw new Error(`Team ${movement.teamId} has multiple season movements.`);
+    }
+    movedTeamIds.add(movement.teamId);
+    const step = movement.movement === "promotion" ? -1 : 1;
+    if (
+      !PYRAMID_COUNTRIES.includes(movement.country) ||
+      !["promotion", "relegation"].includes(movement.movement) ||
+      !movement.fromLeague ||
+      !movement.toLeague ||
+      movement.toTier !== movement.fromTier + step
+    ) {
+      throw new Error(`Invalid association movement for team ${movement.teamId}.`);
+    }
+  }
   for (const movement of movements) {
     if (movedTeamIds.has(movement.teamId)) {
       throw new Error(`Team ${movement.teamId} has multiple season movements.`);
@@ -491,7 +531,16 @@ function validateSeasonPayload({ seasonYear, standings, playoffTies, movements }
 
 async function applySeasonTransition(pool, payload) {
   validateSeasonPayload(payload);
-  const { saveId, seasonYear, seed, standings, playoffTies, movements } = payload;
+  const {
+    saveId,
+    seasonYear,
+    seed,
+    standings,
+    playoffTies,
+    movements,
+    associationStandings = [],
+    associationMovements = [],
+  } = payload;
   if (!saveId || typeof seed !== "string" || seed.length === 0) {
     throw new Error("Save ID and transition seed are required.");
   }
@@ -515,13 +564,49 @@ async function applySeasonTransition(pool, payload) {
     }
 
     const [rosterRows] = await connection.query(
-      `SELECT team_id, league FROM tb_career_league_teams
-       WHERE save_id = ? FOR UPDATE`,
+      `SELECT c.team_id, c.league, l.country
+       FROM tb_career_league_teams c
+       JOIN tb_league l ON l.id = c.team_id
+       WHERE c.save_id = ? FOR UPDATE`,
       [saveId]
     );
+    // Nama liga bisa sama antar negara ("Bundesliga", "Premier League").
     const rosterLeagueById = new Map(
-      rosterRows.map((row) => [row.team_id, row.league])
+      rosterRows
+        .filter((row) => row.country === "England")
+        .map((row) => [row.team_id, row.league])
     );
+    const rosterKeyById = new Map(
+      rosterRows.map((row) => [row.team_id, `${row.country}|${row.league}`])
+    );
+
+    for (const table of associationStandings) {
+      for (const row of table.rows) {
+        if (rosterKeyById.get(row.teamId) !== `${table.country}|${table.leagueName}`) {
+          throw new Error(
+            `Team ${row.teamId} is not in ${table.leagueName} for career ${saveId}.`
+          );
+        }
+      }
+    }
+    const associationCounts = new Map();
+    const bump = (key, delta) =>
+      associationCounts.set(key, (associationCounts.get(key) || 0) + delta);
+    for (const movement of associationMovements) {
+      const from = `${movement.country}|${movement.fromLeague}`;
+      if (rosterKeyById.get(movement.teamId) !== from) {
+        throw new Error(
+          `Team ${movement.teamId} no longer belongs to ${movement.fromLeague}.`
+        );
+      }
+      bump(from, -1);
+      bump(`${movement.country}|${movement.toLeague}`, 1);
+    }
+    for (const [key, delta] of associationCounts) {
+      if (delta !== 0) {
+        throw new Error(`${key} would change size after season transition.`);
+      }
+    }
 
     for (const table of standings) {
       const league = getLeagueDescriptor(table.league);
@@ -586,8 +671,9 @@ async function applySeasonTransition(pool, payload) {
       [saveId, seasonYear, seed]
     );
 
-    for (const table of standings) {
-      const leagueName = getLeagueDescriptor(table.league).name;
+    for (const table of [...standings, ...associationStandings]) {
+      const leagueName =
+        table.leagueName ?? getLeagueDescriptor(table.league).name;
       const snapshotRows = table.rows.map((row) => [
         saveId,
         seasonYear,
@@ -661,6 +747,54 @@ async function applySeasonTransition(pool, payload) {
           movement.reason,
         ]
       );
+    }
+
+    for (const movement of associationMovements) {
+      await connection.query(
+        `UPDATE tb_career_league_teams SET league = ?, tier = ?
+         WHERE save_id = ? AND team_id = ?`,
+        [movement.toLeague, movement.toTier, saveId, movement.teamId]
+      );
+      await connection.query(
+        `INSERT INTO tb_season_movements
+          (save_id, season_year, team_id, from_league, to_league, movement, position, reason)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          saveId,
+          seasonYear,
+          movement.teamId,
+          movement.fromLeague,
+          movement.toLeague,
+          movement.movement,
+          movement.position,
+          movement.reason,
+        ]
+      );
+    }
+
+    if (movements.length > 0) {
+      const [updatedRows] = await connection.query(
+        `SELECT team_id, league, tier
+         FROM tb_career_league_teams
+         WHERE save_id = ? AND team_id IN (?)`,
+        [saveId, movements.map((movement) => movement.teamId)]
+      );
+      const updatedTeamById = new Map(
+        updatedRows.map((row) => [row.team_id, row])
+      );
+      for (const movement of movements) {
+        const destination = getLeagueDescriptor(movement.toLeague);
+        const updatedTeam = updatedTeamById.get(movement.teamId);
+        if (
+          !updatedTeam ||
+          updatedTeam.league !== destination.name ||
+          Number(updatedTeam.tier) !== destination.tier
+        ) {
+          throw new Error(
+            `Could not persist ${movement.club} in ${destination.name} (tier ${destination.tier}).`
+          );
+        }
+      }
     }
 
     await connection.query(

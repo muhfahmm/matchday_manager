@@ -50,6 +50,10 @@ function getScore(fixtureId: string) {
     : null;
 }
 
+function getScoreLabel(fixtureId: string) {
+  return getRecordedFixtureResult(fixtureId)?.score;
+}
+
 function getTwoLegWinner(
   competition: EuropeanCompetitionId,
   seasonYear: number,
@@ -78,6 +82,34 @@ function getTwoLegWinner(
     firstLeg.away + secondLeg.home;
   if (firstAggregate > secondAggregate) return firstLegHome;
   if (secondAggregate > firstAggregate) return firstLegAway;
+  const secondLegResult = getRecordedFixtureResult(
+    `${fixturePrefix}-leg2`
+  );
+  if (secondLegResult?.winnerClub) {
+    const winnerKey = normalizeFixtureClubName(secondLegResult.winnerClub);
+    if (winnerKey === normalizeFixtureClubName(firstTeam.club)) {
+      return firstTeam;
+    }
+    if (winnerKey === normalizeFixtureClubName(secondTeam.club)) {
+      return secondTeam;
+    }
+  }
+  const penalties = secondLegResult
+    ? /\((\d+)-(\d+)p\)/.exec(secondLegResult.score)
+    : null;
+  if (penalties && secondLegResult?.homeClub && secondLegResult.awayClub) {
+    const winnerClub =
+      Number(penalties[1]) > Number(penalties[2])
+        ? secondLegResult.homeClub
+        : secondLegResult.awayClub;
+    const winnerKey = normalizeFixtureClubName(winnerClub);
+    if (winnerKey === normalizeFixtureClubName(firstTeam.club)) {
+      return firstTeam;
+    }
+    if (winnerKey === normalizeFixtureClubName(secondTeam.club)) {
+      return secondTeam;
+    }
+  }
   return firstTeam.pos < secondTeam.pos ? firstTeam : secondTeam;
 }
 
@@ -285,8 +317,13 @@ export function ContinentalRoundOf16({
   ) => {
     const fixturePrefix =
       `fix-euro-knockout-${competition}-${seasonYear}-${round}-${tieId}`;
-    const firstLeg = getScore(`${fixturePrefix}-leg1`);
-    const secondLeg = getScore(`${fixturePrefix}-leg2`);
+    const firstLegId = `${fixturePrefix}-leg1`;
+    const secondLegId = `${fixturePrefix}-leg2`;
+    const firstLeg = getScore(firstLegId);
+    const secondLeg = getScore(secondLegId);
+    const firstLegLabel = getScoreLabel(firstLegId);
+    const secondLegLabel = getScoreLabel(secondLegId);
+    const secondLegResult = getRecordedFixtureResult(secondLegId);
     const firstLegHome =
       firstTeam && secondTeam
         ? firstTeam.pos > secondTeam.pos
@@ -334,24 +371,45 @@ export function ContinentalRoundOf16({
             (slot) => slot.round === round && slot.leg === 2
           )?.date
       : undefined;
+    let aggregateLabel =
+      firstTeamAggregate !== undefined &&
+      secondTeamAggregate !== undefined
+        ? `${firstTeamAggregate}-${secondTeamAggregate}`
+        : undefined;
+    const penalties = secondLegResult
+      ? /\((\d+)-(\d+)p\)/.exec(secondLegResult.score)
+      : null;
+    if (
+      aggregateLabel &&
+      firstTeam &&
+      secondTeam &&
+      penalties &&
+      secondLegResult
+    ) {
+      const firstTeamPenalties =
+        normalizeFixtureClubName(secondLegResult.homeClub ?? "") ===
+        normalizeFixtureClubName(firstTeam.club)
+          ? Number(penalties[1])
+          : Number(penalties[2]);
+      const secondTeamPenalties =
+        normalizeFixtureClubName(secondLegResult.homeClub ?? "") ===
+        normalizeFixtureClubName(firstTeam.club)
+          ? Number(penalties[2])
+          : Number(penalties[1]);
+      aggregateLabel =
+        `${firstTeamAggregate}-${secondTeamAggregate} ` +
+        `(${firstTeamPenalties}-${secondTeamPenalties}p)`;
+    }
     return {
       match: {
         id: tieId,
         home: toClubName(firstTeam, firstPlaceholder),
         away: toClubName(secondTeam, secondPlaceholder),
-        score:
-          firstTeamAggregate !== undefined &&
-          secondTeamAggregate !== undefined
-            ? `${firstTeamAggregate}-${secondTeamAggregate}`
-            : undefined,
+        score: aggregateLabel,
         date: firstLegDate,
         secondLegDate,
-        firstLegScore: firstLeg
-          ? `${firstLeg.home}-${firstLeg.away}`
-          : undefined,
-        secondLegScore: secondLeg
-          ? `${secondLeg.home}-${secondLeg.away}`
-          : undefined,
+        firstLegScore: firstLegLabel,
+        secondLegScore: secondLegLabel,
       },
       winner,
     };
@@ -450,12 +508,12 @@ export function ContinentalRoundOf16({
   const finalTeams = semiFinalData.map((semiFinal) => semiFinal.winner);
   const finalFixtureId =
     `fix-euro-knockout-${competition}-${seasonYear}-final-final-tie-1`;
-  const finalScore = getScore(finalFixtureId);
+  const finalScore = getScoreLabel(finalFixtureId);
   const finalMatch: BracketMatch = {
     id: "final-tie-1",
     home: toClubName(finalTeams[0], winnerLabel("semi_final", 1)),
     away: toClubName(finalTeams[1], winnerLabel("semi_final", 2)),
-    score: finalScore ? `${finalScore.home}-${finalScore.away}` : undefined,
+    score: finalScore,
     date: finalTeams[0]
       ? getUclKnockoutScheduleSlots(seasonYear, finalTeams[0].club).find(
           (slot) => slot.round === "final"

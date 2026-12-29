@@ -399,12 +399,15 @@ export function getEuropeanQualificationRules(
   participantCount: number,
   competitionId: EuropeanQualificationCupId = "ucl_qualifying"
 ): CupCompetitionRules {
-  const roundTeamCounts = [
-    participantCount,
-    Math.ceil(participantCount / 2),
-    Math.ceil(Math.ceil(participantCount / 2) / 2),
-    Math.ceil(Math.ceil(Math.ceil(participantCount / 2) / 2) / 2),
-  ];
+  const roundTeamCounts =
+    competitionId === "ucl_qualifying"
+      ? [
+          participantCount,
+          Math.ceil(participantCount / 2),
+          Math.ceil(Math.ceil(participantCount / 2) / 2),
+          Math.ceil(Math.ceil(Math.ceil(participantCount / 2) / 2) / 2),
+        ]
+      : [participantCount];
   return {
     id: competitionId,
     name:
@@ -417,7 +420,10 @@ export function getEuropeanQualificationRules(
     entryRoundByDivision: {} as CupCompetitionRules["entryRoundByDivision"],
     rounds: roundTeamCounts.map((teamsInRound, index) => ({
       round: index + 1,
-      name: `Qualifying Round ${index + 1}`,
+      name:
+        competitionId === "ucl_qualifying"
+          ? `Qualifying Round ${index + 1}`
+          : "Qualifying Play-off",
       teamsInRound,
       legs: 2 as const,
       neutralVenue: false,

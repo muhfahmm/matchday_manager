@@ -2,8 +2,15 @@ import type { CupDrawTeamRosterEntry } from "../../menus/4career-hub/office/cup_
 import {
   getCupRoundParticipants,
   getStoredCupDraw,
+  getUclQualifyingEntrants,
 } from "../../menus/4career-hub/office/cup_draw/cupDrawLogic";
-import type { EuropeanCompetition } from "./europeanSlotsLogic";
+import {
+  getEuropeanAssociationProfile,
+  isSingleDivisionAssociation,
+  isValidEuropeanClubName,
+  type EuropeanCompetition,
+} from "./europeanSlotsLogic";
+import { getUclEntryRound } from "./europeanAccessList";
 import { getCupMatchFixtureDate } from "../../menus/4career-hub/office/fixtures/cupSchedule";
 
 const UCL_LEAGUE_PHASE_TEAM_COUNT = 36;
@@ -11,16 +18,24 @@ const UCL_RANKING_STORAGE_PREFIX = "matchday_ucl_qualification_ranking:";
 const EUROPEAN_PARTICIPANTS_STORAGE_PREFIX =
   "matchday_european_season_participants:";
 
+export interface EuropeanTitleHolders {
+  ucl: string[];
+  uel: string[];
+  uecl: string[];
+}
+
 export interface EuropeanSeasonParticipants {
   ucl: string[];
   uel: string[];
   uecl: string[];
   stageByClub?: Record<string, "league_phase" | "playoff" | "qualifying">;
+  titleHolders?: EuropeanTitleHolders;
 }
 
 export interface UclSeasonQualification {
   hasQualificationPhase: boolean;
   directTeams: string[];
+  qualificationTeams?: string[];
   playoffWinners: string[];
   participants: string[];
   pots: string[][];
@@ -29,11 +44,267 @@ export interface UclSeasonQualification {
   leaguePhaseDrawn: boolean;
 }
 
+export function normalizeEuropeanSeasonParticipants(
+  participants: EuropeanSeasonParticipants
+): EuropeanSeasonParticipants {
+  const stageByClub = participants.stageByClub ?? {};
+  const seen = new Set<string>();
+  const normalized: EuropeanSeasonParticipants = {
+    ucl: [],
+    uel: [],
+    uecl: [],
+    stageByClub: {},
+    titleHolders: {
+      ucl: [],
+      uel: [],
+      uecl: [],
+    },
+  };
+  for (const competition of ["ucl", "uel", "uecl"] as const) {
+    for (const club of participants[competition]) {
+      if (!isValidEuropeanClubName(club)) continue;
+      const key = normalizeClubName(club);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      normalized[competition].push(club.trim());
+      normalized.stageByClub![key] =
+        stageByClub[key] ?? "league_phase";
+    }
+  }
+  for (const competition of ["ucl", "uel", "uecl"] as const) {
+    normalized.titleHolders![competition] = Array.from(
+      new Map(
+        (participants.titleHolders?.[competition] ?? [])
+          .filter(isValidEuropeanClubName)
+          .map((club) => [normalizeClubName(club), club.trim()])
+      ).values()
+    );
+  }
+  return normalized;
+}
+
+export function finalizeEuropeanSeasonParticipants(
+  participants: EuropeanSeasonParticipants,
+  teamRoster: CupDrawTeamRosterEntry[],
+  titleHolders: EuropeanTitleHolders =
+    participants.titleHolders ?? { ucl: [], uel: [], uecl: [] }
+): EuropeanSeasonParticipants {
+  const rosterByName = new Map(
+    teamRoster.map((team) => [normalizeClubName(team.club_name), team])
+  );
+  const stageByClub = {
+    ...(participants.stageByClub ?? {}),
+  };
+  const participantsWithHolders: EuropeanSeasonParticipants = {
+    ucl: [...participants.ucl],
+    uel: [...participants.uel],
+    uecl: [...participants.uecl],
+    stageByClub,
+    titleHolders,
+  };
+  for (const competition of ["ucl", "uel", "uecl"] as const) {
+    for (const club of titleHolders[competition]) {
+      if (!isValidEuropeanClubName(club)) continue;
+      const key = normalizeClubName(club);
+      if (
+        !participantsWithHolders[competition].some(
+          (allocated) => normalizeClubName(allocated) === key
+        )
+      ) {
+        participantsWithHolders[competition].push(club);
+      }
+      stageByClub[key] = "league_phase";
+    }
+  }
+  const titleHolderKeys = {
+    ucl: new Set(titleHolders.ucl.map(normalizeClubName)),
+    uel: new Set(titleHolders.uel.map(normalizeClubName)),
+    uecl: new Set(titleHolders.uecl.map(normalizeClubName)),
+  };
+  for (const clubs of [
+    participantsWithHolders.ucl,
+    participantsWithHolders.uel,
+    participantsWithHolders.uecl,
+  ]) {
+    for (const club of clubs) {
+      const key = normalizeClubName(club);
+      const country = rosterByName.get(key)?.country;
+      if (
+        country &&
+        isSingleDivisionAssociation(country) &&
+        !titleHolderKeys.ucl.has(key) &&
+        !titleHolderKeys.uel.has(key) &&
+        !titleHolderKeys.uecl.has(key) &&
+        (!stageByClub[key] || stageByClub[key] === "league_phase")
+      ) {
+        stageByClub[key] = "qualifying";
+      }
+    }
+  }
+  const capped = {
+    ucl: [...participantsWithHolders.ucl],
+    uel: [...participantsWithHolders.uel],
+    uecl: [...participantsWithHolders.uecl],
+    stageByClub,
+    titleHolders,
+  };
+  for (const competition of ["ucl", "uel", "uecl"] as const) {
+    const retained: string[] = [];
+    const directCountByCountry = new Map<string, number>();
+    for (const club of capped[competition]) {
+      const key = normalizeClubName(club);
+      const team = rosterByName.get(key);
+      const stage = stageByClub[key] ?? "league_phase";
+      if (stage !== "league_phase") {
+        retained.push(club);
+        continue;
+      }
+      if (titleHolderKeys[competition].has(key)) {
+        retained.push(club);
+        continue;
+      }
+      const country = team?.country;
+      const profile = getEuropeanAssociationProfile(country);
+      const limit =
+        !country || isSingleDivisionAssociation(country)
+          ? 0
+          : competition === "ucl"
+            ? profile?.uclDirectSlots ?? 0
+            : competition === "uel"
+              ? profile?.uelDirectSlots ?? 0
+              : 0;
+      const count = directCountByCountry.get(country ?? "") ?? 0;
+      if (count >= limit) continue;
+      directCountByCountry.set(country ?? "", count + 1);
+      retained.push(club);
+    }
+    capped[competition] = retained;
+  }
+
+  let normalized = normalizeEuropeanSeasonParticipants(capped);
+  for (const competition of ["uel", "uecl"] as const) {
+    const directTeams = normalized[competition].filter(
+      (club) =>
+        normalized.stageByClub?.[normalizeClubName(club)] === "league_phase"
+    );
+    const neededFromQualifiers = Math.max(
+      0,
+      UCL_LEAGUE_PHASE_TEAM_COUNT - directTeams.length
+    );
+    const targetQualifierCount = neededFromQualifiers * 2;
+    const higherPriorityTeams = new Set(
+      competition === "uel"
+        ? normalized.ucl.map(normalizeClubName)
+        : [...normalized.ucl, ...normalized.uel].map(normalizeClubName)
+    );
+    const existingQualifiers = normalized[competition]
+      .filter(
+        (club) =>
+          normalized.stageByClub?.[normalizeClubName(club)] !==
+            "league_phase" &&
+          !higherPriorityTeams.has(normalizeClubName(club))
+      )
+      .filter((club) => {
+        const team = rosterByName.get(normalizeClubName(club));
+        return Boolean(
+          team &&
+            isValidEuropeanClubName(team.club_name) &&
+            getEuropeanAssociationProfile(team.country) &&
+          team.tier === 1
+        );
+      });
+    const qualificationTeams = Array.from(
+      new Map(
+        existingQualifiers.map((club) => [
+          normalizeClubName(club),
+          club,
+        ])
+      ).values()
+    );
+    if (qualificationTeams.length > targetQualifierCount) {
+      qualificationTeams.length = targetQualifierCount;
+    }
+    const assignedToHigherOrSame = new Set(
+      [
+        ...higherPriorityTeams,
+        ...directTeams.map(normalizeClubName),
+        ...qualificationTeams.map(normalizeClubName),
+      ]
+    );
+    const availableTeams = teamRoster
+      .filter(
+        (team) =>
+          team.country !== "England" &&
+          team.tier === 1 &&
+          isValidEuropeanClubName(team.club_name) &&
+          Boolean(getEuropeanAssociationProfile(team.country)) &&
+          !assignedToHigherOrSame.has(normalizeClubName(team.club_name))
+      )
+      .sort((first, second) => {
+        const firstRank =
+          getEuropeanAssociationProfile(first.country)?.coefficientRank ??
+          Number.MAX_SAFE_INTEGER;
+        const secondRank =
+          getEuropeanAssociationProfile(second.country)?.coefficientRank ??
+          Number.MAX_SAFE_INTEGER;
+        return (
+          firstRank - secondRank ||
+          second.ovr - first.ovr ||
+          first.club_name.localeCompare(second.club_name)
+        );
+      });
+    for (const team of availableTeams) {
+      if (qualificationTeams.length >= targetQualifierCount) break;
+      qualificationTeams.push(team.club_name);
+    }
+    if (qualificationTeams.length !== targetQualifierCount) {
+      throw new Error(
+        `${competition.toUpperCase()} needs ${targetQualifierCount} qualifying teams for ${neededFromQualifiers} league-phase places, but only ${qualificationTeams.length} eligible teams are available.`
+      );
+    }
+
+    normalized = {
+      ...normalized,
+      [competition]: [...directTeams, ...qualificationTeams],
+      stageByClub: {
+        ...(normalized.stageByClub ?? {}),
+        ...Object.fromEntries(
+          qualificationTeams.map((club) => [
+            normalizeClubName(club),
+            "qualifying" as const,
+          ])
+        ),
+      },
+    };
+    normalized = normalizeEuropeanSeasonParticipants(normalized);
+  }
+
+  for (const competition of ["uel", "uecl"] as const) {
+    const directCount = normalized[competition].filter(
+      (club) =>
+        normalized.stageByClub?.[normalizeClubName(club)] === "league_phase"
+    ).length;
+    const qualifierCount =
+      normalized[competition].length - directCount;
+    if (
+      directCount + qualifierCount / 2 !==
+      UCL_LEAGUE_PHASE_TEAM_COUNT
+    ) {
+      throw new Error(
+        `${competition.toUpperCase()} allocation does not produce exactly ${UCL_LEAGUE_PHASE_TEAM_COUNT} league-phase places.`
+      );
+    }
+  }
+  return normalized;
+}
+
 export function applyEuropeanSeasonParticipantsToRoster(
   roster: CupDrawTeamRosterEntry[],
-  participants: EuropeanSeasonParticipants | undefined
+  participants: EuropeanSeasonParticipants | undefined,
+  seasonYear = 2026
 ): CupDrawTeamRosterEntry[] {
   if (!participants) return roster;
+  participants = normalizeEuropeanSeasonParticipants(participants);
   const competitionClubs = {
     ucl: new Set(participants.ucl.map(normalizeClubName)),
     uel: new Set(participants.uel.map(normalizeClubName)),
@@ -62,7 +333,11 @@ export function applyEuropeanSeasonParticipantsToRoster(
       return stage === "qualifying" || stage === "playoff";
     });
     const qualificationId = `${competition}_qualifying` as const;
-    const finalRound = getStoredCupDraw(qualificationId, 4);
+    const finalRoundNumber = competition === "ucl" ? 4 : 1;
+    const finalRound = getStoredCupDraw(
+      qualificationId,
+      finalRoundNumber
+    );
     const qualificationComplete =
       qualifyingClubs.length === 0 ||
       (finalRound.length > 0 &&
@@ -89,6 +364,29 @@ export function applyEuropeanSeasonParticipantsToRoster(
       )
     );
   }
+  // Urutan peserta UCL = urutan finis, jadi klub pertama tiap negara
+  // diperlakukan sebagai juara dan sisanya lewat jalur liga.
+  const countryByClub = new Map(
+    roster.map((team) => [normalizeClubName(team.club_name), team.country])
+  );
+  const placesUsed = new Map<string, number>();
+  const entryRoundByClub = new Map<string, 1 | 2 | 3 | 4>();
+  for (const club of participants.ucl) {
+    const key = normalizeClubName(club);
+    const country = countryByClub.get(key);
+    if (!country) continue;
+    const place = placesUsed.get(country) ?? 0;
+    placesUsed.set(country, place + 1);
+    const stage = stageByClub[key];
+    if (stage !== "qualifying" && stage !== "playoff") continue;
+    const rank =
+      getEuropeanAssociationProfile(country)?.coefficientRank ??
+      Number.MAX_SAFE_INTEGER;
+    entryRoundByClub.set(
+      key,
+      getUclEntryRound(country, rank, place, seasonYear)
+    );
+  }
   return roster.map((team) => {
     const key = normalizeClubName(team.club_name);
     const competition = competitionByClub.get(key);
@@ -112,12 +410,17 @@ export function applyEuropeanSeasonParticipantsToRoster(
       europeanQualificationStage: stageByClub[key] ?? "league_phase",
       europeanSeasonOrder:
         leaguePhaseOrderByClub.get(competition)?.get(key),
+      europeanQualificationEntryRound: entryRoundByClub.get(key),
     };
   });
 }
 
 function normalizeClubName(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return name
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
 }
 
 export function saveEuropeanSeasonParticipants(
@@ -130,14 +433,6 @@ export function saveEuropeanSeasonParticipants(
       "Save ID and season year are required for European qualification."
     );
   }
-  const uniqueNames = (clubs: string[]) =>
-    Array.from(
-      new Map(
-        clubs
-          .filter(Boolean)
-          .map((club) => [normalizeClubName(club), club])
-      ).values()
-    );
   const stageByClub = participants.stageByClub
     ? Object.fromEntries(
         Object.entries(participants.stageByClub).map(([club, stage]) => [
@@ -148,12 +443,12 @@ export function saveEuropeanSeasonParticipants(
     : undefined;
   sessionStorage.setItem(
     `${EUROPEAN_PARTICIPANTS_STORAGE_PREFIX}${saveId}:${seasonYear}`,
-    JSON.stringify({
-      ucl: uniqueNames(participants.ucl),
-      uel: uniqueNames(participants.uel),
-      uecl: uniqueNames(participants.uecl),
-      ...(stageByClub ? { stageByClub } : {}),
-    } satisfies EuropeanSeasonParticipants)
+    JSON.stringify(
+      normalizeEuropeanSeasonParticipants({
+        ...participants,
+        ...(stageByClub ? { stageByClub } : {}),
+      })
+    )
   );
 }
 
@@ -195,12 +490,32 @@ export function getEuropeanSeasonParticipants(
       `Saved European entry stages for ${seasonYear} are invalid.`
     );
   }
-  return {
+  if (
+    stored.titleHolders !== undefined &&
+    (typeof stored.titleHolders !== "object" ||
+      stored.titleHolders === null ||
+      !["ucl", "uel", "uecl"].every((competition) => {
+        const clubs =
+          stored.titleHolders?.[
+            competition as keyof EuropeanTitleHolders
+          ];
+        return (
+          Array.isArray(clubs) &&
+          clubs.every((club) => typeof club === "string")
+        );
+      }))
+  ) {
+    throw new Error(
+      `Saved European title holders for ${seasonYear} are invalid.`
+    );
+  }
+  return normalizeEuropeanSeasonParticipants({
     ucl: stored.ucl,
     uel: stored.uel,
     uecl: stored.uecl,
     stageByClub: stored.stageByClub,
-  };
+    titleHolders: stored.titleHolders,
+  });
 }
 
 export function saveUclQualificationRanking(
@@ -214,7 +529,7 @@ export function saveUclQualificationRanking(
   const clubs = Array.from(
     new Map(
       rankedClubs
-        .filter(Boolean)
+        .filter(isValidEuropeanClubName)
         .map((club) => [normalizeClubName(club), club])
     ).values()
   ).slice(0, UCL_LEAGUE_PHASE_TEAM_COUNT);
@@ -242,7 +557,11 @@ function loadUclQualificationRanking(
     if (
       Array.isArray(stored) &&
       stored.length === UCL_LEAGUE_PHASE_TEAM_COUNT &&
-      stored.every((club) => typeof club === "string")
+      stored.every(
+        (club) =>
+          typeof club === "string" &&
+          isValidEuropeanClubName(club)
+      )
     ) {
       return stored;
     }
@@ -251,7 +570,9 @@ function loadUclQualificationRanking(
     );
   }
   return fallbackTeams
-    .filter((team) => team.ucl && team.club_name)
+    .filter(
+      (team) => team.ucl && isValidEuropeanClubName(team.club_name)
+    )
     .sort((a, b) => b.ovr - a.ovr || a.club_name.localeCompare(b.club_name))
     .slice(0, UCL_LEAGUE_PHASE_TEAM_COUNT)
     .map((team) => team.club_name);
@@ -299,12 +620,15 @@ export function getUclSeasonQualification(input: {
   const { saveId, seasonYear, isSecondSeason, currentDate, teamRoster } = input;
   if (!isSecondSeason) {
     const participants = teamRoster
-      .filter((team) => team.ucl && team.club_name)
+      .filter(
+        (team) => team.ucl && isValidEuropeanClubName(team.club_name)
+      )
       .map((team) => team.club_name)
       .slice(0, UCL_LEAGUE_PHASE_TEAM_COUNT);
     return {
       hasQualificationPhase: false,
       directTeams: participants,
+      qualificationTeams: [],
       playoffWinners: [],
       participants,
       pots: getPots(participants, teamRoster),
@@ -313,10 +637,33 @@ export function getUclSeasonQualification(input: {
     };
   }
 
-  const ranking = loadUclQualificationRanking(saveId, seasonYear, teamRoster);
   const savedParticipants = getEuropeanSeasonParticipants(saveId, seasonYear);
+  if (!savedParticipants) {
+    return {
+      hasQualificationPhase: true,
+      directTeams: [],
+      qualificationTeams: [],
+      playoffWinners: [],
+      participants: [],
+      pots: [[], [], [], []],
+      pendingPlayoffSlots: UCL_LEAGUE_PHASE_TEAM_COUNT,
+      leaguePhaseDrawn: false,
+    };
+  }
+  const ranking = loadUclQualificationRanking(saveId, seasonYear, teamRoster);
+  const lowerCompetitionTeams = new Set(
+    [...(savedParticipants?.uel ?? []), ...(savedParticipants?.uecl ?? [])]
+      .map(normalizeClubName)
+  );
+  const uclTitleHolderKeys = new Set(
+    (savedParticipants.titleHolders?.ucl ?? []).map(normalizeClubName)
+  );
+  const teamByName = new Map(
+    teamRoster.map((team) => [normalizeClubName(team.club_name), team])
+  );
   const savedDirectTeams = (savedParticipants?.ucl ?? []).filter(
     (club) =>
+      !lowerCompetitionTeams.has(normalizeClubName(club)) &&
       (savedParticipants?.stageByClub?.[normalizeClubName(club)] ??
         "league_phase") === "league_phase"
   );
@@ -324,22 +671,26 @@ export function getUclSeasonQualification(input: {
     (savedParticipants?.ucl ?? [])
       .filter(
         (club) =>
-          savedParticipants?.stageByClub?.[normalizeClubName(club)] ===
-          "qualifying"
+          !uclTitleHolderKeys.has(normalizeClubName(club)) &&
+          (savedParticipants?.stageByClub?.[normalizeClubName(club)] ===
+            "qualifying" ||
+            savedParticipants?.stageByClub?.[normalizeClubName(club)] ===
+              "playoff")
       )
       .map(normalizeClubName)
   );
-  const qualificationCandidates = getCupRoundParticipants(
-    "ucl_qualifying",
-    1,
-    teamRoster
+  const entrants = getUclQualifyingEntrants(teamRoster);
+  const qualificationCandidates = entrants.map((entrant) => entrant.club);
+  // Tiap ronde: pemenang sebelumnya + klub yang baru masuk, lalu dibagi dua.
+  const predictedWinnerCount = [1, 2, 3, 4].reduce(
+    (survivors, round) =>
+      Math.ceil(
+        (survivors +
+          entrants.filter((entrant) => entrant.entryRound === round).length) /
+          2
+      ),
+    0
   );
-  const predictedFinalists = Math.ceil(
-    Math.ceil(
-      Math.ceil(qualificationCandidates.length / 2) / 2
-    ) / 2
-  );
-  const predictedWinnerCount = Math.ceil(predictedFinalists / 2);
   const finalRound = getStoredCupDraw("ucl_qualifying", 4);
   const winnerCount = finalRound.length || predictedWinnerCount;
   const completed = finalRound.length === winnerCount &&
@@ -362,35 +713,97 @@ export function getUclSeasonQualification(input: {
   const winnerKeys = new Set(playoffWinners.map(normalizeClubName));
   const directTeams: string[] = [];
   const seen = new Set<string>();
+  const directCountByCountry = new Map<string, number>();
   const directTeamCount = UCL_LEAGUE_PHASE_TEAM_COUNT - winnerCount;
-  for (const club of [...savedDirectTeams, ...ranking]) {
+  const supplementalCandidates = teamRoster
+    .filter(
+      (team) =>
+        team.tier === 1 &&
+        isValidEuropeanClubName(team.club_name) &&
+        getEuropeanAssociationProfile(team.country) &&
+        (!team.europeanQualificationStage ||
+          team.europeanQualificationStage === "league_phase") &&
+        !lowerCompetitionTeams.has(normalizeClubName(team.club_name)) &&
+        !savedQualifyingTeams.has(normalizeClubName(team.club_name))
+    )
+    .sort((first, second) => {
+      const firstRank =
+        getEuropeanAssociationProfile(first.country)?.coefficientRank ??
+        Number.MAX_SAFE_INTEGER;
+      const secondRank =
+        getEuropeanAssociationProfile(second.country)?.coefficientRank ??
+        Number.MAX_SAFE_INTEGER;
+      return (
+        firstRank - secondRank ||
+        second.ovr - first.ovr ||
+        first.club_name.localeCompare(second.club_name)
+      );
+    })
+    .map((team) => team.club_name);
+  for (const club of [
+    ...(savedParticipants.titleHolders?.ucl ?? []),
+    ...savedDirectTeams,
+    ...ranking,
+    ...supplementalCandidates,
+  ]) {
     const key = normalizeClubName(club);
+    const team = teamByName.get(key);
+    const country = team?.country;
+    const profile = getEuropeanAssociationProfile(country);
+    const countryDirectLimit = uclTitleHolderKeys.has(key)
+      ? Number.MAX_SAFE_INTEGER
+      : !country || isSingleDivisionAssociation(country)
+        ? 0
+        : profile?.uclSlots ?? 0;
+    const countryDirectCount = directCountByCountry.get(country ?? "") ?? 0;
     if (
+      !team ||
+      !isValidEuropeanClubName(club) ||
       winnerKeys.has(key) ||
       savedQualifyingTeams.has(key) ||
+      lowerCompetitionTeams.has(key) ||
+      countryDirectCount >= countryDirectLimit ||
       seen.has(key)
     ) continue;
     seen.add(key);
+    if (!uclTitleHolderKeys.has(key)) {
+      directCountByCountry.set(country ?? "", countryDirectCount + 1);
+    }
     directTeams.push(club);
     if (directTeams.length === directTeamCount) {
       break;
     }
   }
-  const participants = [...directTeams, ...playoffWinners];
-  if (completed) {
-    for (const club of [...savedDirectTeams, ...ranking]) {
+  if (directTeams.length < directTeamCount) {
+    for (const club of [
+      ...(savedParticipants.titleHolders?.ucl ?? []),
+      ...savedDirectTeams,
+      ...ranking,
+      ...supplementalCandidates,
+    ]) {
       const key = normalizeClubName(club);
       if (
+        seen.has(key) ||
+        winnerKeys.has(key) ||
         savedQualifyingTeams.has(key) ||
-        participants.some(
-          (participant) => normalizeClubName(participant) === key
-        )
+        lowerCompetitionTeams.has(key)
       ) {
         continue;
       }
-      participants.push(club);
-      if (participants.length === UCL_LEAGUE_PHASE_TEAM_COUNT) break;
+      const team = teamByName.get(key);
+      if (!team || !isValidEuropeanClubName(club)) continue;
+      seen.add(key);
+      directTeams.push(club);
+      if (directTeams.length === directTeamCount) break;
     }
+  }
+  if (directTeams.length !== directTeamCount) {
+    throw new Error(
+      `UCL needs ${directTeamCount} direct teams after qualification rebalancing, but only ${directTeams.length} eligible teams are available.`
+    );
+  }
+  const participants = [...directTeams, ...playoffWinners];
+  if (completed) {
     if (participants.length !== UCL_LEAGUE_PHASE_TEAM_COUNT) {
       throw new Error(
         `UCL league phase has ${participants.length} participants; expected ${UCL_LEAGUE_PHASE_TEAM_COUNT}.`
@@ -425,6 +838,7 @@ export function getUclSeasonQualification(input: {
   return {
     hasQualificationPhase: true,
     directTeams,
+    qualificationTeams: qualificationCandidates,
     playoffWinners,
     participants,
     pots: getPots(participants, teamRoster),
@@ -453,4 +867,192 @@ export function getUclLeaguePhaseRoster(
     );
   }
   return participants;
+}
+
+export function getEuropeanCompetitionQualification(input: {
+  competition: "uel" | "uecl";
+  saveId: string;
+  seasonYear: number;
+  isSecondSeason: boolean;
+  currentDate: string;
+  teamRoster: CupDrawTeamRosterEntry[];
+}): UclSeasonQualification {
+  const {
+    competition,
+    saveId,
+    seasonYear,
+    isSecondSeason,
+    currentDate,
+    teamRoster,
+  } = input;
+  if (!isSecondSeason) {
+    const participants = teamRoster
+      .filter(
+        (team) =>
+          team[competition] &&
+          isValidEuropeanClubName(team.club_name)
+      )
+      .map((team) => team.club_name)
+      .slice(0, UCL_LEAGUE_PHASE_TEAM_COUNT);
+    return {
+      hasQualificationPhase: false,
+      directTeams: participants,
+      qualificationTeams: [],
+      playoffWinners: [],
+      participants,
+      pots: getPots(participants, teamRoster),
+      pendingPlayoffSlots: 0,
+      leaguePhaseDrawn: true,
+    };
+  }
+
+  const savedParticipants = getEuropeanSeasonParticipants(saveId, seasonYear);
+  const saved = savedParticipants ?? { ucl: [], uel: [], uecl: [] };
+  const savedClubs = saved[competition];
+  const stageByClub = saved.stageByClub ?? {};
+  const rosterClubs = teamRoster.filter(
+    (team) => team.europeanQualificationCompetition === competition
+  );
+  const participantsByName = new Map<string, string>();
+  for (const club of [
+    ...savedClubs,
+    ...rosterClubs.map((team) => team.club_name),
+  ]) {
+    if (club && isValidEuropeanClubName(club)) {
+      participantsByName.set(normalizeClubName(club), club);
+    }
+  }
+  const allocatedDirectTeams = Array.from(participantsByName.values()).filter(
+    (club) => {
+      const key = normalizeClubName(club);
+      const stage =
+        stageByClub[key] ??
+        rosterClubs.find(
+          (team) => normalizeClubName(team.club_name) === key
+        )?.europeanQualificationStage ??
+        "league_phase";
+      return stage === "league_phase";
+    }
+  );
+  const qualifyingTeams = Array.from(participantsByName.values()).filter(
+    (club) => {
+      const key = normalizeClubName(club);
+      const stage =
+        stageByClub[key] ??
+        rosterClubs.find(
+          (team) => normalizeClubName(team.club_name) === key
+        )?.europeanQualificationStage;
+      return stage === "qualifying" || stage === "playoff";
+    }
+  );
+
+  const qualificationCup =
+    `${competition}_qualifying` as const;
+  const candidates = getCupRoundParticipants(
+    qualificationCup,
+    1,
+    teamRoster
+  );
+  if (
+    qualifyingTeams.length > 0 &&
+    candidates.length !== qualifyingTeams.length
+  ) {
+    throw new Error(
+      `${competition.toUpperCase()} has ${qualifyingTeams.length} saved qualifiers but ${candidates.length} draw participants.`
+    );
+  }
+  const qualifierCount = candidates.length;
+  const winnerCount = Math.ceil(qualifierCount / 2);
+  const directTeamCount = Math.max(
+    0,
+    UCL_LEAGUE_PHASE_TEAM_COUNT - winnerCount
+  );
+  const directTeams = Array.from(
+    new Map(
+      [
+        ...(savedParticipants?.titleHolders?.[competition] ?? []),
+        ...allocatedDirectTeams,
+      ]
+        .filter(isValidEuropeanClubName)
+        .map((club) => [normalizeClubName(club), club])
+    ).values()
+  ).slice(0, directTeamCount);
+  const finalRound = getStoredCupDraw(qualificationCup, 1);
+  const qualificationComplete =
+    Boolean(savedParticipants) &&
+    (winnerCount === 0 ||
+      (finalRound.length === winnerCount &&
+        finalRound.every((match) => Boolean(match.winner))));
+  const playoffWinners = qualificationComplete
+    ? Array.from(
+        new Map(
+          finalRound
+            .map((match) => match.winner)
+            .filter((club): club is string => Boolean(club))
+            .map((club) => [normalizeClubName(club), club])
+        ).values()
+      )
+    : [];
+  if (
+    qualificationComplete &&
+    playoffWinners.length !== winnerCount
+  ) {
+    throw new Error(
+      `${competition.toUpperCase()} qualification produced ${playoffWinners.length} distinct winners; expected ${winnerCount}.`
+    );
+  }
+  const participants = Array.from(
+    new Map(
+      [...directTeams, ...playoffWinners].map((club) => [
+        normalizeClubName(club),
+        club,
+      ])
+    ).values()
+  );
+  if (
+    qualificationComplete &&
+    participants.length !== UCL_LEAGUE_PHASE_TEAM_COUNT
+  ) {
+    throw new Error(
+      `${competition.toUpperCase()} league phase has ${participants.length} participants; expected ${UCL_LEAGUE_PHASE_TEAM_COUNT}.`
+    );
+  }
+  const finalRoundDates = Array.from(
+    { length: winnerCount },
+    (_, index) =>
+      getCupMatchFixtureDate(qualificationCup, 1, index, 2, seasonYear)
+  ).sort();
+  const lastPlayoffDate = finalRoundDates[finalRoundDates.length - 1];
+  const drawDate = lastPlayoffDate
+    ? (() => {
+        const [year, month, day] = lastPlayoffDate.split("-").map(Number);
+        const date = new Date(year, month - 1, day + 2);
+        return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+      })()
+    : undefined;
+  const hasQualificationPhase =
+    qualifierCount > 0 ||
+    qualifyingTeams.length > 0 ||
+    directTeams.length < UCL_LEAGUE_PHASE_TEAM_COUNT;
+  const pendingPlayoffSlots = qualificationComplete
+    ? Math.max(0, UCL_LEAGUE_PHASE_TEAM_COUNT - participants.length)
+    : qualifierCount > 0
+      ? winnerCount
+      : Math.max(0, UCL_LEAGUE_PHASE_TEAM_COUNT - directTeams.length);
+  const leaguePhaseDrawn =
+    qualificationComplete &&
+    participants.length === UCL_LEAGUE_PHASE_TEAM_COUNT &&
+    (!drawDate || currentDate >= drawDate);
+
+  return {
+    hasQualificationPhase,
+    directTeams,
+    qualificationTeams: qualifyingTeams,
+    playoffWinners,
+    participants,
+    pots: getPots(participants, teamRoster),
+    pendingPlayoffSlots: hasQualificationPhase ? pendingPlayoffSlots : 0,
+    drawDate,
+    leaguePhaseDrawn,
+  };
 }

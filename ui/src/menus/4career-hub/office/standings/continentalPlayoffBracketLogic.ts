@@ -15,6 +15,17 @@ const KNOCKOUT_DRAWS_STORAGE_KEY =
 export const CONTINENTAL_PLAYOFF_DRAW_UPDATED_EVENT =
   "matchday-continental-playoff-draw-updated";
 
+// Conference League hanya memainkan 6 matchday di fase liga, UCL/UEL 8.
+const UECL_LEAGUE_PHASE_MATCHDAY_COUNT = 6;
+
+function getLeaguePhaseMatchdayCount(
+  competition: EuropeanCompetitionId
+): number {
+  return competition === "uecl"
+    ? UECL_LEAGUE_PHASE_MATCHDAY_COUNT
+    : UCL_LEAGUE_PHASE_RULES.matchdayCount;
+}
+
 export interface DrawnContinentalPlayoffTie {
   id: string;
   seededTeam: { club: string; pos: number };
@@ -331,14 +342,17 @@ export function performContinentalPlayoffDraw(
   }
 
   const rowsByPosition = new Map(rows.map((row) => [row.pos, row]));
+  const matchdayCount = getLeaguePhaseMatchdayCount(competition);
   if (
     rows.length < UCL_LEAGUE_PHASE_RULES.teamCount ||
-    rows.some((row) => row.played < UCL_LEAGUE_PHASE_RULES.matchdayCount) ||
+    rows.some((row) => row.played < matchdayCount) ||
     Array.from({ length: 24 }, (_, index) => index + 1).some(
       (position) => !rowsByPosition.has(position)
     )
   ) {
-    throw new Error("All eight league-phase matchdays must finish before the draw.");
+    throw new Error(
+      `All ${matchdayCount} ${competition.toUpperCase()} league-phase matchdays must finish before the draw.`
+    );
   }
 
   const ties: DrawnContinentalPlayoffTie[] = [];

@@ -186,6 +186,9 @@ export function ContinentalPlayoffBracket({
                     const secondLegScore = secondLeg?.score
                       ? /^(\d+)-(\d+)/.exec(secondLeg.score)
                       : null;
+                    const penalties = secondLeg?.score
+                      ? /\((\d+)-(\d+)p\)/.exec(secondLeg.score)
+                      : null;
                     const unseededAggregate =
                       firstLegScore || secondLegScore
                         ? Number(firstLegScore?.[1] ?? 0) +
@@ -260,6 +263,11 @@ export function ContinentalPlayoffBracket({
                             {secondLeg?.score ?? "—"}
                           </span>
                         </div>
+                        {penalties && (
+                          <div className="mt-1 text-center text-[10px] font-bold text-accent-bright">
+                            Pens {penalties[1]}-{penalties[2]}
+                          </div>
+                        )}
                         <div className="mt-1 border-t border-hairline/50 pt-1 text-center text-[10px] font-medium text-ink-muted">
                           {t.europeanTwoLegPlayoff ??
                             "Two legs · winner advances to Round of 16"}

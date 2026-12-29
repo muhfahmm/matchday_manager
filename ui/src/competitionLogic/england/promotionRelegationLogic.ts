@@ -488,5 +488,35 @@ export function calculateSeasonMovements(
     }
   }
 
+  for (const [league, rules] of Object.entries(
+    PROMOTION_RELEGATION_RULES
+  ) as [EnglandLeagueId, (typeof PROMOTION_RELEGATION_RULES)[EnglandLeagueId]][]) {
+    const promotions = movements.filter(
+      (movement) =>
+        movement.fromLeague === league && movement.movement === "promotion"
+    );
+    const expectedCount =
+      rules.automaticPromotionPositions.length + rules.playoffPromotionSpots;
+    if (promotions.length !== expectedCount) {
+      throw new Error(
+        `${rules.name} produced ${promotions.length} promotions; expected ${expectedCount}.`
+      );
+    }
+
+    for (const position of rules.automaticPromotionPositions) {
+      if (!promotions.some((movement) => movement.position === position)) {
+        throw new Error(
+          `${rules.name} champion/promotion position ${position} was not promoted.`
+        );
+      }
+    }
+    if (
+      rules.playoffPromotionSpots > 0 &&
+      !promotions.some((movement) => movement.reason === "playoff")
+    ) {
+      throw new Error(`${rules.name} playoff winner was not promoted.`);
+    }
+  }
+
   return { movements, playoffTies };
 }

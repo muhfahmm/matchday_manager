@@ -66,7 +66,7 @@ export function HomeTab({
     leagueTeams ?? [],
     team.league,
     undefined,
-    team.country
+    team.tier === 1 ? team.country : undefined
   );
   const normClub = (n: string) =>
     n

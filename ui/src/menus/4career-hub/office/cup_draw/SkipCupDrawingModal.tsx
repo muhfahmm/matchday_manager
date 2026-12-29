@@ -7,6 +7,7 @@ import {
   getCupDrawAutoSkipCompetitions,
   getCupRoundParticipants,
   isCupDrawCompleted,
+  setCupDrawAutoSkipCompetitions,
   type CupDrawCalendarEvent,
   type CupDrawTeamRosterEntry,
 } from "./cupDrawLogic";
@@ -178,6 +179,7 @@ export function SkipCupDrawingModal({
   const [selectedCompetitions, setSelectedCompetitions] = useState<
     DrawAutoSkipCompetitionId[]
   >(() => getCupDrawAutoSkipCompetitions());
+  const [preferenceError, setPreferenceError] = useState<string | null>(null);
   const optionIds = options.map((option) => option.id).join("|");
 
   useEffect(() => {
@@ -254,13 +256,29 @@ export function SkipCupDrawingModal({
                     type="checkbox"
                     checked={isSelected}
                     onChange={(change) => {
-                      setSelectedCompetitions((selected) =>
-                        change.target.checked
-                          ? selected.includes(option.id)
-                            ? selected
-                            : [...selected, option.id]
-                          : selected.filter((id) => id !== option.id)
-                      );
+                      const nextSelection = change.target.checked
+                        ? selectedCompetitions.includes(option.id)
+                          ? selectedCompetitions
+                          : [...selectedCompetitions, option.id]
+                        : selectedCompetitions.filter(
+                            (id) => id !== option.id
+                          );
+                      try {
+                        setCupDrawAutoSkipCompetitions(nextSelection);
+                        setSelectedCompetitions(nextSelection);
+                        setPreferenceError(null);
+                      } catch (error: unknown) {
+                        console.error(
+                          "Could not save skip-draw preferences.",
+                          error
+                        );
+                        setPreferenceError(
+                          error instanceof Error
+                            ? error.message
+                            : dictionary.skipCupDrawingSaveError ??
+                                "Could not save skip-draw preferences."
+                        );
+                      }
                     }}
                     className="mt-0.5 size-4 accent-accent"
                   />
@@ -283,6 +301,11 @@ export function SkipCupDrawingModal({
               );
             })}
           </div>
+        )}
+        {preferenceError && (
+          <p className="mt-2 text-xs text-red-300" role="alert">
+            {preferenceError}
+          </p>
         )}
 
         <div className="mt-5 flex justify-end gap-2">

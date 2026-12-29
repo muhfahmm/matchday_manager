@@ -1,0 +1,20 @@
+{
+  "France": [
+    { "direct": 2, "barragePlayoff": [3, 5] },
+    { "direct": 2, "barragePlayoff": [3, 3] }
+  ],
+  "Germany": [
+    { "direct": 2, "barragePlayoff": [3, 3] },
+    { "direct": 2, "barragePlayoff": [3, 3] }
+  ],
+  "Italy": [
+    { "direct": 2, "promotionPlayoff": [3, 8] },
+    { "direct": 2, "promotionPlayoff": [3, 8] }
+  ],
+  "Spain": [{ "direct": 2, "promotionPlayoff": [3, 6] }],
+  "Netherlands": [{ "direct": 2, "barragePlayoff": [3, 8] }],
+  "Belgium": [{ "direct": 2 }],
+  "Portugal": [{ "direct": 2, "barragePlayoff": [3, 3] }],
+  "Austria": [{ "direct": 1 }],
+  "Denmark": [{ "direct": 2 }]
+}

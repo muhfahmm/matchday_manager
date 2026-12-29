@@ -39,7 +39,7 @@ import {
 } from "../standings/continentalPlayoffBracketLogic";
 import { getContinentalStandings } from "../standings/standingsData";
 import { processCalendar } from "../../../../backend/rustBackend";
-import { FixtureBriefingModal, MatchReportModal, MatchweeksView } from "./FixturesModals";
+import { MatchReportModal, MatchweeksView } from "./FixturesModals";
 import { FixturesCalendarGrid } from "./FixturesCalendarGrid";
 import { SkipToDateModal } from "./SkipToDateModal";
 import { SkipCupDrawingModal } from "../cup_draw/SkipCupDrawingModal";
@@ -103,7 +103,6 @@ export function FixturesTab({
   const [myClubOnly, setMyClubOnly] = useState(true);
   const [search, setSearch] = useState("");
   const [rotateIds, setRotateIds] = useState<Record<string, boolean>>({});
-  const [briefingFixture, setBriefingFixture] = useState<FixtureItem | null>(null);
   const [reportFixture, setReportFixture] = useState<FixtureItem | null>(null);
   const [showMatchweeks, setShowMatchweeks] = useState(false);
   const [showSkipDrawing, setShowSkipDrawing] = useState(false);
@@ -555,7 +554,7 @@ export function FixturesTab({
     const autoSkipCompetitions = new Set(getCupDrawAutoSkipCompetitions());
     const pendingEuropeanDraw = europeanPlayoffDrawEvents.find(
       (event) =>
-        event.date === currentDate &&
+        event.date <= currentDate &&
         !getStoredContinentalPlayoffDraw(
           event.competition,
           getSeasonStartYear(currentDate)
@@ -563,7 +562,7 @@ export function FixturesTab({
     );
     const pendingKnockoutDraw = europeanRoundOf16DrawEvents.find(
       (event) =>
-        event.date === currentDate &&
+        event.date <= currentDate &&
         (event.drawType === "round_of_16"
           ? !getStoredContinentalRoundOf16Draw(
               event.competition,
@@ -746,7 +745,11 @@ export function FixturesTab({
         const res = simulateSkippedMatch(f, {
           requiresWinner:
             f.comp !== "league" &&
-            !(f.comp === "continental" && !f.cupId) &&
+            !(
+              f.comp === "continental" &&
+              !f.cupId &&
+              f.europeanKnockoutRound !== "final"
+            ) &&
             !(f.cupId === "domestic_cup") &&
             !(f.cupId === "efl_cup" && f.cupRoundNumber === 6),
         });
@@ -969,23 +972,6 @@ export function FixturesTab({
                 "Skip Drawing"}
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setBriefingFixture(nextMatch)}
-            className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent"
-          >
-            {(t as unknown as Record<string, string>).previewBriefing ?? "Preview Briefing"}
-          </button>
-          <button
-            type="button"
-            onClick={() =>             showToast(
-              ((t as unknown as Record<string, string>).matchPrepToast ??
-                "Opened Match Prep for vs {club}").replace("{club}", nextMatch.opponent)
-            )}
-            className="cursor-pointer rounded-menu bg-accent px-3.5 py-1.5 text-xs font-bold text-canvas hover:bg-accent-bright"
-          >
-            {(t as unknown as Record<string, string>).matchPrep ?? "Match Prep / Tactics"}
-          </button>
         </div>
       </div>
 
@@ -1040,9 +1026,9 @@ export function FixturesTab({
           endOfSeasonDate={endOfSeasonDate}
           viewDate={calendarFocusDate}
           onSelectDate={(dateStr) => setSkipTargetDate(dateStr)}
-          onSelectFixture={(f) =>
-            f.status === "played" ? setReportFixture(f) : setBriefingFixture(f)
-          }
+          onSelectFixture={(f) => {
+            if (f.status === "played") setReportFixture(f);
+          }}
           onContextMenu={(e, f) =>
             setContextMenu({ x: e.clientX, y: e.clientY, fixture: f })
           }
@@ -1058,16 +1044,6 @@ export function FixturesTab({
           <div className="border-b border-hairline px-2.5 py-1.5 font-bold text-accent-bright">
             vs {contextMenu.fixture.opponent}
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setBriefingFixture(contextMenu.fixture);
-              setContextMenu(null);
-            }}
-            className="mt-1 w-full cursor-pointer rounded px-2.5 py-1.5 text-left font-semibold text-ink hover:bg-elevated"
-          >
-            {(t as unknown as Record<string, string>).contextPreviewBriefing ?? "Preview Briefing"}
-          </button>
           <button
             type="button"
             onClick={() => {
@@ -1091,36 +1067,7 @@ export function FixturesTab({
               {(t as unknown as Record<string, string>).contextMatchReport ?? "Inspect Match Report"}
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              showToast(
-                ((t as unknown as Record<string, string>).tacticsPlanLoaded ??
-                  "Loaded tactics plan for vs {club}").replace(
-                  "{club}",
-                  contextMenu.fixture.opponent
-                )
-              );
-              setContextMenu(null);
-            }}
-            className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left font-semibold text-accent-bright hover:bg-elevated"
-          >
-            {(t as unknown as Record<string, string>).contextTactics ?? "Jump to Tactics"}
-          </button>
         </div>
-      )}
-
-      {briefingFixture && (
-        <FixtureBriefingModal
-          fixture={briefingFixture}
-          onClose={() => setBriefingFixture(null)}
-          onJumpToTactics={(f) =>
-            showToast(
-              ((t as unknown as Record<string, string>).tacticsPlanLoaded ??
-                "Loaded tactics plan for vs {club}").replace("{club}", f.opponent)
-            )
-          }
-        />
       )}
 
       {reportFixture && (

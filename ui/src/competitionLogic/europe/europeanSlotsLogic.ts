@@ -30,6 +30,51 @@ export interface EuropeanAssociationProfile {
   leagueCupTarget?: "uecl";
 }
 
+const SINGLE_DIVISION_ASSOCIATIONS = new Set([
+  "Albania",
+  "Andorra",
+  "Armenia",
+  "Azerbaijan",
+  "Bosnia and Herzegovina",
+  "Bulgaria",
+  "Croatia",
+  "Cyprus",
+  "Czechia",
+  "Finland",
+  "Georgia",
+  "Gibraltar",
+  "Greece",
+  "Hungary",
+  "Israel",
+  "Kazakhstan",
+  "Latvia",
+  "Lithuania",
+  "Norway",
+  "Poland",
+  "Romania",
+  "Scotland",
+  "Serbia",
+  "Slovakia",
+  "Slovenia",
+  "Sweden",
+  "Switzerland",
+  "Turkey",
+  "Ukraine",
+]);
+
+export function isSingleDivisionAssociation(country: string): boolean {
+  return SINGLE_DIVISION_ASSOCIATIONS.has(country);
+}
+
+export function isValidEuropeanClubName(name: string): boolean {
+  const trimmed = name.trim();
+  return (
+    trimmed.length > 1 &&
+    !/[?\uFFFD\u0000-\u001f\u007f]/.test(trimmed) &&
+    /[^\s]/.test(trimmed)
+  );
+}
+
 const ASSOCIATION_PROFILES: Record<string, EuropeanAssociationProfile> = {
   England: {
     country: "England",
@@ -226,7 +271,15 @@ export function getEuropeanAssociationProfile(
 }
 
 function normalizeClubName(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return name
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+export function normalizeEuropeanClubName(name: string): string {
+  return normalizeClubName(name);
 }
 
 function clubAtPosition(
@@ -235,14 +288,19 @@ function clubAtPosition(
 ): string | undefined {
   return [...leagueRows]
     .sort((a, b) => a.pos - b.pos)
-    .find((row) => row.pos === position)?.club;
+    .find(
+      (row) => row.pos === position && isValidEuropeanClubName(row.club)
+    )?.club;
 }
 
 export function calculateEuropeanSlotAllocation(input: {
   country?: string;
   leagueRows: EuropeanLeagueRow[];
+  uclWinner?: string;
   domesticCupWinner?: string;
   leagueCupWinner?: string;
+  uelWinner?: string;
+  ueclWinner?: string;
 }): EuropeanSlotAllocation {
   const profile = getEuropeanAssociationProfile(input.country);
   const allocation: EuropeanSlotAllocation = {
@@ -254,17 +312,58 @@ export function calculateEuropeanSlotAllocation(input: {
   if (!profile) return allocation;
 
   const claimed = new Set<string>();
+  const titleHolderKeys = new Set(
+    [input.uclWinner, input.uelWinner, input.ueclWinner]
+      .filter((club): club is string => Boolean(club))
+      .map(normalizeClubName)
+  );
+  // Klub liga satu-divisi tidak pernah langsung masuk league phase
+  // (kecuali juara bertahan). Jumlah jatahnya tetap mengikuti profil negara.
+  const mustQualify =
+    profile.country !== "England" &&
+    isSingleDivisionAssociation(profile.country);
   const claim = (
     competition: EuropeanCompetition,
     club?: string,
     stage?: EuropeanCompetitionStage
   ): boolean => {
-    if (!club || claimed.has(normalizeClubName(club))) return false;
-    claimed.add(normalizeClubName(club));
+    if (!club || !isValidEuropeanClubName(club)) return false;
+    const normalizedClub = normalizeClubName(club);
+    if (claimed.has(normalizedClub)) {
+      if (
+        competition === "ucl" &&
+        stage === "league_phase" &&
+        allocation.ucl.some(
+          (allocatedClub) =>
+            normalizeClubName(allocatedClub) === normalizedClub
+        )
+      ) {
+        allocation.stageByClub[normalizedClub] = stage;
+      }
+      return false;
+    }
+    if (mustQualify && stage && !titleHolderKeys.has(normalizedClub)) {
+      stage = "qualifying";
+    }
+    claimed.add(normalizedClub);
     allocation[competition].push(club);
-    if (stage) allocation.stageByClub[normalizeClubName(club)] = stage;
+    if (stage) allocation.stageByClub[normalizedClub] = stage;
     return true;
   };
+  const directLeaguePhaseSlotsUsed = (
+    competition: EuropeanCompetition
+  ): number =>
+    allocation[competition].filter((club) => {
+      const key = normalizeClubName(club);
+      return (
+        allocation.stageByClub[key] === "league_phase" &&
+        !titleHolderKeys.has(key)
+      );
+    }).length;
+
+  claim("ucl", input.uclWinner, "league_phase");
+  claim("ucl", input.uelWinner, "league_phase");
+  claim("uel", input.ueclWinner, "league_phase");
 
   const nextAvailablePosition = (
     startPosition: number,
@@ -288,11 +387,11 @@ export function calculateEuropeanSlotAllocation(input: {
       if (availablePosition === undefined) return;
       const stage =
         competition === "ucl"
-          ? allocation.ucl.length < profile.uclDirectSlots
+          ? directLeaguePhaseSlotsUsed("ucl") < profile.uclDirectSlots
             ? "league_phase"
             : "qualifying"
           : competition === "uel"
-            ? allocation.uel.length < profile.uelDirectSlots
+            ? directLeaguePhaseSlotsUsed("uel") < profile.uelDirectSlots
               ? "league_phase"
               : "qualifying"
             : profile.ueclStage;
@@ -315,17 +414,18 @@ export function calculateEuropeanSlotAllocation(input: {
     cupWinner?: string,
     fallbackStartPosition = 1
   ): void => {
-    if (!cupWinner) return;
     const stage =
       competition === "ucl"
-        ? allocation.ucl.length < profile.uclDirectSlots
+        ? directLeaguePhaseSlotsUsed("ucl") < profile.uclDirectSlots
           ? "league_phase"
           : "qualifying"
         : competition === "uel"
-          ? allocation.uel.length < profile.uelDirectSlots
+          ? directLeaguePhaseSlotsUsed("uel") < profile.uelDirectSlots
             ? "league_phase"
             : "qualifying"
           : profile.ueclStage;
+    // Pemenang piala belum diketahui atau sudah lolos lewat liga:
+    // jatahnya turun ke peringkat liga berikutnya, bukan hangus.
     if (claim(competition, cupWinner, stage)) return;
     const fallbackPosition = nextAvailablePosition(fallbackStartPosition);
     claim(
