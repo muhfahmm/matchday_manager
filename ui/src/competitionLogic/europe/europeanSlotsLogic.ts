@@ -134,6 +134,7 @@ const TIER_4_COUNTRIES: Record<string, number> = {
   Cyprus: 26,
   Finland: 27,
   Kazakhstan: 28,
+  Ukraine: 29,
 };
 
 const TIER_5_COUNTRIES: Record<string, number> = {
@@ -146,7 +147,6 @@ const TIER_5_COUNTRIES: Record<string, number> = {
   Estonia: 40,
   Moldova: 41,
   "North Macedonia": 42,
-  Ireland: 43,
   Iceland: 44,
   Luxembourg: 45,
   Malta: 46,
@@ -215,6 +215,8 @@ for (const [country, rank] of Object.entries(TIER_5_COUNTRIES)) {
     "uecl"
   );
 }
+
+addProfile("Albania", 39, 5, 1, 0, 1, 0, 1, "qualifying", "uecl");
 
 export function getEuropeanAssociationProfile(
   country?: string

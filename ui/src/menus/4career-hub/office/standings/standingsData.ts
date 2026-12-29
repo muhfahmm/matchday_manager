@@ -1,8 +1,9 @@
-    import {
+import {
   ENGLAND_DIVISIONS,
   type DivisionRules,
 } from "../../../../competitionLogic/england/rulesLogic";
-    import { PROMOTION_RELEGATION_RULES } from "../../../../competitionLogic/england/promotionRelegationRules";
+import { PROMOTION_RELEGATION_RULES } from "../../../../competitionLogic/england/promotionRelegationRules";
+import { calculateEuropeanSlotAllocation } from "../../../../competitionLogic/europe/europeanSlotsLogic";
 
 export interface StandingRow {
   pos: number;
@@ -272,7 +273,9 @@ export function recordContinentalMatchToStandings(
 export function getLeagueStandings(
   teams: string[],
   leagueName: string,
-  playoffWinnerClub?: string
+  playoffWinnerClub?: string,
+  country?: string,
+  domesticCupWinner?: string
 ): StandingRow[] {
   const rows = teams.map((club) => {
     const s =
@@ -306,6 +309,22 @@ export function getLeagueStandings(
   const movementRules = Object.values(PROMOTION_RELEGATION_RULES).find(
     (division) => division.name === leagueName
   );
+  const europeanZoneByClub = new Map<string, StandingRow["zone"]>();
+  if (country && country !== "England") {
+    const allocation = calculateEuropeanSlotAllocation({
+      country,
+      leagueRows: rows.map((row, index) => ({
+        club: row.club,
+        pos: index + 1,
+      })),
+      domesticCupWinner,
+    });
+    for (const competition of ["ucl", "uel", "uecl"] as const) {
+      for (const club of allocation[competition]) {
+        europeanZoneByClub.set(normalizeClubName(club), competition);
+      }
+    }
+  }
 
   return rows.map((row, idx) => {
     const pos = idx + 1;
@@ -317,6 +336,8 @@ export function getLeagueStandings(
       else if (ueclSpots > 0 && pos <= uclSpots + uelSpots + ueclSpots) zone = "uecl";
       else if (relegationSpots > 0 && pos > rows.length - relegationSpots)
         zone = "relegation";
+    } else if (europeanZoneByClub.has(normalizeClubName(row.club))) {
+      zone = europeanZoneByClub.get(normalizeClubName(row.club));
     } else if (movementRules) {
       if (movementRules.automaticPromotionPositions.includes(pos))
         zone = "promotion";

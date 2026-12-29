@@ -62,7 +62,12 @@ export function HomeTab({
     );
     return all.find((f) => f.date >= currentDate) ?? all[all.length - 1];
   })();
-  const leagueStandings = getLeagueStandings(leagueTeams ?? [], team.league);
+  const leagueStandings = getLeagueStandings(
+    leagueTeams ?? [],
+    team.league,
+    undefined,
+    team.country
+  );
   const normClub = (n: string) =>
     n
       .toLowerCase()

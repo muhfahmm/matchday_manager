@@ -22,6 +22,7 @@ import {
   getEuropeanPlayoffDrawDate,
   getEuropeanPlayoffMatchDates,
   getEuropeanRoundOf16DrawDate,
+  getEuropeanKnockoutDrawDate,
   getEuropeanMatchScheduleSlot,
   getUclKnockoutScheduleSlots,
   type EuropeanCompetitionId,
@@ -1658,6 +1659,33 @@ export function generateLeagueFixtures(
     const date = getEuropeanPlayoffDrawDate(competition, seasonYear);
     return date ? [date] : [];
   });
+  const europeanKnockoutDrawDates = (
+    ["ucl", "uel", "uecl"] as const
+  ).flatMap((competition) => {
+    const hasParticipants =
+      europeanQualification?.[competition] ||
+      europeanTeams.some((club) => club[competition]);
+    if (!hasParticipants) return [];
+    const playoffDraw = getStoredContinentalPlayoffDraw(
+      competition,
+      seasonYear
+    );
+    const roundOf16DrawDate = playoffDraw
+      ? getEuropeanRoundOf16DrawDate(
+          competition,
+          seasonYear,
+          playoffDraw.ties.map((tie) => ({
+            homeClub: tie.unseededTeam.club,
+            awayClub: tie.seededTeam.club,
+          }))
+        )
+      : undefined;
+    return [
+      ...(roundOf16DrawDate ? [roundOf16DrawDate] : []),
+      getEuropeanKnockoutDrawDate(seasonYear, "quarter_final"),
+      getEuropeanKnockoutDrawDate(seasonYear, "semi_final"),
+    ];
+  });
   const continentalMatchDates = allFixtures
     .filter((fixture) => fixture.comp === "continental")
     .map((fixture) => fixture.date);
@@ -1688,6 +1716,7 @@ export function generateLeagueFixtures(
         ...cupDrawDates,
         ...getScheduledCupFixtureDates(cupCompetitions, seasonYear, teams.length),
         ...europeanPlayoffDrawDates,
+        ...europeanKnockoutDrawDates,
       ])
     ),
     `matchday_league_schedule:${seasonYear}:${normalizeFixtureClubName(leagueName)}:${normalizeFixtureClubName(clubName)}`

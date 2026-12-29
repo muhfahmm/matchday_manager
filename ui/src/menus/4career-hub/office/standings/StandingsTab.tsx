@@ -283,6 +283,29 @@ export function StandingsTab({
 
   const activeDivision =
     countryDivisions.find((d) => d.name === selectedLeague);
+  const selectedDomesticCupName =
+    selectedCountry === "England"
+      ? "FA Cup"
+      : domesticCups.find((cup) => !/carabao|efl/i.test(cup));
+  const selectedDomesticCupId: CupCompetitionId =
+    selectedCountry === "England" ? "fa_cup" : "domestic_cup";
+  const selectedDomesticCupRules = getCupRules(
+    selectedDomesticCupId,
+    selectedDomesticCupName ?? "Domestic Cup",
+    activeDivision?.teams.length ?? 18
+  );
+  const selectedDomesticCupFinalRound =
+    selectedDomesticCupRules.rounds[
+      selectedDomesticCupRules.rounds.length - 1
+    ]?.round;
+  const selectedDomesticCupWinner =
+    selectedCountry === team?.country &&
+    selectedDomesticCupFinalRound !== undefined
+      ? getStoredCupDraw(
+          selectedDomesticCupId,
+          selectedDomesticCupFinalRound
+        ).find((match) => match.winner)?.winner
+      : undefined;
   const movementRules = Object.values(PROMOTION_RELEGATION_RULES).find(
     (rules) => rules.name === selectedLeague
   );
@@ -316,9 +339,18 @@ export function StandingsTab({
       getLeagueStandings(
         activeDivision?.teams ?? [],
         activeDivision?.name ?? selectedLeague,
-        playoffWinnerClub
+        playoffWinnerClub,
+        selectedCountry,
+        selectedDomesticCupWinner
       ),
-    [activeDivision, leagueStandingsVersion, playoffWinnerClub, selectedLeague]
+    [
+      activeDivision,
+      leagueStandingsVersion,
+      playoffWinnerClub,
+      selectedCountry,
+      selectedDomesticCupWinner,
+      selectedLeague,
+    ]
   );
   useEffect(() => {
     let active = true;

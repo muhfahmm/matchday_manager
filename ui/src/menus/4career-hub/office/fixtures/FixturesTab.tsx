@@ -115,6 +115,8 @@ export function FixturesTab({
   const [calendarFocusDate, setCalendarFocusDate] = useState<string | undefined>();
   const [processedCalendar, setProcessedCalendar] = useState<{
     scope: string;
+    currentDate: string;
+    sourceFixtures: FixtureItem[];
     fixtures: FixtureItem[];
   } | null>(null);
   const [calendarError, setCalendarError] = useState<string | null>(null);
@@ -328,6 +330,8 @@ export function FixturesTab({
         if (active) {
           setProcessedCalendar({
             scope: calendarScope,
+            currentDate,
+            sourceFixtures: generatedFixtures,
             fixtures: processed,
           });
         }
@@ -343,8 +347,13 @@ export function FixturesTab({
       active = false;
     };
   }, [calendarScope, currentDate, generatedFixtures]);
-  const hasProcessedCalendar = processedCalendar?.scope === calendarScope;
-  const fixtures = hasProcessedCalendar ? processedCalendar.fixtures : [];
+  const hasProcessedCalendar =
+    processedCalendar?.scope === calendarScope &&
+    processedCalendar.currentDate === currentDate &&
+    processedCalendar.sourceFixtures === generatedFixtures;
+  const fixtures = hasProcessedCalendar
+    ? processedCalendar.fixtures
+    : generatedFixtures;
   useEffect(() => {
     let active = true;
     void syncEuropeanMatchesThroughDate(
@@ -897,18 +906,6 @@ export function FixturesTab({
       </div>
     );
   }
-  if (!hasProcessedCalendar) {
-    return (
-      <div
-        role="status"
-        className="rounded-menu border border-hairline bg-surface p-4 text-sm text-ink-muted"
-      >
-        {(t as unknown as Record<string, string>).calendarLoading ??
-          "Processing calendar…"}
-      </div>
-    );
-  }
-
   if (showMatchweeks) {
     return (
       <MatchweeksView

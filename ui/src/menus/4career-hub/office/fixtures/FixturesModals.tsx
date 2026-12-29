@@ -83,6 +83,28 @@ function getCompetitionShortName(name: string): string {
   return name;
 }
 
+function getEuropeanCompetitionTabClasses(
+  name: string,
+  active: boolean
+): string | undefined {
+  if (/champions|ucl/i.test(name)) {
+    return active
+      ? "border-blue-400 bg-blue-500 text-white"
+      : "border-blue-500/40 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20";
+  }
+  if (/europa|uel/i.test(name)) {
+    return active
+      ? "border-orange-400 bg-orange-500 text-white"
+      : "border-orange-500/40 bg-orange-500/10 text-orange-300 hover:bg-orange-500/20";
+  }
+  if (/conference|uecl/i.test(name)) {
+    return active
+      ? "border-green-400 bg-green-500 text-white"
+      : "border-green-500/40 bg-green-500/10 text-green-300 hover:bg-green-500/20";
+  }
+  return undefined;
+}
+
 function getCupCompetitionId(
   name: string
 ): CupCompetitionId | undefined {
@@ -517,9 +539,13 @@ export function MatchweeksView({
               aria-pressed={activeCompetition === competition}
               onClick={() => setSelectedCompetition(competition)}
               className={`shrink-0 cursor-pointer rounded-menu border px-3 py-1.5 text-xs font-bold transition ${
-                activeCompetition === competition
+                getEuropeanCompetitionTabClasses(
+                  competition,
+                  activeCompetition === competition
+                ) ??
+                (activeCompetition === competition
                   ? "border-accent bg-accent text-canvas"
-                  : "border-hairline bg-elevated text-ink hover:border-accent"
+                  : "border-hairline bg-elevated text-ink hover:border-accent")
               }`}
             >
               {getCompetitionShortName(competition)}

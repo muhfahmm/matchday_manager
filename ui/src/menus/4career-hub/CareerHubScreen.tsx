@@ -170,6 +170,38 @@ function findCareerClub(teams: TeamOption[], clubId: string) {
   );
 }
 
+function getCareerDomesticCupWinner(
+  country: string,
+  cupCompetitions: string | undefined,
+  teamCount: number
+): string | undefined {
+  const cupNames =
+    cupCompetitions
+      ?.split(/[|,]/)
+      .map((cup) => cup.trim())
+      .filter(
+        (cup) =>
+          cup &&
+          !/champions|europa|conference|continental|ucl|uel/i.test(cup)
+      ) ?? [];
+  const domesticCupName =
+    country === "England"
+      ? "FA Cup"
+      : cupNames.find((cup) => !/carabao|efl/i.test(cup));
+  const domesticCupId: CupCompetitionId =
+    country === "England" ? "fa_cup" : "domestic_cup";
+  const domesticCupRules =
+    domesticCupId === "fa_cup"
+      ? FA_CUP_RULES
+      : getDomesticCupRules(domesticCupName ?? "Domestic Cup", teamCount);
+  const finalRound =
+    domesticCupRules.rounds[domesticCupRules.rounds.length - 1]?.round;
+  return finalRound === undefined
+    ? undefined
+    : getStoredCupDraw(domesticCupId, finalRound).find((match) => match.winner)
+        ?.winner;
+}
+
 export function CareerHubScreen({
   team,
   startDate,
@@ -798,17 +830,26 @@ export function CareerHubScreen({
     europeanSeasonRoster,
     saveId,
   ]);
+  const todayEuropeanDrawUserEntry = todayEuropeanDraw
+    ? europeanSeasonRoster.find(
+        (entry) =>
+          normalizeFixtureClubName(entry.club_name) ===
+          normalizeFixtureClubName(careerTeam.club_name)
+      )
+    : undefined;
+  const todayEuropeanDrawNeedsManual =
+    todayEuropeanDraw !== null &&
+    (careerTeam[todayEuropeanDraw] === true ||
+      todayEuropeanDrawUserEntry?.[todayEuropeanDraw] === true) &&
+    !getCupDrawAutoSkipCompetitions().includes(
+      `european_${todayEuropeanDraw}` as const
+    );
   useEffect(() => {
     if (!todayEuropeanDraw) return;
     const preferenceId = `european_${todayEuropeanDraw}` as const;
-    const userEuropeanEntry = europeanSeasonRoster.find(
-      (entry) =>
-        normalizeFixtureClubName(entry.club_name) ===
-        normalizeFixtureClubName(careerTeam.club_name)
-    );
     const userParticipates =
       careerTeam[todayEuropeanDraw] === true ||
-      userEuropeanEntry?.[todayEuropeanDraw] === true;
+      todayEuropeanDrawUserEntry?.[todayEuropeanDraw] === true;
     if (
       userParticipates &&
       !getCupDrawAutoSkipCompetitions().includes(preferenceId)
@@ -875,6 +916,7 @@ export function CareerHubScreen({
     saveId,
     seasonFixtures,
     todayEuropeanDraw,
+    todayEuropeanDrawUserEntry,
   ]);
   const todayEuropeanRoundOf16Draw = useMemo(() => {
     const seasonStartYear = getSeasonStartYear(currentDate);
@@ -1444,32 +1486,13 @@ export function CareerHubScreen({
           }
           const teamCount = teams.length;
           const isCareerCountry = country === careerTeam.country;
-          const cupNames =
-            careerTeam.cup_competitions
-              ?.split(/[|,]/)
-              .map((cup) => cup.trim())
-              .filter(
-                (cup) =>
-                  cup &&
-                  !/champions|europa|conference|continental|ucl|uel/i.test(cup)
-              ) ?? [];
-          const domesticCupName =
-            country === "England"
-              ? "FA Cup"
-              : cupNames.find((cup) => !/carabao|efl/i.test(cup));
-          const domesticCupId: CupCompetitionId =
-            country === "England" ? "fa_cup" : "domestic_cup";
-          const domesticCupRules =
-            domesticCupId === "fa_cup"
-              ? FA_CUP_RULES
-              : getDomesticCupRules(domesticCupName ?? "Domestic Cup", teamCount);
-          const domesticFinalRound =
-            domesticCupRules.rounds[domesticCupRules.rounds.length - 1]?.round;
           const domesticCupWinner =
-            isCareerCountry && domesticFinalRound !== undefined
-              ? getStoredCupDraw(domesticCupId, domesticFinalRound).find(
-                  (match) => match.winner
-                )?.winner
+            isCareerCountry
+              ? getCareerDomesticCupWinner(
+                  country,
+                  careerTeam.cup_competitions,
+                  teamCount
+                )
               : undefined;
           const leagueCupFinalRound =
             country === "England"
@@ -1536,12 +1559,21 @@ export function CareerHubScreen({
               `Cannot allocate European places for ${country}: ${roster.leagueName} is not complete.`
             );
           }
+          const domesticCupWinner =
+            country === careerTeam.country
+              ? getCareerDomesticCupWinner(
+                  country,
+                  careerTeam.cup_competitions,
+                  roster.teams.length
+                )
+              : undefined;
           const allocation = calculateEuropeanSlotAllocation({
             country,
             leagueRows: rows.map((row) => ({
               club: row.club,
               pos: row.pos,
             })),
+            domesticCupWinner,
           });
           nextEuropeanParticipants.ucl.push(...allocation.ucl);
           nextEuropeanParticipants.uel.push(...allocation.uel);
@@ -1838,7 +1870,7 @@ export function CareerHubScreen({
                 ? handleCupDraw
                 : isCompletedEuropeanDrawPage
                   ? handleContinue
-                  : todayEuropeanDraw
+                  : todayEuropeanDrawNeedsManual
                   ? handleEuropeanDraw
                     : todayEuropeanRoundOf16Draw
                       ? handleEuropeanRoundOf16Draw
@@ -1857,7 +1889,7 @@ export function CareerHubScreen({
                 ? "bg-cyan-600 text-white hover:bg-cyan-500"
                 : isCompletedEuropeanDrawPage
                 ? "bg-accent text-canvas hover:bg-accent-bright"
-                : todayEuropeanDraw
+                : todayEuropeanDrawNeedsManual
                 ? "bg-sky-600 text-white hover:bg-sky-500"
                 : todayEuropeanRoundOf16Draw
                 ? "bg-sky-600 text-white hover:bg-sky-500"
@@ -1876,7 +1908,7 @@ export function CareerHubScreen({
               ? dict.drawCup ?? "Conduct Draw"
               : isCompletedEuropeanDrawPage || isCompletedCupDrawPage
                 ? t.continue
-                : todayEuropeanDraw
+                : todayEuropeanDrawNeedsManual
                   ? dict.drawCup ?? "Conduct Draw"
                   : todayEuropeanRoundOf16Draw
                     ? dict.drawCup ?? "Conduct Draw"
