@@ -25,6 +25,8 @@ import { ContinentalStandingsPage } from "./ContinentalStandingsPage";
 import { CupBracketView } from "./CupBracketView";
 import { PromotionPlayoffPage } from "./PromotionPlayoffPage";
 import { PROMOTION_RELEGATION_RULES } from "../../../../competitionLogic/england/promotionRelegationRules";
+import { CountryPickerModal } from "../../../2team-picker/CountryPickerModal";
+import { getActiveLang } from "../../../../i18n/useTranslation";
 import {
   EFL_CUP_RULES,
   FA_CUP_RULES,
@@ -102,7 +104,11 @@ export function StandingsTab({
 
   const leagueName = team?.league ?? "Premier League";
   const [selectedLeague, setSelectedLeague] = useState<string>(leagueName);
+  const [selectedCountry, setSelectedCountry] = useState(
+    team?.country ?? "England"
+  );
   const [leagueMenuOpen, setLeagueMenuOpen] = useState(false);
+  const [otherLeaguePickerOpen, setOtherLeaguePickerOpen] = useState(false);
   const teamsLoading = careerTeamsLoading;
   const teamsError = teamsLoading ? null : careerTeamsError;
   const [competitionTeams, setCompetitionTeams] = useState<
@@ -190,7 +196,6 @@ export function StandingsTab({
       });
   }, [saveId, currentDate]);
 
-  const selectedCountry = team?.country ?? "England";
   const countryDivisions = useMemo(() => {
     const divisions = new Map<
       string,
@@ -216,16 +221,32 @@ export function StandingsTab({
       (a, b) => a.tier - b.tier || a.name.localeCompare(b.name)
     );
   }, [careerTeams, selectedCountry]);
+  const availableCountries = useMemo(() => {
+    const clubsByCountry = new Map<string, Set<string>>();
+    for (const row of careerTeams) {
+      if (!row.country || !row.league || !row.club_name) continue;
+      const clubs = clubsByCountry.get(row.country) ?? new Set<string>();
+      clubs.add(row.club_name);
+      clubsByCountry.set(row.country, clubs);
+    }
+    return Array.from(clubsByCountry, ([name, clubs]) => ({
+      name,
+      count: clubs.size,
+    }));
+  }, [careerTeams]);
 
   useEffect(() => {
     if (countryDivisions.length === 0) return;
-    const preferredLeague = team?.league;
+    const preferredLeague =
+      selectedCountry === (team?.country ?? "England")
+        ? team?.league
+        : undefined;
     if (preferredLeague && countryDivisions.some((d) => d.name === preferredLeague)) {
       setSelectedLeague(preferredLeague);
     } else if (!countryDivisions.some((d) => d.name === selectedLeague)) {
       setSelectedLeague(countryDivisions[0].name);
     }
-  }, [countryDivisions, team?.league]);
+  }, [countryDivisions, selectedCountry, selectedLeague, team?.country, team?.league]);
 
   const domesticCups = useMemo(() => {
     const raw = team?.cup_competitions ?? "FA Cup | Carabao Cup";
@@ -553,6 +574,7 @@ export function StandingsTab({
 
   const tabs: { key: string; label: string }[] = [
     { key: "league", label: selectedLeague },
+    { key: "other-leagues", label: dict.otherLeague ?? "Other League" },
     ...(movementRules && movementRules.playoffPositions.length > 0
       ? [{ key: "playoff", label: dict.playoffTab ?? "Playoffs" }]
       : []),
@@ -571,10 +593,20 @@ export function StandingsTab({
               <button
                 key={tab.key}
                 type="button"
+                aria-haspopup={
+                  tab.key === "other-leagues" ? "dialog" : undefined
+                }
+                disabled={
+                  tab.key === "other-leagues" &&
+                  (teamsLoading || availableCountries.length === 0)
+                }
                 onClick={() => {
                   if (tab.key === "league") {
                     setSubTab("league");
                     setLeagueMenuOpen((o) => !o);
+                  } else if (tab.key === "other-leagues") {
+                    setLeagueMenuOpen(false);
+                    setOtherLeaguePickerOpen(true);
                   } else {
                     setSubTab(tab.key);
                     setLeagueMenuOpen(false);
@@ -748,6 +780,21 @@ export function StandingsTab({
           />
         )}
       </div>
+      {otherLeaguePickerOpen && (
+        <CountryPickerModal
+          isId={getActiveLang() === "id"}
+          countries={availableCountries}
+          selectedCountry={selectedCountry}
+          translate={(name) => name}
+          onSelect={(country) => {
+            setSelectedCountry(country);
+            setSelectedLeague("");
+            setSubTab("league");
+            setLeagueMenuOpen(false);
+          }}
+          onClose={() => setOtherLeaguePickerOpen(false)}
+        />
+      )}
     </div>
   );
 }
