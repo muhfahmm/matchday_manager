@@ -1,4 +1,5 @@
 const path = require("path");
+const fs = require("fs");
 const mysql = require("mysql2/promise");
 require("dotenv").config({ path: path.join(__dirname, "../.env.local") });
 const {
@@ -21,6 +22,123 @@ const pool = mysql.createPool({
   waitForConnections: true,
   connectionLimit: 10,
 });
+
+function splitSqlStatements(source) {
+  const statements = [];
+  let statement = "";
+  let quote = null;
+  let lineComment = false;
+  let blockComment = false;
+
+  for (let index = 0; index < source.length; index += 1) {
+    const char = source[index];
+    const next = source[index + 1];
+
+    if (lineComment) {
+      if (char === "\n") {
+        lineComment = false;
+        statement += "\n";
+      }
+      continue;
+    }
+    if (blockComment) {
+      if (char === "*" && next === "/") {
+        blockComment = false;
+        index += 1;
+        statement += " ";
+      }
+      continue;
+    }
+    if (quote) {
+      statement += char;
+      if (char === "\\" && quote !== "`" && next) {
+        statement += next;
+        index += 1;
+      } else if (char === quote) {
+        if (next === quote) {
+          statement += next;
+          index += 1;
+        } else {
+          quote = null;
+        }
+      }
+      continue;
+    }
+
+    if (char === "'" || char === '"' || char === "`") {
+      quote = char;
+      statement += char;
+    } else if (
+      char === "-" &&
+      next === "-" &&
+      /\s/.test(source[index + 2] || "")
+    ) {
+      lineComment = true;
+      index += 1;
+    } else if (char === "#") {
+      lineComment = true;
+    } else if (char === "/" && next === "*") {
+      blockComment = true;
+      index += 1;
+    } else if (char === ";") {
+      if (statement.trim()) statements.push(statement.trim());
+      statement = "";
+    } else {
+      statement += char;
+    }
+  }
+
+  if (statement.trim()) statements.push(statement.trim());
+  return statements;
+}
+
+function listSqlFiles(directory) {
+  return fs
+    .readdirSync(directory, { withFileTypes: true })
+    .sort((first, second) => first.name.localeCompare(second.name))
+    .flatMap((entry) => {
+      const entryPath = path.join(directory, entry.name);
+      if (entry.isDirectory()) return listSqlFiles(entryPath);
+      return entry.isFile() && entry.name.toLowerCase().endsWith(".sql")
+        ? [entryPath]
+        : [];
+    });
+}
+
+async function seedLeagueTeams(
+  databasePool = pool,
+  teamDataDirectory = path.join(__dirname, "../databases/team")
+) {
+  if (!fs.existsSync(teamDataDirectory)) {
+    throw new Error(`League data directory is missing: ${teamDataDirectory}`);
+  }
+
+  let insertedRows = 0;
+  for (const filePath of listSqlFiles(teamDataDirectory)) {
+    const source = fs.readFileSync(filePath, "utf8").replace(/^\uFEFF/, "");
+    const inserts = splitSqlStatements(source).filter((statement) =>
+      /^INSERT\s+(?:IGNORE\s+)?INTO\s+tb_league\b/i.test(statement)
+    );
+
+    for (const statement of inserts) {
+      const idempotentInsert = statement.replace(
+        /^INSERT\s+(?:IGNORE\s+)?INTO\s+tb_league\b/i,
+        "INSERT INTO tb_league"
+      ) + " ON DUPLICATE KEY UPDATE id = id";
+      try {
+        const [result] = await databasePool.query(idempotentInsert);
+        insertedRows += result.affectedRows ?? 0;
+      } catch (error) {
+        console.error(`Could not seed league data from ${filePath}.`, error);
+        throw new Error(`Could not seed league data from ${path.basename(filePath)}.`);
+      }
+    }
+  }
+
+  if (insertedRows > 0) {
+    console.info(`Added ${insertedRows} league teams from the bundled database.`);
+  }
+}
 
 async function getTeams() {
   const [rows] = await pool.query(
@@ -79,7 +197,9 @@ module.exports = {
   getContinentalTeams,
   getPlayersByClub,
   updateTeamImage,
+  seedLeagueTeams,
   ensurePromotionRelegationSchema: async () => {
+    await seedLeagueTeams();
     await ensurePromotionRelegationSchema(pool);
     await seedContinentalCompetitionFlags(pool);
   },

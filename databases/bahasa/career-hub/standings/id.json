@@ -1,6 +1,7 @@
 {
   "standings": "Klasemen",
   "otherLeague": "Liga Lain",
+  "otherLeagueLoadError": "Gagal memuat data tim dari semua liga.",
   "colClub": "Klub",
   "colPlayed": "M",
   "colWon": "M",

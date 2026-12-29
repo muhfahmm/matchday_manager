@@ -1,6 +1,7 @@
 {
   "standings": "Standings",
   "otherLeague": "Other League",
+  "otherLeagueLoadError": "Could not load teams across all leagues.",
   "colClub": "Club",
   "colPlayed": "P",
   "colWon": "W",

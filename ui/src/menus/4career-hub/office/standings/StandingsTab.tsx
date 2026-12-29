@@ -103,14 +103,30 @@ export function StandingsTab({
   const [subTab, setSubTab] = useState<string>("league");
 
   const leagueName = team?.league ?? "Premier League";
+  const homeCountry = team?.country ?? "England";
   const [selectedLeague, setSelectedLeague] = useState<string>(leagueName);
   const [selectedCountry, setSelectedCountry] = useState(
-    team?.country ?? "England"
+    homeCountry
   );
   const [leagueMenuOpen, setLeagueMenuOpen] = useState(false);
   const [otherLeaguePickerOpen, setOtherLeaguePickerOpen] = useState(false);
-  const teamsLoading = careerTeamsLoading;
-  const teamsError = teamsLoading ? null : careerTeamsError;
+  const [allLeagueTeams, setAllLeagueTeams] = useState<DatabaseLeagueTeam[]>([]);
+  const [allLeagueTeamsLoading, setAllLeagueTeamsLoading] = useState(true);
+  const [allLeagueTeamsError, setAllLeagueTeamsError] = useState<string | null>(
+    null
+  );
+  const teamsLoading =
+    selectedCountry === homeCountry
+      ? careerTeamsLoading
+      : allLeagueTeamsLoading;
+  const teamsError =
+    selectedCountry === homeCountry
+      ? careerTeamsLoading
+        ? null
+        : careerTeamsError
+      : allLeagueTeamsLoading
+        ? null
+        : allLeagueTeamsError;
   const [competitionTeams, setCompetitionTeams] = useState<
     ContinentalCompetitionTeam[]
   >([]);
@@ -140,6 +156,61 @@ export function StandingsTab({
       movement: "promotion" | "relegation";
     }[]
   >([]);
+
+  useEffect(() => {
+    let active = true;
+    const getTeams = window.matchdayApi?.getTeams;
+    if (!getTeams) {
+      const message = "Could not load leagues: the database bridge is unavailable.";
+      console.error(message);
+      setAllLeagueTeamsError(message);
+      setAllLeagueTeamsLoading(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    getTeams()
+      .then((rows) => {
+        if (!active) return;
+        setAllLeagueTeams(
+          rows
+            .filter(
+              (row) =>
+                Boolean(row.country) &&
+                Boolean(row.league) &&
+                Boolean(row.club_name)
+            )
+            .map(({ country, league, tier, club_name }) => ({
+              country,
+              league,
+              tier,
+              club_name,
+            }))
+        );
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        console.error("Could not load teams across all leagues.", error);
+        setAllLeagueTeamsError(
+          error instanceof Error
+            ? error.message
+            : "Could not load teams across all leagues."
+        );
+      })
+      .finally(() => {
+        if (active) setAllLeagueTeamsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    setSelectedCountry(homeCountry);
+    setSelectedLeague(leagueName);
+  }, [homeCountry, leagueName]);
 
   useEffect(() => {
     let active = true;
@@ -201,7 +272,9 @@ export function StandingsTab({
       string,
       { name: string; tier: number; teams: string[] }
     >();
-    for (const row of careerTeams) {
+    const sourceTeams =
+      selectedCountry === homeCountry ? careerTeams : allLeagueTeams;
+    for (const row of sourceTeams) {
       if (
         row.country !== selectedCountry ||
         !row.league ||
@@ -220,10 +293,10 @@ export function StandingsTab({
     return Array.from(divisions.values()).sort(
       (a, b) => a.tier - b.tier || a.name.localeCompare(b.name)
     );
-  }, [careerTeams, selectedCountry]);
+  }, [allLeagueTeams, careerTeams, homeCountry, selectedCountry]);
   const availableCountries = useMemo(() => {
     const clubsByCountry = new Map<string, Set<string>>();
-    for (const row of careerTeams) {
+    for (const row of [...allLeagueTeams, ...careerTeams]) {
       if (!row.country || !row.league || !row.club_name) continue;
       const clubs = clubsByCountry.get(row.country) ?? new Set<string>();
       clubs.add(row.club_name);
@@ -233,12 +306,12 @@ export function StandingsTab({
       name,
       count: clubs.size,
     }));
-  }, [careerTeams]);
+  }, [allLeagueTeams, careerTeams]);
 
   useEffect(() => {
     if (countryDivisions.length === 0) return;
     const preferredLeague =
-      selectedCountry === (team?.country ?? "England")
+      selectedCountry === homeCountry
         ? team?.league
         : undefined;
     if (preferredLeague && countryDivisions.some((d) => d.name === preferredLeague)) {
@@ -246,7 +319,7 @@ export function StandingsTab({
     } else if (!countryDivisions.some((d) => d.name === selectedLeague)) {
       setSelectedLeague(countryDivisions[0].name);
     }
-  }, [countryDivisions, selectedCountry, selectedLeague, team?.country, team?.league]);
+  }, [countryDivisions, homeCountry, selectedCountry, selectedLeague, team?.league]);
 
   const domesticCups = useMemo(() => {
     const raw = team?.cup_competitions ?? "FA Cup | Carabao Cup";
@@ -598,7 +671,9 @@ export function StandingsTab({
                 }
                 disabled={
                   tab.key === "other-leagues" &&
-                  (teamsLoading || availableCountries.length === 0)
+                  (allLeagueTeamsLoading ||
+                    Boolean(allLeagueTeamsError) ||
+                    allLeagueTeams.length === 0)
                 }
                 onClick={() => {
                   if (tab.key === "league") {
@@ -652,6 +727,12 @@ export function StandingsTab({
               </div>
             )}
           </div>
+          {allLeagueTeamsError && (
+            <p className="mt-2 w-full text-xs text-red-300" role="alert">
+              {dict.otherLeagueLoadError ??
+                "Could not load teams across all leagues."}
+            </p>
+          )}
           <h2 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
             {t.standings}
           </h2>
