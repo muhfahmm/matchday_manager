@@ -136,7 +136,8 @@ function getContinentalMatchDates(seasonYear: number): Set<string> {
 }
 
 export function getSeasonStartYear(date: string): number {
-  const [year, month] = date.split("-").map(Number);
+  const [year, month] = (date ?? "").split("-").map(Number);
+  if (!Number.isInteger(year) || !Number.isInteger(month)) return 2026;
   return month >= 7 ? year : year - 1;
 }
 

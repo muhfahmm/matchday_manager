@@ -112,20 +112,22 @@ export function SkipToDateModal({
             </p>
           )}
           {europeanDrawEvent && (
-            <p className="mt-2 rounded-menu border border-violet-500/30 bg-violet-500/10 p-2 text-xs font-semibold text-violet-200">
-              {(dictionary.europeanPlayoffDrawSkipNotice ??
-                "Skipping will stop on {date} for the {competition} play-off draw.")
-                .replace("{date}", europeanDrawEvent.date)
-                .replace(
-                  "{competition}",
-                  europeanDrawEvent.competition.toUpperCase()
-                )}
+            <div className="mt-2 space-y-2">
+                <p className="rounded-menu border border-violet-500/30 bg-violet-500/10 p-2 text-xs font-semibold text-violet-200">
+                  {(dictionary.europeanPlayoffDrawSkipNotice ??
+                    "Skipping will stop on {date} for the {competition} play-off draw.")
+                    .replace("{date}", europeanDrawEvent.date)
+                    .replace(
+                      "{competition}",
+                      europeanDrawEvent.competition.toUpperCase()
+                    )}
+                </p>
                 {knockoutDrawPauseNotice && (
-                  <p className="mt-2 rounded-menu border border-violet-500/30 bg-violet-500/10 p-2 text-xs font-semibold text-violet-200">
+                  <p className="rounded-menu border border-violet-500/30 bg-violet-500/10 p-2 text-xs font-semibold text-violet-200">
                     {knockoutDrawPauseNotice}
                   </p>
                 )}
-            </p>
+            </div>
           )}
 
           <div className="mt-3 flex max-h-36 flex-col gap-1.5 overflow-y-auto rounded-menu border border-hairline bg-elevated/60 p-2.5">
@@ -181,20 +183,22 @@ export function SkipToDateModal({
           </p>
         )}
         {europeanDrawEvent && (
-          <p className="mt-3 rounded-menu border border-violet-500/30 bg-violet-500/10 p-2 text-xs font-semibold text-violet-200">
-            {(dictionary.europeanPlayoffDrawSkipNotice ??
-              "Skipping will stop on {date} for the {competition} play-off draw.")
-              .replace("{date}", europeanDrawEvent.date)
-              .replace(
-                "{competition}",
-                europeanDrawEvent.competition.toUpperCase()
-              )}
+          <div className="mt-3 space-y-2">
+              <p className="rounded-menu border border-violet-500/30 bg-violet-500/10 p-2 text-xs font-semibold text-violet-200">
+                {(dictionary.europeanPlayoffDrawSkipNotice ??
+                  "Skipping will stop on {date} for the {competition} play-off draw.")
+                  .replace("{date}", europeanDrawEvent.date)
+                  .replace(
+                    "{competition}",
+                    europeanDrawEvent.competition.toUpperCase()
+                  )}
+              </p>
               {knockoutDrawPauseNotice && (
-                <p className="mt-3 rounded-menu border border-violet-500/30 bg-violet-500/10 p-2 text-xs font-semibold text-violet-200">
+                <p className="rounded-menu border border-violet-500/30 bg-violet-500/10 p-2 text-xs font-semibold text-violet-200">
                   {knockoutDrawPauseNotice}
                 </p>
               )}
-          </p>
+          </div>
         )}
 
         <div className="mt-5 flex justify-end gap-2 text-xs">

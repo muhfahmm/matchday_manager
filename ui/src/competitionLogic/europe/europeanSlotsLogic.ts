@@ -16,12 +16,25 @@ export interface EuropeanSlotAllocation {
   stageByClub: Record<string, EuropeanCompetitionStage>;
 }
 
+export interface EuropeanSeasonSlotOverrides {
+  uclSlots?: number;
+  uclDirectSlots?: number;
+  uclPlayoffSlots?: number;
+  uelLeagueSlots?: number;
+  uelDirectSlots?: number;
+  ueclLeagueSlots?: number;
+  ueclStage?: "playoff" | "qualifying";
+  domesticCupTarget?: "uel" | "uecl";
+  leagueCupTarget?: "uecl";
+}
+
 export interface EuropeanAssociationProfile {
   country: string;
   coefficientRank: number;
   tier: 1 | 2 | 3 | 4 | 5;
   uclSlots: number;
   uclDirectSlots: number;
+  uclPlayoffSlots?: number;
   uelLeagueSlots: number;
   uelDirectSlots: number;
   ueclLeagueSlots: number;
@@ -203,6 +216,58 @@ for (const [country, rank] of Object.entries(TIER_5_COUNTRIES)) {
   );
 }
 
+// Audit-era game allocation for the 2026/27 context. These are configurable
+// profiles, not an official UEFA coefficient or slot table.
+ASSOCIATION_PROFILES.Portugal = {
+  country: "Portugal",
+  coefficientRank: 7,
+  tier: 3,
+  uclSlots: 2,
+  uclDirectSlots: 1,
+  uelLeagueSlots: 1,
+  uelDirectSlots: 2,
+  ueclLeagueSlots: 1,
+  ueclStage: "playoff",
+  domesticCupTarget: "uel",
+};
+ASSOCIATION_PROFILES.Belgium = {
+  country: "Belgium",
+  coefficientRank: 8,
+  tier: 3,
+  uclSlots: 2,
+  uclDirectSlots: 1,
+  uelLeagueSlots: 1,
+  uelDirectSlots: 2,
+  ueclLeagueSlots: 1,
+  ueclStage: "playoff",
+  domesticCupTarget: "uel",
+};
+ASSOCIATION_PROFILES.Austria = {
+  country: "Austria",
+  coefficientRank: 12,
+  tier: 3,
+  uclSlots: 2,
+  uclDirectSlots: 0,
+  uclPlayoffSlots: 1,
+  uelLeagueSlots: 1,
+  uelDirectSlots: 0,
+  ueclLeagueSlots: 1,
+  ueclStage: "qualifying",
+  domesticCupTarget: "uel",
+};
+ASSOCIATION_PROFILES.Denmark = {
+  country: "Denmark",
+  coefficientRank: 15,
+  tier: 3,
+  uclSlots: 2,
+  uclDirectSlots: 0,
+  uelLeagueSlots: 1,
+  uelDirectSlots: 0,
+  ueclLeagueSlots: 1,
+  ueclStage: "qualifying",
+  domesticCupTarget: "uel",
+};
+
 export function getEuropeanAssociationProfile(
   country?: string
 ): EuropeanAssociationProfile | undefined {
@@ -226,17 +291,26 @@ function clubAtPosition(
 export function calculateEuropeanSlotAllocation(input: {
   country?: string;
   leagueRows: EuropeanLeagueRow[];
+  leagueTier?: number;
   domesticCupWinner?: string;
   leagueCupWinner?: string;
+  titleHolders?: Partial<Record<EuropeanCompetition, string>>;
+  seasonOverrides?: EuropeanSeasonSlotOverrides;
 }): EuropeanSlotAllocation {
-  const profile = getEuropeanAssociationProfile(input.country);
   const allocation: EuropeanSlotAllocation = {
     ucl: [],
     uel: [],
     uecl: [],
     stageByClub: {},
   };
-  if (!profile) return allocation;
+  if (input.leagueTier !== undefined && input.leagueTier !== 1) return allocation;
+
+  const baseProfile = getEuropeanAssociationProfile(input.country);
+  if (!baseProfile) return allocation;
+  const profile: EuropeanAssociationProfile = {
+    ...baseProfile,
+    ...input.seasonOverrides,
+  };
 
   const claimed = new Set<string>();
   const claim = (
@@ -275,7 +349,10 @@ export function calculateEuropeanSlotAllocation(input: {
         competition === "ucl"
           ? allocation.ucl.length < profile.uclDirectSlots
             ? "league_phase"
-            : "qualifying"
+            : allocation.ucl.length <
+              profile.uclDirectSlots + (profile.uclPlayoffSlots ?? 0)
+              ? "playoff"
+              : "qualifying"
           : competition === "uel"
             ? allocation.uel.length < profile.uelDirectSlots
               ? "league_phase"
@@ -289,6 +366,20 @@ export function calculateEuropeanSlotAllocation(input: {
       position = availablePosition + 1;
     }
   };
+
+  for (const competition of ["ucl", "uel", "uecl"] as const) {
+    const titleHolder = input.titleHolders?.[competition];
+    if (!titleHolder) continue;
+    const stage =
+      competition === "ucl"
+        ? "league_phase"
+        : competition === "uel"
+          ? profile.uelDirectSlots > 0
+            ? "league_phase"
+            : "qualifying"
+          : profile.ueclStage;
+    claim(competition, titleHolder, stage);
+  }
 
   assignLeaguePositions("ucl", profile.uclSlots, 1);
 
@@ -351,4 +442,17 @@ export function calculateEuropeanSlotAllocation(input: {
   }
 
   return allocation;
+}
+
+export function validateEuropeanLeaguePhaseCapacity(
+  allocations: EuropeanSlotAllocation[],
+  capacity = 36
+): { valid: boolean; clubCount: number; uniqueClubCount: number } {
+  const clubs = allocations.flatMap((allocation) => allocation.ucl);
+  const unique = new Set(clubs.map(normalizeClubName));
+  return {
+    valid: unique.size === capacity,
+    clubCount: clubs.length,
+    uniqueClubCount: unique.size,
+  };
 }

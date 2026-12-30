@@ -3,6 +3,7 @@
   type DivisionRules,
 } from "../../../../competitionLogic/england/rulesLogic";
     import { PROMOTION_RELEGATION_RULES } from "../../../../competitionLogic/england/promotionRelegationRules";
+    import { getEuropeanAssociationProfile } from "../../../../competitionLogic/europe/europeanSlotsLogic";
 
 export interface StandingRow {
   pos: number;
@@ -273,7 +274,9 @@ export function getLeagueStandings(
   teams: string[],
   leagueName: string,
   playoffWinnerClub?: string,
-  isSingleDivision = false
+  isSingleDivision = false,
+  isTopDivision = false,
+  country?: string
 ): StandingRow[] {
   const rows = teams.map((club) => {
     const s =
@@ -328,6 +331,20 @@ export function getLeagueStandings(
         pos > rows.length - movementRules.relegationCount
       )
         zone = "relegation";
+    } else if (isTopDivision) {
+      const profile = getEuropeanAssociationProfile(country);
+      if (profile) {
+        if (pos <= profile.uclSlots) zone = "ucl";
+        else if (
+          pos <= profile.uclSlots + profile.uelLeagueSlots
+        ) zone = "uel";
+        else if (
+          pos <=
+          profile.uclSlots +
+            profile.uelLeagueSlots +
+            profile.ueclLeagueSlots
+        ) zone = "uecl";
+      }
     } else if (isSingleDivision) {
       if (pos === 1) zone = "ucl";
       else if (pos === 2) zone = "uel";

@@ -19,6 +19,7 @@ import {
   type FixtureStatus,
 } from "./fixturesData";
 import { simulateSkippedMatch } from "./skipMatchSim";
+import { measureSync } from "./perfMetrics";
 import {
   getEuropeanKnockoutDrawDate,
   getEuropeanCompetitionId,
@@ -59,6 +60,7 @@ type FixturesSubTab = "all" | "league" | "cup" | "results" | "congestion";
 
 interface FixturesTabProps {
   team?: {
+    country?: string;
     name?: string;
     club_name?: string;
     league?: string;
@@ -657,17 +659,21 @@ export function FixturesTab({
         leagueTeams ?? [],
         userClubName
       );
-      simulateBackgroundLeagueMatchesForDate(
-        currentDate,
-        getSeasonStartYear(currentDate),
-        backgroundLeagueRosters,
-        team?.league ?? "Premier League"
+      measureSync("simulateBackgroundLeagues", () =>
+        simulateBackgroundLeagueMatchesForDate(
+          currentDate,
+          getSeasonStartYear(currentDate),
+          backgroundLeagueRosters,
+          team?.league ?? "Premier League",
+          team?.country
+        )
       );
       simulateBackgroundLeaguePlayoffMatchesForDate(
         currentDate,
         getSeasonStartYear(currentDate),
         backgroundLeagueRosters,
-        team?.league ?? "Premier League"
+        team?.league ?? "Premier League",
+        team?.country
       );
       simulateEuropeanPlayoffMatchesThroughDate(
         currentDate,

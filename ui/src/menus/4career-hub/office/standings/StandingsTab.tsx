@@ -15,6 +15,7 @@ import {
   getRecordedFixtureResult,
   getRecordedLeagueResults,
   getRecordedContinentalResults,
+  normalizeFixtureClubName,
   PLAYOFF_FIXTURES_UPDATED_EVENT,
   type FixtureItem,
 } from "../fixtures/fixturesData";
@@ -310,13 +311,16 @@ export function StandingsTab({
 
   useEffect(() => {
     if (countryDivisions.length === 0) return;
+    if (countryDivisions.some((division) => division.name === selectedLeague)) {
+      return;
+    }
     const preferredLeague =
       selectedCountry === homeCountry
         ? team?.league
         : undefined;
     if (preferredLeague && countryDivisions.some((d) => d.name === preferredLeague)) {
       setSelectedLeague(preferredLeague);
-    } else if (!countryDivisions.some((d) => d.name === selectedLeague)) {
+    } else {
       setSelectedLeague(countryDivisions[0].name);
     }
   }, [countryDivisions, homeCountry, selectedCountry, selectedLeague, team?.league]);
@@ -370,13 +374,16 @@ export function StandingsTab({
         activeDivision?.teams ?? [],
         activeDivision?.name ?? selectedLeague,
         playoffWinnerClub,
-        countryDivisions.length === 1
+        countryDivisions.length === 1,
+        activeDivision?.tier === 1,
+        selectedCountry
       ),
     [
       activeDivision,
       countryDivisions.length,
       leagueStandingsVersion,
       playoffWinnerClub,
+      selectedCountry,
       selectedLeague,
     ]
   );
@@ -489,11 +496,13 @@ export function StandingsTab({
     return calculateEuropeanSlotAllocation({
       country: team?.country,
       leagueRows: leagueRows.map((row) => ({ club: row.club, pos: row.pos })),
+      leagueTier: activeDivision?.tier,
       domesticCupWinner,
       leagueCupWinner,
     });
   }, [
     activeDivision?.teams.length,
+    activeDivision?.tier,
     cupVersion,
     leagueRows,
     team?.country,
@@ -521,6 +530,9 @@ export function StandingsTab({
         const teams = europeanCompetitionTeams
           .filter((entry) => entry[competition])
           .map((entry) => entry.club_name);
+        const teamKeys = new Set(
+          teams.map((club) => normalizeFixtureClubName(club))
+        );
         const rows = await calculateStandings({
           teams,
           matches: getRecordedContinentalResults(competition).map(
@@ -530,6 +542,10 @@ export function StandingsTab({
               homeScore,
               awayScore,
             })
+          ).filter(
+            (match) =>
+              teamKeys.has(normalizeFixtureClubName(match.home)) &&
+              teamKeys.has(normalizeFixtureClubName(match.away))
           ),
           defaultZone: competition,
         });

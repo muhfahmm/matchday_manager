@@ -13,6 +13,7 @@ import { OfficeTab } from "./office/OfficeTab";
 import {
   generateLeagueFixtures,
   areAllLeaguePlayoffsComplete,
+  getUserResultsVersion,
   rebuildBackgroundLeagueStandingsThroughDate,
   getLeaguePlayoffFixtures,
   getSeasonEndDate,
@@ -35,6 +36,7 @@ import {
 } from "./office/fixtures/fixturesData";
 import { getLeagueStandings } from "./office/standings/standingsData";
 import { simulateSkippedMatch } from "./office/fixtures/skipMatchSim";
+import { measureSync } from "./office/fixtures/perfMetrics";
 import { HubNav } from "./HubNav";
 import { MatchMenuScreen } from "../match_menu/MatchMenuScreen";
 import type { CustomManagerProfile } from "../3custom-manager/CustomManagerScreen";
@@ -311,42 +313,60 @@ export function CareerHubScreen({
   const currentLeagueTeams =
     leagueTeams.length > 0 ? leagueTeams : undefined;
   const backgroundLeagueRosters = useMemo<BackgroundLeagueRoster[]>(() => {
-    const divisions = new Map<string, Set<string>>();
-    for (const club of careerTeams) {
-      if (
-        club.country !== "England" ||
-        !club.league ||
-        !club.club_name
-      ) {
-        continue;
+    const divisions = new Map<
+      string,
+      { country: string; leagueName: string; teams: Set<string> }
+    >();
+    const careerCountries = new Set(careerTeams.map((club) => club.country));
+    const addClub = (
+      club: Pick<TeamOption, "country" | "league" | "club_name">
+    ) => {
+      if (!club.country || !club.league || !club.club_name) return;
+      const key = JSON.stringify([club.country, club.league]);
+      let division = divisions.get(key);
+      if (!division) {
+        division = {
+          country: club.country,
+          leagueName: club.league,
+          teams: new Set<string>(),
+        };
+        divisions.set(key, division);
       }
-      const teams = divisions.get(club.league) ?? new Set<string>();
-      teams.add(club.club_name);
-      divisions.set(club.league, teams);
+      division.teams.add(club.club_name);
+    };
+    for (const club of europeanTeamRoster) {
+      if (!careerCountries.has(club.country)) addClub(club);
     }
-    return Array.from(divisions, ([leagueName, teams]) => ({
+    for (const club of careerTeams) addClub(club);
+    return Array.from(divisions.values(), ({ country, leagueName, teams }) => ({
+      country,
       leagueName,
       teams: Array.from(teams),
     }));
-  }, [careerTeams]);
+  }, [careerTeams, europeanTeamRoster]);
   const seasonYear = getSeasonStartYear(currentDate);
+  const userResultsVersion = getUserResultsVersion();
+  const playoffStandingsRevision =
+    currentDate >= `${seasonYear + 1}-06-01` ? standingsRevision : 0;
   const isSecondSeason =
     seasonYear > getSeasonStartYear(startDate);
   const seasonFixtures = useMemo(
     () =>
-      generateLeagueFixtures(
-        careerTeam.club_name,
-        careerTeam.league,
-        careerTeam.cup_competitions,
-        careerTeam.stadium_name,
-        currentLeagueTeams,
-        seasonYear,
-        {
-          ucl: careerTeam.ucl,
-          uel: careerTeam.uel,
-          uecl: careerTeam.uecl,
-        },
-        europeanTeamRoster
+      measureSync("generateSeasonFixtures", () =>
+        generateLeagueFixtures(
+          careerTeam.club_name,
+          careerTeam.league,
+          careerTeam.cup_competitions,
+          careerTeam.stadium_name,
+          currentLeagueTeams,
+          seasonYear,
+          {
+            ucl: careerTeam.ucl,
+            uel: careerTeam.uel,
+            uecl: careerTeam.uecl,
+          },
+          europeanTeamRoster
+        )
       ),
     [
       careerTeam.club_name,
@@ -360,28 +380,36 @@ export function CareerHubScreen({
       careerTeam.uecl,
       europeanTeamRoster,
       drawRevision,
-      standingsRevision,
+      userResultsVersion,
+      playoffStandingsRevision,
     ]
   );
   useEffect(() => {
     if (leagueTeams.length < 2) return;
-    rebuildLeagueStandingsFromResults(
-      seasonFixtures,
-      careerTeam.club_name,
-      currentDate,
-      leagueTeams
+    measureSync("rebuildLeagueStandings", () =>
+      rebuildLeagueStandingsFromResults(
+        seasonFixtures,
+        careerTeam.club_name,
+        currentDate,
+        leagueTeams
+      )
     );
-    rebuildBackgroundLeagueStandingsThroughDate(
-      currentDate,
-      seasonYear,
-      backgroundLeagueRosters,
-      careerTeam.league
+    measureSync("rebuildBackgroundStandings", () =>
+      rebuildBackgroundLeagueStandingsThroughDate(
+        currentDate,
+        seasonYear,
+        backgroundLeagueRosters,
+        careerTeam.league,
+        careerTeam.country
+      )
     );
     setStandingsRevision((revision) => revision + 1);
   }, [
+    backgroundLeagueRosters,
     leagueTeams,
     careerTeam.club_name,
-    currentDate,
+    careerTeam.league,
+    saveId,
     seasonYear,
   ]);
 
@@ -488,7 +516,8 @@ export function CareerHubScreen({
         date,
         seasonYear,
         backgroundLeagueRosters,
-        careerTeam.league
+        careerTeam.league,
+        careerTeam.country
       );
       const [year, month, day] = date.split("-").map(Number);
       const next = new Date(year, month - 1, day + 1);
@@ -502,7 +531,8 @@ export function CareerHubScreen({
           seasonYear,
           backgroundLeagueRosters,
           careerTeam.league,
-          careerTeam.club_name
+          careerTeam.club_name,
+          careerTeam.country
         ) > 0 || settledAny;
       const overdueUserPlayoffs = getLeaguePlayoffFixtures(
         careerTeam.league,
@@ -542,7 +572,8 @@ export function CareerHubScreen({
         seasonYear,
         backgroundLeagueRosters,
         careerTeam.league,
-        careerTeam.club_name
+        careerTeam.club_name,
+        careerTeam.country
       ) > 0 || settledAny;
 
     void syncEuropeanMatchesThroughDate(
@@ -735,7 +766,8 @@ export function CareerHubScreen({
   const isPlayoffComplete = areAllLeaguePlayoffsComplete(
     backgroundLeagueRosters,
     seasonYear,
-    careerTeam.league
+    careerTeam.league,
+    careerTeam.country
   );
   const hasUnplayedSeasonFixtures = seasonFixtures.some(
     (fixture) =>
@@ -788,17 +820,21 @@ export function CareerHubScreen({
       leagueTeams,
       careerTeam.club_name
     );
-    simulateBackgroundLeagueMatchesForDate(
-      currentDate,
-      seasonYear,
-      backgroundLeagueRosters,
-      careerTeam.league
+    measureSync("simulateBackgroundLeagues", () =>
+      simulateBackgroundLeagueMatchesForDate(
+        currentDate,
+        seasonYear,
+        backgroundLeagueRosters,
+        careerTeam.league,
+        careerTeam.country
+      )
     );
     simulateBackgroundLeaguePlayoffMatchesForDate(
       currentDate,
       seasonYear,
       backgroundLeagueRosters,
-      careerTeam.league
+      careerTeam.league,
+      careerTeam.country
     );
     if (isCompletedCupDrawPage) {
       setCupDrawTarget(null);
@@ -919,6 +955,21 @@ export function CareerHubScreen({
     setSeasonTransitionError(null);
     try {
       const rules = Object.values(PROMOTION_RELEGATION_RULES);
+      measureSync("rebuildFinalSeasonStandings", () => {
+        rebuildLeagueStandingsFromResults(
+          seasonFixtures,
+          careerTeam.club_name,
+          currentDate,
+          leagueTeams
+        );
+        rebuildBackgroundLeagueStandingsThroughDate(
+          currentDate,
+          seasonYear,
+          backgroundLeagueRosters,
+          careerTeam.league,
+          careerTeam.country
+        );
+      });
       const finalTables = {} as Record<EnglandLeagueId, FinalLeagueStanding[]>;
       const ratingsByTeamId = new Map<string, number>();
       const metadataByTeamId = new Map<string, ClubMovementMetadata>();
@@ -954,12 +1005,18 @@ export function CareerHubScreen({
           divisionTeams.map((club) => club.club_name),
           rule.name
         );
+        const incompleteRows = actualRows.filter(
+          (row) => row.played < expectedMatches
+        );
         if (
           actualRows.length !== rule.teamCount ||
-          actualRows.some((row) => row.played < expectedMatches)
+          incompleteRows.length > 0
         ) {
+          const incompleteSummary = incompleteRows
+            .map((row) => `${row.club}: ${row.played}/${expectedMatches}`)
+            .join(", ");
           throw new Error(
-            `${rule.name} has incomplete standings. Season transition was not applied.`
+            `${rule.name} has incomplete standings (${actualRows.length}/${rule.teamCount} clubs${incompleteSummary ? `; ${incompleteSummary}` : ""}). Season transition was not applied.`
           );
         }
         const finalTable = actualRows.map((row) => {
