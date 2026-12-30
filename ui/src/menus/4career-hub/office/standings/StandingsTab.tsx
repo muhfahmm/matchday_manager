@@ -867,6 +867,7 @@ export function StandingsTab({
           countries={availableCountries}
           selectedCountry={selectedCountry}
           translate={(name) => name}
+          hideUnavailableCountries
           onSelect={(country) => {
             setSelectedCountry(country);
             setSelectedLeague("");

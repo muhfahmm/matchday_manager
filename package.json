@@ -5,6 +5,7 @@
   "main": "electron/main.cjs",
   "scripts": {
     "tauri": "tauri",
+    "electron": "npm run electron:dev",
     "electron:dev": "concurrently -k \"npm --prefix ui run dev\" \"wait-on http://localhost:5173 && electron .\"",
     "electron:start": "electron ."
   },

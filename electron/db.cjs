@@ -13,12 +13,18 @@ const {
   seedContinentalCompetitionFlags,
 } = require("./continentalCompetitionFlags.cjs");
 
+const databaseHost = process.env.DB_HOST || "127.0.0.1";
+const allowsLocalPublicKeyRetrieval = ["localhost", "127.0.0.1", "::1"].includes(
+  databaseHost.toLowerCase()
+);
+
 const pool = mysql.createPool({
-  host: process.env.DB_HOST || "127.0.0.1",
+  host: databaseHost,
   port: Number(process.env.DB_PORT || 3306),
   user: process.env.DB_USER || "root",
   password: process.env.DB_PASSWORD || "",
   database: process.env.DB_NAME || "db_matchday_manager",
+  allowPublicKeyRetrieval: allowsLocalPublicKeyRetrieval,
   waitForConnections: true,
   connectionLimit: 10,
 });

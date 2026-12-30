@@ -152,6 +152,7 @@ registerDatabaseHandlers();
 app.whenReady().then(async () => {
   try {
     await ensurePromotionRelegationSchema();
+    startBackendProcess();
     createWindow();
   } catch (error) {
     console.error("Could not initialize career database schema.", error);

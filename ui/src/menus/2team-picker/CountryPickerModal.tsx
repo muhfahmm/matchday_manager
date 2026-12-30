@@ -6,6 +6,7 @@ interface Props {
   countries: { name: string; count: number }[];
   selectedCountry: string;
   translate: (name: string) => string;
+  hideUnavailableCountries?: boolean;
   onSelect: (country: string) => void;
   onClose: () => void;
 }
@@ -15,6 +16,7 @@ export function CountryPickerModal({
   countries,
   selectedCountry,
   translate,
+  hideUnavailableCountries = false,
   onSelect,
   onClose,
 }: Props) {
@@ -38,6 +40,11 @@ export function CountryPickerModal({
         },
       ]
     : CONTINENTS;
+  const visibleContinents = hideUnavailableCountries
+    ? continentOptions.filter((item) =>
+        item.countries.some((name) => (countryCounts.get(name) ?? 0) > 0)
+      )
+    : continentOptions;
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -57,13 +64,14 @@ export function CountryPickerModal({
   };
 
   const availableCountryCount = (item: Continent) =>
-    item.countries.filter((name) => countryCounts.has(name)).length;
+    item.countries.filter((name) => (countryCounts.get(name) ?? 0) > 0).length;
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const countryRows = (continent?.countries ?? [])
     .filter(
       (name) =>
-        !normalizedQuery ||
-        translate(name).toLocaleLowerCase().includes(normalizedQuery)
+        (!hideUnavailableCountries || (countryCounts.get(name) ?? 0) > 0) &&
+        (!normalizedQuery ||
+          translate(name).toLocaleLowerCase().includes(normalizedQuery))
     )
     .sort(
       (a, b) =>
@@ -122,7 +130,7 @@ export function CountryPickerModal({
 
         {!continent ? (
           <div className="grid grid-cols-2 gap-3 overflow-y-auto p-4 sm:grid-cols-3">
-            {continentOptions.map((item) => (
+            {visibleContinents.map((item) => (
               <button
                 key={item.id}
                 type="button"
