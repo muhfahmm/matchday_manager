@@ -31,6 +31,15 @@ export const UCL_LEAGUE_PHASE_RULES = {
   knockoutPlayoffPositions: 24,
 } as const;
 
+export function isEuropeanLeaguePhaseComplete(
+  rows: ReadonlyArray<{ played: number }>
+): boolean {
+  return (
+    rows.length === UCL_LEAGUE_PHASE_RULES.teamCount &&
+    rows.every((row) => row.played >= UCL_LEAGUE_PHASE_RULES.matchdayCount)
+  );
+}
+
 export function getUclKnockoutEntry(
   leaguePhasePosition: number
 ): UclKnockoutEntry {
@@ -91,6 +100,12 @@ const MATCHDAY_BASE_DATES: Record<
   ],
 };
 
+const EUROPEAN_FINAL_BASE_DATES: Record<EuropeanCompetitionId, string> = {
+  ucl: "2027-05-29",
+  uel: "2027-05-26",
+  uecl: "2027-05-27",
+};
+
 const UCL_KNOCKOUT_BASE_DATES: Record<
   UclKnockoutRound,
   readonly [string, string?]
@@ -99,7 +114,7 @@ const UCL_KNOCKOUT_BASE_DATES: Record<
   round_of_16: ["2027-03-09", "2027-03-16"],
   quarter_final: ["2027-04-06", "2027-04-13"],
   semi_final: ["2027-04-27", "2027-05-04"],
-  final: ["2027-05-29"],
+  final: [EUROPEAN_FINAL_BASE_DATES.ucl],
 };
 
 const EUROPEAN_KNOCKOUT_SECOND_LEG_DATES: Record<
@@ -155,6 +170,13 @@ function hashName(name: string): number {
 function dateForSeason(date: string, seasonYear: number): string {
   const [year, month, day] = date.split("-").map(Number);
   return `${seasonYear + year - 2026}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+export function getEuropeanFinalDate(
+  competitionId: EuropeanCompetitionId,
+  seasonYear: number
+): string {
+  return dateForSeason(EUROPEAN_FINAL_BASE_DATES[competitionId], seasonYear);
 }
 
 function shiftDate(date: string, days: number): string {

@@ -11,12 +11,12 @@ import {
   getCupMatchFixtureDate,
   getLeaguePlayoffFixtures,
   getSeasonStartYear,
-  getSeasonEndDate,
   getRecordedFixtureResult,
   getRecordedLeagueResults,
   getRecordedContinentalResults,
   normalizeFixtureClubName,
   PLAYOFF_FIXTURES_UPDATED_EVENT,
+  syncEuropeanMatchesThroughDate,
   type FixtureItem,
 } from "../fixtures/fixturesData";
 import { calculateStandings } from "../../../../backend/rustBackend";
@@ -34,14 +34,12 @@ import {
   getDomesticCupRules,
   type CupCompetitionId,
 } from "../../../../competitionLogic/england/rulesLogic";
+import type { CupDrawTeamRosterEntry } from "../cup_draw/cupDrawLogic";
+import type { EuropeanQualificationEntries } from "../../../../competitionLogic/europe/europeanSlotsLogic";
 import {
   CUP_DRAW_UPDATED_EVENT,
   getStoredCupDraw,
 } from "../cup_draw/cupDrawLogic";
-import {
-  calculateEuropeanSlotAllocation,
-  getEuropeanAssociationProfile,
-} from "../../../../competitionLogic/europe/europeanSlotsLogic";
 
 type StandingsSubTab = "league" | "ucl" | "uel" | "uecl" | "cup";
 
@@ -57,6 +55,12 @@ interface StandingsTabProps {
   careerTeams: DatabaseLeagueTeam[];
   careerTeamsLoading: boolean;
   careerTeamsError: string | null;
+  europeanTeamRoster: CupDrawTeamRosterEntry[];
+  europeanQualificationEntries: EuropeanQualificationEntries | null;
+  europeanTeamRosterLoading: boolean;
+  europeanTeamRosterError: string | null;
+  userFixtures: FixtureItem[];
+  isSecondSeason: boolean;
   currentDate?: string;
   team?: {
     country?: string;
@@ -79,24 +83,17 @@ function getCupRules(
       : getDomesticCupRules(cupName, teamCount);
 }
 
-function getCupWinner(
-  cupId: CupCompetitionId,
-  cupName: string,
-  teamCount: number
-): string | undefined {
-  const rules = getCupRules(cupId, cupName, teamCount);
-  const finalRound = rules.rounds[rules.rounds.length - 1]?.round;
-  if (finalRound === undefined) return undefined;
-  return getStoredCupDraw(cupId, finalRound).find(
-    (match) => match.winner
-  )?.winner;
-}
-
 export function StandingsTab({
   saveId,
   careerTeams,
   careerTeamsLoading,
   careerTeamsError,
+  europeanTeamRoster,
+  europeanQualificationEntries,
+  europeanTeamRosterLoading,
+  europeanTeamRosterError,
+  userFixtures,
+  isSecondSeason,
   team,
   currentDate = "2026-07-01",
 }: StandingsTabProps) {
@@ -128,13 +125,16 @@ export function StandingsTab({
       : allLeagueTeamsLoading
         ? null
         : allLeagueTeamsError;
-  const [competitionTeams, setCompetitionTeams] = useState<
-    ContinentalCompetitionTeam[]
-  >([]);
-  const [competitionTeamsLoading, setCompetitionTeamsLoading] = useState(true);
-  const [competitionTeamsError, setCompetitionTeamsError] = useState<
-    string | null
-  >(null);
+  const competitionTeams = useMemo<ContinentalCompetitionTeam[]>(
+    () =>
+      europeanTeamRoster.map((club) => ({
+        club_name: club.club_name,
+        ucl: club.ucl === true,
+        uel: club.uel === true,
+        uecl: club.uecl === true,
+      })),
+    [europeanTeamRoster]
+  );
   const [leagueStandingsVersion, setLeagueStandingsVersion] = useState(0);
   const [leagueRows, setLeagueRows] = useState<StandingRow[]>([]);
   const [leagueCalculationLoading, setLeagueCalculationLoading] =
@@ -212,42 +212,6 @@ export function StandingsTab({
     setSelectedCountry(homeCountry);
     setSelectedLeague(leagueName);
   }, [homeCountry, leagueName]);
-
-  useEffect(() => {
-    let active = true;
-    const api = window.matchdayApi;
-    const loadCompetitionTeams =
-      api?.getContinentalTeams ?? api?.getTeams;
-    if (!loadCompetitionTeams) {
-      const message =
-        "Could not load continental competition teams: the database bridge is unavailable.";
-      console.error(message);
-      setCompetitionTeamsError(message);
-      setCompetitionTeamsLoading(false);
-      return () => {
-        active = false;
-      };
-    }
-
-    loadCompetitionTeams()
-      .then((rows) => {
-        if (active) setCompetitionTeams(rows);
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        console.error("Could not load continental competition teams.", error);
-        setCompetitionTeamsError(
-          "Could not load continental competition teams from the database."
-        );
-      })
-      .finally(() => {
-        if (active) setCompetitionTeamsLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
 
   useEffect(() => {
     const seasonYear = getSeasonStartYear(currentDate);
@@ -432,9 +396,6 @@ export function StandingsTab({
   ]);
   const matchdayOneComplete =
     leagueRows.length > 0 && leagueRows.every((row) => row.played >= 1);
-  const seasonComplete =
-    currentDate >=
-    getSeasonEndDate(getSeasonStartYear(currentDate));
   const promotedClubs = matchdayOneComplete
     ? new Set<string>()
     : new Set(
@@ -458,100 +419,48 @@ export function StandingsTab({
           .map((movement) => movement.club_name)
       );
   const [cupVersion, setCupVersion] = useState(0);
-  const europeanAllocation = useMemo(() => {
-    if (!getEuropeanAssociationProfile(team?.country)) {
-      return { ucl: [], uel: [], uecl: [], stageByClub: {} };
-    }
-
-    const cupNames =
-      team?.cup_competitions
-        ?.split(/[|,]/)
-        .map((cup) => cup.trim())
-        .filter(Boolean) ?? [];
-    const domesticCupName =
-      team?.country === "England"
-        ? "FA Cup"
-        : cupNames.find((cup) => {
-            const normalized = cup.toLowerCase();
-            return (
-              !normalized.includes("fa cup") &&
-              !normalized.includes("carabao") &&
-              !normalized.includes("efl cup") &&
-              !/champions|europa|conference|continental|ucl|uel/i.test(normalized)
-            );
-          }) ?? "Domestic Cup";
-    const teamCount = activeDivision?.teams.length ?? 18;
-    const domesticCupId =
-      team?.country === "England" ? "fa_cup" : "domestic_cup";
-    const domesticCupWinner = getCupWinner(
-      domesticCupId,
-      domesticCupName,
-      teamCount
-    );
-    const leagueCupWinner =
-      team?.country === "England"
-        ? getCupWinner("efl_cup", "Carabao Cup", teamCount)
-        : undefined;
-
-    return calculateEuropeanSlotAllocation({
-      country: team?.country,
-      leagueRows: leagueRows.map((row) => ({ club: row.club, pos: row.pos })),
-      leagueTier: activeDivision?.tier,
-      domesticCupWinner,
-      leagueCupWinner,
-    });
-  }, [
-    activeDivision?.teams.length,
-    activeDivision?.tier,
-    cupVersion,
-    leagueRows,
-    team?.country,
-    team?.cup_competitions,
-  ]);
-  const europeanCompetitionTeams = useMemo(
-    () =>
-      seasonComplete
-        ? leagueRows.map((row) => ({
-            club_name: row.club,
-            ucl: europeanAllocation.ucl.includes(row.club),
-            uel: europeanAllocation.uel.includes(row.club),
-            uecl: europeanAllocation.uecl.includes(row.club),
-          }))
-        : competitionTeams,
-    [competitionTeams, europeanAllocation, leagueRows, seasonComplete]
-  );
+  const europeanCompetitionTeams = competitionTeams;
   useEffect(() => {
     let active = true;
     setContinentalCalculationLoading(true);
     setContinentalCalculationError(null);
     const competitions = ["ucl", "uel", "uecl"] as const;
-    void Promise.all(
-      competitions.map(async (competition) => {
-        const teams = europeanCompetitionTeams
-          .filter((entry) => entry[competition])
-          .map((entry) => entry.club_name);
-        const teamKeys = new Set(
-          teams.map((club) => normalizeFixtureClubName(club))
-        );
-        const rows = await calculateStandings({
-          teams,
-          matches: getRecordedContinentalResults(competition).map(
-            ({ home, away, homeScore, awayScore }) => ({
-              home,
-              away,
-              homeScore,
-              awayScore,
-            })
-          ).filter(
-            (match) =>
-              teamKeys.has(normalizeFixtureClubName(match.home)) &&
-              teamKeys.has(normalizeFixtureClubName(match.away))
-          ),
-          defaultZone: competition,
-        });
-        return [competition, rows] as const;
-      })
-    )
+    const refreshStandings = async () => {
+      await syncEuropeanMatchesThroughDate(
+        currentDate,
+        userClubName ?? "",
+        europeanTeamRoster,
+        userFixtures
+      );
+      return Promise.all(
+        competitions.map(async (competition) => {
+          const teams = europeanCompetitionTeams
+            .filter((entry) => entry[competition])
+            .map((entry) => entry.club_name);
+          const teamKeys = new Set(
+            teams.map((club) => normalizeFixtureClubName(club))
+          );
+          const rows = await calculateStandings({
+            teams,
+            matches: getRecordedContinentalResults(competition)
+              .map(({ home, away, homeScore, awayScore }) => ({
+                home,
+                away,
+                homeScore,
+                awayScore,
+              }))
+              .filter(
+                (match) =>
+                  teamKeys.has(normalizeFixtureClubName(match.home)) &&
+                  teamKeys.has(normalizeFixtureClubName(match.away))
+              ),
+            defaultZone: competition,
+          });
+          return [competition, rows] as const;
+        })
+      );
+    };
+    void refreshStandings()
       .then((rows) => {
         if (active) {
           const nextRows: Record<"ucl" | "uel" | "uecl", StandingRow[]> = {
@@ -578,7 +487,14 @@ export function StandingsTab({
     return () => {
       active = false;
     };
-  }, [europeanCompetitionTeams, leagueStandingsVersion]);
+  }, [
+    currentDate,
+    europeanCompetitionTeams,
+    europeanTeamRoster,
+    leagueStandingsVersion,
+    userClubName,
+    userFixtures,
+  ]);
   const uclRows = continentalRows.ucl;
   const uelRows = continentalRows.uel;
   const ueclRows = continentalRows.uecl;
@@ -816,62 +732,71 @@ export function StandingsTab({
         )}
         {["ucl", "uel", "uecl"].includes(subTab) &&
           (teamsLoading ||
-            competitionTeamsLoading ||
+            europeanTeamRosterLoading ||
             continentalCalculationLoading) && (
             <p className="py-6 text-center text-sm text-ink-muted" role="status">
-              {dict.loadingLeagueTeams ?? "Loading competition teams from database…"}
+              {dict.loadingLeagueTeams ?? "Loading competition teams…"}
             </p>
           )}
         {["ucl", "uel", "uecl"].includes(subTab) &&
           !teamsLoading &&
-          !competitionTeamsLoading &&
+          !europeanTeamRosterLoading &&
           (teamsError ||
-            competitionTeamsError ||
+            europeanTeamRosterError ||
             continentalCalculationError) && (
             <p className="py-6 text-center text-sm text-red-300" role="alert">
               {teamsError ??
-                competitionTeamsError ??
+                europeanTeamRosterError ??
                 continentalCalculationError}
             </p>
           )}
         {subTab === "ucl" &&
           !teamsLoading &&
-          !competitionTeamsLoading &&
+          !europeanTeamRosterLoading &&
           !continentalCalculationLoading &&
           !teamsError &&
-          !competitionTeamsError && (
+          !europeanTeamRosterError &&
+          !continentalCalculationError && (
             <ContinentalStandingsPage
-              key={subTab}
+              key={`${subTab}-${getSeasonStartYear(currentDate)}`}
               competition="ucl"
               rows={uclRows}
+              europeanQualificationEntries={europeanQualificationEntries}
+              showQualificationGrid={isSecondSeason}
               userClubName={userClubName}
               currentDate={currentDate}
             />
           )}
         {subTab === "uel" &&
           !teamsLoading &&
-          !competitionTeamsLoading &&
+          !europeanTeamRosterLoading &&
           !continentalCalculationLoading &&
           !teamsError &&
-          !competitionTeamsError && (
+          !europeanTeamRosterError &&
+          !continentalCalculationError && (
             <ContinentalStandingsPage
-              key={subTab}
+              key={`${subTab}-${getSeasonStartYear(currentDate)}`}
               competition="uel"
               rows={uelRows}
+              europeanQualificationEntries={europeanQualificationEntries}
+              showQualificationGrid={isSecondSeason}
               userClubName={userClubName}
               currentDate={currentDate}
             />
           )}
         {subTab === "uecl" &&
           !teamsLoading &&
-          !competitionTeamsLoading &&
+          !europeanTeamRosterLoading &&
           !continentalCalculationLoading &&
           !teamsError &&
-          !competitionTeamsError && (
+          !europeanTeamRosterError &&
+          !continentalCalculationError && (
             <ContinentalStandingsPage
-              key={subTab}
+              key={`${subTab}-${getSeasonStartYear(currentDate)}`}
               competition="uecl"
               rows={ueclRows}
+              europeanQualificationEntries={europeanQualificationEntries}
+              showQualificationGrid={isSecondSeason}
               userClubName={userClubName}
               currentDate={currentDate}
             />

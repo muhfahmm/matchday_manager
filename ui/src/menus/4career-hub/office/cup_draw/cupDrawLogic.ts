@@ -36,6 +36,7 @@ export interface CupDrawMatch {
   secondLegScore?: string;
   secondLegPenalties?: { home: number; away: number };
   isBye?: boolean;
+  fallbackReason?: string;
 }
 
 export interface CupDrawInput {
@@ -47,6 +48,7 @@ export interface CupDrawInput {
   countryMap?: Record<string, string>;
   byeTeams?: string[];
   northClubNames?: string[];
+  seedByClub?: Record<string, number>;
 }
 
 export interface CupDrawCalendarEvent {
@@ -558,7 +560,7 @@ export function getCupRoundDrawOptions(
   teamRoster: CupDrawTeamRosterEntry[]
 ): Pick<
   CupDrawInput,
-  "byeTeams" | "cityMap" | "countryMap" | "northClubNames"
+  "byeTeams" | "cityMap" | "countryMap" | "northClubNames" | "seedByClub"
 > {
   const tierSixTeams = teamRoster
     .filter(
@@ -610,6 +612,25 @@ export function getCupRoundDrawOptions(
   const countryMap = Object.fromEntries(
     countryMapSource.map((team) => [team.club_name, team.country])
   );
+  const europeanQualificationSeedByClub =
+    competitionId === "ucl_qualifying"
+      ? Object.fromEntries(
+          teamRoster
+            .filter(
+              (team) =>
+                SINGLE_DIVISION_COUNTRIES.has(team.country) &&
+                team.tier === 1 &&
+                Boolean(team.club_name)
+            )
+            .sort(
+              (first, second) =>
+                second.ovr - first.ovr ||
+                first.country.localeCompare(second.country) ||
+                first.club_name.localeCompare(second.club_name)
+            )
+            .map((team, index) => [team.club_name, index + 1])
+        )
+      : undefined;
   const northClubNames = teamRoster
     .filter(
       (team) =>
@@ -618,7 +639,13 @@ export function getCupRoundDrawOptions(
     )
     .map((team) => team.club_name);
 
-  return { byeTeams, cityMap, countryMap, northClubNames };
+  return {
+    byeTeams,
+    cityMap,
+    countryMap,
+    northClubNames,
+    seedByClub: europeanQualificationSeedByClub,
+  };
 }
 
 export function performCupDraw(
@@ -630,7 +657,12 @@ export function performCupDraw(
     event.roundNumber,
     teamRoster
   );
-  if (participants.length < 2) return null;
+  if (
+    participants.length < 2 &&
+    !(event.competitionId === "ucl_qualifying" && participants.length === 1)
+  ) {
+    return null;
+  }
 
   const drawn = drawCupRound({
     competitionId: event.competitionId,
@@ -1158,32 +1190,48 @@ export function drawCupRound(input: CupDrawInput): CupDrawMatch[] {
   }
 
   if (competitionId === "ucl_qualifying") {
+    const seedRank = (club: string) =>
+      input.seedByClub?.[club] ?? participants.indexOf(club) + 1;
+    const rankOneCount =
+      roundNumber === 1 ? Math.ceil(participants.length / 2) : 0;
+    const firstRoundTopSeeds =
+      roundNumber === 1 ? participants.slice(0, rankOneCount) : [];
+    const byeClub =
+      participants.length % 2 === 1
+        ? [...(roundNumber === 1 ? firstRoundTopSeeds : participants)].sort(
+            (first, second) =>
+              seedRank(first) - seedRank(second) ||
+              first.localeCompare(second)
+          )[0]
+        : undefined;
+    const byeReason = byeClub
+      ? `Odd UEFA qualifying pool (${participants.length} clubs): highest-seeded club ${byeClub} advances with an explicit bye.`
+      : undefined;
     const rankOne =
       roundNumber === 1
         ? seededShuffle(
-            participants.slice(0, participants.length / 2),
+            firstRoundTopSeeds.filter((club) => club !== byeClub),
             baseSeed + 7
           )
         : [];
     const rankTwo =
       roundNumber === 1
         ? seededShuffle(
-            participants.slice(participants.length / 2),
+            participants
+              .slice(rankOneCount)
+              .filter((club) => club !== byeClub),
             baseSeed + 29
           )
         : [];
     const allPairCandidates =
       roundNumber === 1
         ? rankOne
-        : seededShuffle(participants, baseSeed + 7);
-    const byeClub =
-      roundNumber > 1 && allPairCandidates.length % 2 === 1
-        ? allPairCandidates[allPairCandidates.length - 1]
-        : undefined;
+        : seededShuffle(
+            participants.filter((club) => club !== byeClub),
+            baseSeed + 7
+          );
     const pairCandidates =
-      byeClub
-        ? allPairCandidates.filter((club) => club !== byeClub)
-        : allPairCandidates;
+      allPairCandidates;
     const usedRankTwo = new Set<number>();
     const pairs: Array<[string, string]> = [];
 
@@ -1264,19 +1312,6 @@ export function drawCupRound(input: CupDrawInput): CupDrawMatch[] {
       });
     });
     const paired = new Set(pairs.flat());
-    for (const club of pairCandidates) {
-      if (paired.has(club)) continue;
-      matches.push({
-        id: `${competitionId}-r${roundNumber}-bye-${matches.length}`,
-        roundNumber,
-        home: club,
-        away: "BYE",
-        zone: "Open",
-        neutralVenue: false,
-        winner: club,
-        isBye: true,
-      });
-    }
     if (byeClub) {
       matches.push({
         id: `${competitionId}-r${roundNumber}-bye-${matches.length}`,
@@ -1287,8 +1322,27 @@ export function drawCupRound(input: CupDrawInput): CupDrawMatch[] {
         neutralVenue: false,
         winner: byeClub,
         isBye: true,
+        fallbackReason: byeReason,
       });
     }
+    for (const club of pairCandidates) {
+      if (paired.has(club)) continue;
+      const fallbackReason =
+        `${club} received an explicit bye because no valid cross-country pairing was available.`;
+      console.warn(fallbackReason);
+      matches.push({
+        id: `${competitionId}-r${roundNumber}-bye-${matches.length}`,
+        roundNumber,
+        home: club,
+        away: "BYE",
+        zone: "Open",
+        neutralVenue: false,
+        winner: club,
+        isBye: true,
+        fallbackReason,
+      });
+    }
+    if (byeReason) console.warn(byeReason);
   } else if (competitionId === "domestic_cup") {
     const shuffled = seededShuffle(teamsToDraw, baseSeed + 7);
     for (let i = 0; i + 1 < shuffled.length; i += 2) {

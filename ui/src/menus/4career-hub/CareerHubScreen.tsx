@@ -48,6 +48,17 @@ import {
   type EuropeanKnockoutDrawRound,
 } from "../../competitionLogic/europe/europeanScheduleLogic";
 import {
+  deduplicateEuropeanQualificationEntries,
+  calculateEuropeanQualificationEntries,
+  calculateEuropeanSlotAllocation,
+  getEuropeanAssociationProfile,
+  buildEuropeanQualificationEntriesFromRoster,
+  normalizeEuropeanQualificationStages,
+  deduplicateEuropeanLeaguePhaseRoster,
+  validateEuropeanLeaguePhaseRoster,
+  type EuropeanQualificationEntries,
+} from "../../competitionLogic/europe/europeanSlotsLogic";
+import {
   CONTINENTAL_PLAYOFF_DRAW_UPDATED_EVENT,
   getStoredContinentalPlayoffDraw,
 } from "./office/standings/continentalPlayoffBracketLogic";
@@ -143,6 +154,303 @@ function findCareerClub(teams: TeamOption[], clubId: string) {
   );
 }
 
+interface EuropeanQualificationSnapshot {
+  ucl: string[];
+  uel: string[];
+  uecl: string[];
+  entries?: EuropeanQualificationEntries;
+}
+
+const EUROPEAN_LEAGUE_PHASE_TEAM_COUNT = 36;
+
+function getEuropeanQualificationStorageKey(
+  saveId: string,
+  seasonYear: number
+): string {
+  return `matchday_european_qualification:${saveId}:${seasonYear}`;
+}
+
+function normalizeCurrentEuropeanRoster(
+  roster: CupDrawTeamRosterEntry[]
+): CupDrawTeamRosterEntry[] {
+  const englishPlaces: EuropeanQualificationSnapshot = {
+    ucl: roster
+      .filter((club) => club.country === "England" && club.ucl)
+      .map((club) => club.club_name),
+    uel: roster
+      .filter((club) => club.country === "England" && club.uel)
+      .map((club) => club.club_name),
+    uecl: roster
+      .filter((club) => club.country === "England" && club.uecl)
+      .map((club) => club.club_name),
+  };
+  return buildNextEuropeanRoster(roster, englishPlaces);
+}
+
+function applySavedEuropeanQualifications(
+  roster: CupDrawTeamRosterEntry[],
+  saveId: string,
+  seasonYear: number
+): {
+  roster: CupDrawTeamRosterEntry[];
+  entries: EuropeanQualificationEntries | null;
+} {
+  try {
+    const storageKey = getEuropeanQualificationStorageKey(saveId, seasonYear);
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) {
+      const normalizedRoster = normalizeCurrentEuropeanRoster(roster);
+      const entries =
+        buildEuropeanQualificationEntriesFromRoster(normalizedRoster);
+      saveEuropeanQualifications(saveId, seasonYear, {
+        ucl: normalizedRoster
+          .filter((club) => club.ucl)
+          .map((club) => club.club_name),
+        uel: normalizedRoster
+          .filter((club) => club.uel)
+          .map((club) => club.club_name),
+        uecl: normalizedRoster
+          .filter((club) => club.uecl)
+          .map((club) => club.club_name),
+        entries,
+      });
+      return {
+        roster: normalizedRoster,
+        entries,
+      };
+    }
+
+    const qualification = JSON.parse(raw) as EuropeanQualificationSnapshot;
+    const validClubList = (clubs: unknown) =>
+      Array.isArray(clubs) &&
+      clubs.every((club) => typeof club === "string");
+    const validEntries = (entries: unknown): entries is EuropeanQualificationEntries =>
+      Boolean(
+        entries &&
+          typeof entries === "object" &&
+          (["ucl", "uel", "uecl"] as const).every((competition) => {
+            const rows = (entries as EuropeanQualificationEntries)[competition];
+            return (
+              Array.isArray(rows) &&
+              rows.every(
+                (entry) =>
+                  typeof entry.country === "string" &&
+                  typeof entry.club === "string" &&
+                  Number.isInteger(entry.position) &&
+                  ["league_phase", "playoff", "qualifying"].includes(
+                    entry.stage
+                  )
+              )
+            );
+          })
+      );
+    if (
+      !validClubList(qualification.ucl) ||
+      !validClubList(qualification.uel) ||
+      !validClubList(qualification.uecl) ||
+      (qualification.entries !== undefined &&
+        !validEntries(qualification.entries))
+    ) {
+      throw new Error("Saved European qualification data is invalid.");
+    }
+
+    const qualifiedClubs = {
+      ucl: new Set(qualification.ucl.map(normalizeFixtureClubName)),
+      uel: new Set(qualification.uel.map(normalizeFixtureClubName)),
+      uecl: new Set(qualification.uecl.map(normalizeFixtureClubName)),
+    };
+    const entries = qualification.entries
+      ? normalizeEuropeanQualificationStages(qualification.entries)
+      : null;
+    const qualifiedRoster = roster.map((club) => ({
+      ...club,
+      ucl: qualifiedClubs.ucl.has(
+        normalizeFixtureClubName(club.club_name)
+      ),
+      uel: qualifiedClubs.uel.has(
+        normalizeFixtureClubName(club.club_name)
+      ),
+      uecl: qualifiedClubs.uecl.has(
+        normalizeFixtureClubName(club.club_name)
+      ),
+    }));
+    const normalizedRoster = normalizeCurrentEuropeanRoster(qualifiedRoster);
+    const savedEntries =
+      entries &&
+      (entries.ucl.length > 0 ||
+        entries.uel.length > 0 ||
+        entries.uecl.length > 0)
+        ? entries
+        : buildEuropeanQualificationEntriesFromRoster(normalizedRoster);
+    const normalizedQualification: EuropeanQualificationSnapshot = {
+      ...qualification,
+      ucl: normalizedRoster
+        .filter((club) => club.ucl)
+        .map((club) => club.club_name),
+      uel: normalizedRoster
+        .filter((club) => club.uel)
+        .map((club) => club.club_name),
+      uecl: normalizedRoster
+        .filter((club) => club.uecl)
+        .map((club) => club.club_name),
+      entries: savedEntries,
+    };
+    if (
+      JSON.stringify(normalizedQualification) !== JSON.stringify(qualification)
+    ) {
+      try {
+        localStorage.setItem(
+          storageKey,
+          JSON.stringify(normalizedQualification)
+        );
+      } catch (error) {
+        console.error("Could not update saved qualification roster.", error);
+      }
+    }
+    return {
+      roster: normalizedRoster,
+      entries: savedEntries,
+    };
+  } catch (error) {
+    console.error("Could not load saved European qualifications.", error);
+    throw error;
+  }
+}
+
+function buildNextEuropeanRoster(
+  roster: CupDrawTeamRosterEntry[],
+  englishPlaces: EuropeanQualificationSnapshot
+): CupDrawTeamRosterEntry[] {
+  const qualifiedClubs = {
+    ucl: new Set(englishPlaces.ucl.map(normalizeFixtureClubName)),
+    uel: new Set(englishPlaces.uel.map(normalizeFixtureClubName)),
+    uecl: new Set(englishPlaces.uecl.map(normalizeFixtureClubName)),
+  };
+  const nextRoster = roster.map((club) =>
+    club.country === "England"
+      ? {
+          ...club,
+          ucl: qualifiedClubs.ucl.has(
+            normalizeFixtureClubName(club.club_name)
+          ),
+          uel: qualifiedClubs.uel.has(
+            normalizeFixtureClubName(club.club_name)
+          ),
+          uecl: qualifiedClubs.uecl.has(
+            normalizeFixtureClubName(club.club_name)
+          ),
+        }
+      : { ...club }
+  );
+
+  const deduplicatedRoster = deduplicateEuropeanLeaguePhaseRoster(nextRoster);
+
+  for (const competition of ["ucl", "uel", "uecl"] as const) {
+    const usedClubNames = new Set(
+      deduplicatedRoster
+        .filter((club) => club[competition])
+        .map((club) => normalizeFixtureClubName(club.club_name))
+    );
+    const candidates = deduplicatedRoster
+      .filter(
+        (club) =>
+          club.country !== "England" &&
+          club.tier === 1 &&
+          getEuropeanAssociationProfile(club.country) !== undefined &&
+          !club.ucl &&
+          !club.uel &&
+          !club.uecl
+      )
+      .sort(
+        (first, second) =>
+          (getEuropeanAssociationProfile(first.country)?.coefficientRank ??
+            Number.MAX_SAFE_INTEGER) -
+            (getEuropeanAssociationProfile(second.country)?.coefficientRank ??
+              Number.MAX_SAFE_INTEGER) ||
+          second.ovr - first.ovr ||
+          first.country.localeCompare(second.country) ||
+          first.club_name.localeCompare(second.club_name)
+      );
+
+    if (usedClubNames.size > EUROPEAN_LEAGUE_PHASE_TEAM_COUNT) {
+      throw new Error(
+        `${competition.toUpperCase()} has ${usedClubNames.size} assigned clubs before qualification; expected at most ${EUROPEAN_LEAGUE_PHASE_TEAM_COUNT}.`
+      );
+    }
+    let remaining = EUROPEAN_LEAGUE_PHASE_TEAM_COUNT - usedClubNames.size;
+    for (const candidate of candidates) {
+      if (remaining <= 0) break;
+      const clubName = normalizeFixtureClubName(candidate.club_name);
+      if (usedClubNames.has(clubName)) continue;
+      candidate[competition] = true;
+      usedClubNames.add(clubName);
+      remaining -= 1;
+    }
+    if (remaining > 0) {
+      throw new Error(
+        `Could not fill all ${EUROPEAN_LEAGUE_PHASE_TEAM_COUNT} ${competition.toUpperCase()} league-phase places.`
+      );
+    }
+  }
+
+  const capacity = validateEuropeanLeaguePhaseRoster(
+    deduplicatedRoster,
+    EUROPEAN_LEAGUE_PHASE_TEAM_COUNT
+  );
+  if (!capacity.valid) {
+    throw new Error(
+      `European league-phase roster is invalid (UCL ${capacity.counts.ucl}, UEL ${capacity.counts.uel}, UECL ${capacity.counts.uecl}; expected ${EUROPEAN_LEAGUE_PHASE_TEAM_COUNT} unique clubs per competition and one competition per club).`
+    );
+  }
+
+  return deduplicatedRoster;
+}
+
+function buildEuropeanQualificationEntries(
+  leagueTables: Array<{
+    country: string;
+    rows: Array<{ club: string; pos: number }>;
+  }>
+): EuropeanQualificationEntries {
+  const entries: EuropeanQualificationEntries = {
+    ucl: [],
+    uel: [],
+    uecl: [],
+  };
+  for (const table of leagueTables) {
+    if (!getEuropeanAssociationProfile(table.country)) {
+      throw new Error(
+        `No European qualification rules are configured for ${table.country}.`
+      );
+    }
+    const allocation = calculateEuropeanQualificationEntries(
+      table.country,
+      table.rows
+    );
+    for (const competition of ["ucl", "uel", "uecl"] as const) {
+      entries[competition].push(...allocation[competition]);
+    }
+  }
+
+  return deduplicateEuropeanQualificationEntries(entries);
+}
+
+function saveEuropeanQualifications(
+  saveId: string,
+  seasonYear: number,
+  qualification: EuropeanQualificationSnapshot
+): void {
+  try {
+    localStorage.setItem(
+      getEuropeanQualificationStorageKey(saveId, seasonYear),
+      JSON.stringify(qualification)
+    );
+  } catch (error) {
+    console.error("Could not save European qualifications.", error);
+    throw new Error("Could not save next season's European qualification places.");
+  }
+}
+
 export function CareerHubScreen({
   team,
   startDate,
@@ -165,6 +473,13 @@ export function CareerHubScreen({
   const [europeanTeamRoster, setEuropeanTeamRoster] = useState<
     CupDrawTeamRosterEntry[]
   >([]);
+  const [europeanQualificationEntries, setEuropeanQualificationEntries] =
+    useState<EuropeanQualificationEntries | null>(null);
+  const [europeanTeamRosterLoading, setEuropeanTeamRosterLoading] =
+    useState(true);
+  const [europeanTeamRosterError, setEuropeanTeamRosterError] = useState<
+    string | null
+  >(null);
   const [drawRevision, setDrawRevision] = useState(0);
   const [standingsRevision, setStandingsRevision] = useState(0);
   const [seasonTransitionError, setSeasonTransitionError] = useState<string | null>(null);
@@ -276,10 +591,13 @@ export function CareerHubScreen({
       });
 
     if (api.getTeams) {
+      setEuropeanTeamRosterLoading(true);
+      setEuropeanTeamRosterError(null);
       api.getTeams()
         .then((rows) => {
           if (!active) return;
-          setEuropeanTeamRoster(
+          setEuropeanTeamRosterError(null);
+          const savedQualifications = applySavedEuropeanQualifications(
             rows
               .filter(
                 (row) =>
@@ -297,29 +615,54 @@ export function CareerHubScreen({
                 ucl: row.ucl,
                 uel: row.uel,
                 uecl: row.uecl,
-              }))
+              })),
+            saveId,
+            getSeasonStartYear(startDate || "2026-07-01")
           );
+          setEuropeanTeamRoster(savedQualifications.roster);
+          setEuropeanQualificationEntries(savedQualifications.entries);
         })
         .catch((error: unknown) => {
+          if (!active) return;
           console.error("Could not load European qualification roster.", error);
+          setEuropeanTeamRosterError(
+            error instanceof Error
+              ? error.message
+              : "Could not load European competition teams."
+          );
+        })
+        .finally(() => {
+          if (active) setEuropeanTeamRosterLoading(false);
         });
+    } else {
+      setEuropeanTeamRosterError(
+        "Could not load European competition teams: the database bridge is unavailable."
+      );
+      setEuropeanTeamRosterLoading(false);
     }
 
     return () => {
       active = false;
     };
-  }, [saveId, team.id, team.club_name]);
+  }, [saveId, startDate, team.id, team.club_name]);
 
   const currentLeagueTeams =
     leagueTeams.length > 0 ? leagueTeams : undefined;
+  const userEuropeanEntry = europeanTeamRoster.find(
+    (club) =>
+      normalizeFixtureClubName(club.club_name) ===
+      normalizeFixtureClubName(careerTeam.club_name)
+  );
   const backgroundLeagueRosters = useMemo<BackgroundLeagueRoster[]>(() => {
     const divisions = new Map<
       string,
-      { country: string; leagueName: string; teams: Set<string> }
+      { country: string; leagueName: string; tier: number; teams: Set<string> }
     >();
     const careerCountries = new Set(careerTeams.map((club) => club.country));
     const addClub = (
-      club: Pick<TeamOption, "country" | "league" | "club_name">
+      club: Pick<TeamOption, "country" | "league" | "club_name"> & {
+        tier?: number;
+      }
     ) => {
       if (!club.country || !club.league || !club.club_name) return;
       const key = JSON.stringify([club.country, club.league]);
@@ -328,19 +671,22 @@ export function CareerHubScreen({
         division = {
           country: club.country,
           leagueName: club.league,
+          tier: club.tier ?? 1,
           teams: new Set<string>(),
         };
         divisions.set(key, division);
       }
+      division.tier = Math.min(division.tier, club.tier ?? 1);
       division.teams.add(club.club_name);
     };
     for (const club of europeanTeamRoster) {
       if (!careerCountries.has(club.country)) addClub(club);
     }
     for (const club of careerTeams) addClub(club);
-    return Array.from(divisions.values(), ({ country, leagueName, teams }) => ({
+    return Array.from(divisions.values(), ({ country, leagueName, tier, teams }) => ({
       country,
       leagueName,
+      tier,
       teams: Array.from(teams),
     }));
   }, [careerTeams, europeanTeamRoster]);
@@ -361,9 +707,9 @@ export function CareerHubScreen({
           currentLeagueTeams,
           seasonYear,
           {
-            ucl: careerTeam.ucl,
-            uel: careerTeam.uel,
-            uecl: careerTeam.uecl,
+            ucl: userEuropeanEntry?.ucl,
+            uel: userEuropeanEntry?.uel,
+            uecl: userEuropeanEntry?.uecl,
           },
           europeanTeamRoster
         )
@@ -375,9 +721,9 @@ export function CareerHubScreen({
       careerTeam.stadium_name,
       currentLeagueTeams,
       seasonYear,
-      careerTeam.ucl,
-      careerTeam.uel,
-      careerTeam.uecl,
+      userEuropeanEntry?.ucl,
+      userEuropeanEntry?.uel,
+      userEuropeanEntry?.uecl,
       europeanTeamRoster,
       drawRevision,
       userResultsVersion,
@@ -625,7 +971,6 @@ export function CareerHubScreen({
       ),
       [
         careerTeam.cup_competitions,
-        careerTeam.ucl,
         isSecondSeason,
         isUclQualificationParticipant,
         currentDate,
@@ -655,9 +1000,7 @@ export function CareerHubScreen({
     );
     const season = getSeasonStartYear(currentDate);
     return (["ucl", "uel", "uecl"] as const).find((competition) => {
-      const isParticipant =
-        careerTeam[competition] === true ||
-        userEuropeanEntry?.[competition] === true;
+      const isParticipant = userEuropeanEntry?.[competition] === true;
       if (!isParticipant) return false;
       const date = getEuropeanPlayoffDrawDate(competition, season);
       return Boolean(
@@ -687,9 +1030,7 @@ export function CareerHubScreen({
       "semi_final",
     ] as const;
     for (const competition of ["ucl", "uel", "uecl"] as const) {
-      const isParticipant =
-        careerTeam[competition] === true ||
-        userEuropeanEntry?.[competition] === true;
+      const isParticipant = userEuropeanEntry?.[competition] === true;
       if (!isParticipant) continue;
       for (const round of rounds) {
         const drawDate = getEuropeanKnockoutDrawDate(
@@ -1045,6 +1386,83 @@ export function CareerHubScreen({
         standingsPayload.push({ league: rule.id, rows: finalTable });
       }
 
+      const premierLeagueTable = finalTables.premier_league;
+      if (!premierLeagueTable || premierLeagueTable.length === 0) {
+        throw new Error(
+          "The Premier League final table is unavailable for European qualification."
+        );
+      }
+      const internationalQualificationTables = backgroundLeagueRosters
+        .filter(
+          (division) => division.tier === 1 && division.country !== "England"
+        )
+        .map((division) => {
+          const rows = getLeagueStandings(
+            division.teams,
+            division.leagueName,
+            undefined,
+            false,
+            true,
+            division.country
+          );
+          const expectedMatches = (division.teams.length - 1) * 2;
+          const incompleteRows = rows.filter(
+            (row) => row.played < expectedMatches
+          );
+          if (
+            rows.length !== division.teams.length ||
+            incompleteRows.length > 0
+          ) {
+            throw new Error(
+              `${division.country} ${division.leagueName} has incomplete final standings.`
+            );
+          }
+          return {
+            country: division.country,
+            rows: rows.map(({ club, pos }) => ({ club, pos })),
+          };
+        });
+      const nextEuropeanQualificationEntries =
+        buildEuropeanQualificationEntries([
+          {
+            country: "England",
+            rows: premierLeagueTable.map((row) => ({
+              club: row.club,
+              pos: row.position,
+            })),
+          },
+          ...internationalQualificationTables,
+        ]);
+      const englishAllocation = calculateEuropeanSlotAllocation({
+        country: "England",
+        leagueTier: 1,
+        leagueRows: premierLeagueTable.map((row) => ({
+          club: row.club,
+          pos: row.position,
+        })),
+      });
+      const nextEuropeanRoster = buildNextEuropeanRoster(
+        europeanTeamRoster,
+        englishAllocation
+      );
+      const nextSeasonQualifications: EuropeanQualificationSnapshot = {
+        ucl: nextEuropeanRoster
+          .filter((club) => club.ucl)
+          .map((club) => club.club_name),
+        uel: nextEuropeanRoster
+          .filter((club) => club.uel)
+          .map((club) => club.club_name),
+        uecl: nextEuropeanRoster
+          .filter((club) => club.uecl)
+          .map((club) => club.club_name),
+        entries: nextEuropeanQualificationEntries,
+      };
+      saveEuropeanQualifications(
+        saveId,
+        seasonYear + 1,
+        nextSeasonQualifications
+      );
+
       const activePlayoffRule = rules.find(
         (rule) => rule.name === careerTeam.league
       );
@@ -1116,6 +1534,8 @@ export function CareerHubScreen({
       resetCareerMatchData();
       setCareerTeams(updatedTeams);
       setCareerTeam(selectedTeam);
+      setEuropeanTeamRoster(nextEuropeanRoster);
+      setEuropeanQualificationEntries(nextEuropeanQualificationEntries);
       setCupTeamRoster(
         updatedTeams
           .filter(
@@ -1177,7 +1597,7 @@ export function CareerHubScreen({
 
   useEffect(() => {
     return () => {
-      resetCareerMatchData();
+      resetCareerMatchData({ preserveDraws: true });
     };
   }, []);
 
@@ -1373,6 +1793,10 @@ export function CareerHubScreen({
               backgroundLeagueRosters={backgroundLeagueRosters}
               cupTeamRoster={cupTeamRoster}
               europeanTeamRoster={europeanTeamRoster}
+              europeanQualificationEntries={europeanQualificationEntries}
+              europeanTeamRosterLoading={europeanTeamRosterLoading}
+              europeanTeamRosterError={europeanTeamRosterError}
+              seasonFixtures={seasonFixtures}
               isSecondSeason={isSecondSeason}
               currentDate={currentDate}
               endOfSeasonDate={endOfSeasonDate}

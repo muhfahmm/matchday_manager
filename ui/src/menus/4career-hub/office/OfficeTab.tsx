@@ -9,7 +9,11 @@ import type {
   CupDrawTeamRosterEntry,
   CupScheduleSelection,
 } from "./cup_draw/cupDrawLogic";
-import type { BackgroundLeagueRoster } from "./fixtures/fixturesData";
+import type {
+  BackgroundLeagueRoster,
+  FixtureItem,
+} from "./fixtures/fixturesData";
+import type { EuropeanQualificationEntries } from "../../../competitionLogic/europe/europeanSlotsLogic";
 import { BackButton, HubGrid } from "../shared/HubCards";
 import { ObjectivesView } from "./objectives/ObjectivesView";
 import { StandingsTab } from "./standings/StandingsTab";
@@ -59,6 +63,10 @@ interface OfficeTabProps {
   backgroundLeagueRosters: BackgroundLeagueRoster[];
   cupTeamRoster: CupDrawTeamRosterEntry[];
   europeanTeamRoster: CupDrawTeamRosterEntry[];
+  europeanQualificationEntries: EuropeanQualificationEntries | null;
+  europeanTeamRosterLoading: boolean;
+  europeanTeamRosterError: string | null;
+  seasonFixtures: FixtureItem[];
   isSecondSeason: boolean;
   currentDate?: string;
   endOfSeasonDate?: string;
@@ -94,6 +102,10 @@ export function OfficeTab({
   backgroundLeagueRosters,
   cupTeamRoster,
   europeanTeamRoster,
+  europeanQualificationEntries,
+  europeanTeamRosterLoading,
+  europeanTeamRosterError,
+  seasonFixtures,
   isSecondSeason,
   currentDate,
   endOfSeasonDate,
@@ -163,8 +175,14 @@ export function OfficeTab({
             careerTeams={careerTeams}
             careerTeamsLoading={careerTeamsLoading}
             careerTeamsError={careerTeamsError}
+            europeanTeamRoster={europeanTeamRoster}
+            europeanQualificationEntries={europeanQualificationEntries}
+            europeanTeamRosterLoading={europeanTeamRosterLoading}
+            europeanTeamRosterError={europeanTeamRosterError}
+            userFixtures={seasonFixtures}
             team={team}
             currentDate={currentDate}
+            isSecondSeason={isSecondSeason}
             saveId={saveId}
           />
         )}

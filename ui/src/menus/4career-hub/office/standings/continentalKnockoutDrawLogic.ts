@@ -38,9 +38,21 @@ export function getEuropeanKnockoutFixtureId(
   return `fix-euro-knockout-${competition}-${seasonYear}-${round}-${tieId}-leg${leg}`;
 }
 
+export function getEuropeanFinalFixtureId(
+  competition: EuropeanCompetitionId,
+  seasonYear: number
+): string {
+  return `fix-euro-final-${competition}-${seasonYear}`;
+}
+
 function getStoredDraws(): Record<string, ContinentalKnockoutDraw> {
   try {
-    const stored = sessionStorage.getItem(KNOCKOUT_DRAWS_STORAGE_KEY);
+    const persistentDraws = localStorage.getItem(KNOCKOUT_DRAWS_STORAGE_KEY);
+    const stored =
+      persistentDraws ?? sessionStorage.getItem(KNOCKOUT_DRAWS_STORAGE_KEY);
+    if (!persistentDraws && stored) {
+      localStorage.setItem(KNOCKOUT_DRAWS_STORAGE_KEY, stored);
+    }
     return stored
       ? (JSON.parse(stored) as Record<string, ContinentalKnockoutDraw>)
       : {};
@@ -150,7 +162,7 @@ export function performContinentalRoundOf16Draw(
   const draws = getStoredDraws();
   draws[drawStorageId(competition, seasonYear, "round_of_16")] = draw;
   try {
-    sessionStorage.setItem(KNOCKOUT_DRAWS_STORAGE_KEY, JSON.stringify(draws));
+    localStorage.setItem(KNOCKOUT_DRAWS_STORAGE_KEY, JSON.stringify(draws));
   } catch (error) {
     console.error("Could not save continental Round of 16 draw.", error);
     throw new Error("Could not save continental Round of 16 draw.");
@@ -210,7 +222,7 @@ export function performContinentalKnockoutDraw(
   const draws = getStoredDraws();
   draws[drawStorageId(competition, seasonYear, round)] = draw;
   try {
-    sessionStorage.setItem(KNOCKOUT_DRAWS_STORAGE_KEY, JSON.stringify(draws));
+    localStorage.setItem(KNOCKOUT_DRAWS_STORAGE_KEY, JSON.stringify(draws));
   } catch (error) {
     console.error(`Could not save continental ${round} draw.`, error);
     throw new Error(`Could not save continental ${round} draw.`);
@@ -221,6 +233,7 @@ export function performContinentalKnockoutDraw(
 
 export function resetContinentalKnockoutDraws(): void {
   try {
+    localStorage.removeItem(KNOCKOUT_DRAWS_STORAGE_KEY);
     sessionStorage.removeItem(KNOCKOUT_DRAWS_STORAGE_KEY);
   } catch (error) {
     console.error("Could not reset continental knockout draws.", error);

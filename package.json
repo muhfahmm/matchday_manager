@@ -7,7 +7,9 @@
     "tauri": "tauri",
     "electron": "npm run electron:dev",
     "electron:dev": "concurrently -k \"npm --prefix ui run dev\" \"wait-on http://localhost:5173 && electron .\"",
-    "electron:start": "electron ."
+    "electron:start": "electron .",
+    "build": "npm --prefix ui run build",
+    "test:europe": "npm --prefix ui run test:europe"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.5.0",

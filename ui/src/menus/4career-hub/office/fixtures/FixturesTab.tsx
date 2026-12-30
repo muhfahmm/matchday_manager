@@ -131,14 +131,16 @@ export function FixturesTab({
     fixture: FixtureItem;
   } | null>(null);
   const userClubName = team?.club_name ?? team?.name ?? "Man City";
+  const userEuropeanEntry = europeanTeamRoster.find(
+    (club) =>
+      normalizeFixtureClubName(club.club_name) ===
+      normalizeFixtureClubName(userClubName)
+  );
   const calendarScope = JSON.stringify([
     userClubName,
     team?.league,
     team?.cup_competitions,
     team?.stadium_name,
-    team?.ucl,
-    team?.uel,
-    team?.uecl,
     getSeasonStartYear(currentDate),
     leagueTeams,
     europeanTeamRoster,
@@ -154,9 +156,9 @@ export function FixturesTab({
         leagueTeams,
         getSeasonStartYear(currentDate),
         {
-          ucl: team?.ucl,
-          uel: team?.uel,
-          uecl: team?.uecl,
+          ucl: userEuropeanEntry?.ucl,
+          uel: userEuropeanEntry?.uel,
+          uecl: userEuropeanEntry?.uecl,
         },
         europeanTeamRoster
       ),
@@ -165,9 +167,9 @@ export function FixturesTab({
       team?.league,
       team?.cup_competitions,
       team?.stadium_name,
-      team?.ucl,
-      team?.uel,
-      team?.uecl,
+      userEuropeanEntry?.ucl,
+      userEuropeanEntry?.uel,
+      userEuropeanEntry?.uecl,
       europeanTeamRoster,
       leagueTeams,
       currentDate,
@@ -177,15 +179,8 @@ export function FixturesTab({
   );
   const europeanPlayoffDrawEvents = useMemo(
     () => {
-      const userEuropeanEntry = europeanTeamRoster.find(
-        (club) =>
-          normalizeFixtureClubName(club.club_name) ===
-          normalizeFixtureClubName(userClubName)
-      );
       return (["ucl", "uel", "uecl"] as const).flatMap((competition) => {
-        const isParticipant =
-          team?.[competition] === true ||
-          userEuropeanEntry?.[competition] === true;
+        const isParticipant = userEuropeanEntry?.[competition] === true;
         if (!isParticipant) return [];
         const date = getEuropeanPlayoffDrawDate(
           competition,
@@ -204,22 +199,12 @@ export function FixturesTab({
     [
       currentDate,
       europeanTeamRoster,
-      team?.ucl,
-      team?.uel,
-      team?.uecl,
       userClubName,
     ]
   );
   const europeanKnockoutDrawEvents = useMemo(() => {
-    const userEuropeanEntry = europeanTeamRoster.find(
-      (club) =>
-        normalizeFixtureClubName(club.club_name) ===
-        normalizeFixtureClubName(userClubName)
-    );
     return (["ucl", "uel", "uecl"] as const).flatMap((competition) => {
-      const isParticipant =
-        team?.[competition] === true ||
-        userEuropeanEntry?.[competition] === true;
+      const isParticipant = userEuropeanEntry?.[competition] === true;
       if (!isParticipant) return [];
 
       const seasonYear = getSeasonStartYear(currentDate);
@@ -250,9 +235,6 @@ export function FixturesTab({
     currentDate,
     drawVersion,
     europeanTeamRoster,
-    team?.ucl,
-    team?.uel,
-    team?.uecl,
     userClubName,
   ]);
   useEffect(() => {

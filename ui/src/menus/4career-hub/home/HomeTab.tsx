@@ -2,6 +2,7 @@ import { useTranslation } from "../../../i18n/useTranslation";
 import type { TeamOption } from "../../2team-picker/TeamPickerScreen";
 import {
   generateLeagueFixtures,
+  normalizeFixtureClubName,
   getSeasonStartYear,
 } from "../office/fixtures/fixturesData";
 import { getLeagueStandings, getTeamForm } from "../office/standings/standingsData";
@@ -44,6 +45,11 @@ export function HomeTab({
   europeanTeams = [],
 }: HomeTabProps) {
   const t = useTranslation("career-hub");
+  const userEuropeanEntry = europeanTeams.find(
+    (club) =>
+      normalizeFixtureClubName(club.club_name) ===
+      normalizeFixtureClubName(team.club_name)
+  );
 
   const nextMatch = (() => {
     const all = generateLeagueFixtures(
@@ -54,9 +60,9 @@ export function HomeTab({
       leagueTeams,
       getSeasonStartYear(currentDate),
       {
-        ucl: team?.ucl,
-        uel: team?.uel,
-        uecl: team?.uecl,
+        ucl: userEuropeanEntry?.ucl,
+        uel: userEuropeanEntry?.uel,
+        uecl: userEuropeanEntry?.uecl,
       },
       europeanTeams
     );
