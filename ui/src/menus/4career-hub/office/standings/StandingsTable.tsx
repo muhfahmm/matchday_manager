@@ -78,13 +78,15 @@ export function StandingsTable({
                 ? "border-l-2 border-l-sky-400"
                 : r.zone === "uel"
                   ? "border-l-2 border-l-amber-400"
-                  : r.zone === "promotion"
+                  : r.zone === "uecl"
                     ? "border-l-2 border-l-emerald-400"
-                    : r.zone === "promotion_playoff"
-                      ? "border-l-2 border-l-amber-400"
-                      : r.zone === "relegation"
-                        ? "border-l-2 border-l-red-400"
-                        : "";
+                    : r.zone === "promotion"
+                      ? "border-l-2 border-l-emerald-400"
+                      : r.zone === "promotion_playoff"
+                        ? "border-l-2 border-l-amber-400"
+                        : r.zone === "relegation"
+                          ? "border-l-2 border-l-red-400"
+                          : "";
             const positionColor =
               europeanZone === "direct"
                 ? "text-emerald-300"
@@ -92,7 +94,17 @@ export function StandingsTable({
                   ? "text-amber-300"
                   : europeanZone === "eliminated"
                     ? "text-red-300"
-                    : "text-ink-muted";
+                    : r.zone === "ucl"
+                      ? "text-sky-300"
+                      : r.zone === "uel"
+                        ? "text-amber-300"
+                        : r.zone === "uecl" || r.zone === "promotion"
+                          ? "text-emerald-300"
+                          : r.zone === "promotion_playoff"
+                            ? "text-amber-300"
+                            : r.zone === "relegation"
+                              ? "text-red-300"
+                              : "text-ink-muted";
 
             return (
               <tr

@@ -272,7 +272,8 @@ export function recordContinentalMatchToStandings(
 export function getLeagueStandings(
   teams: string[],
   leagueName: string,
-  playoffWinnerClub?: string
+  playoffWinnerClub?: string,
+  isSingleDivision = false
 ): StandingRow[] {
   const rows = teams.map((club) => {
     const s =
@@ -327,6 +328,10 @@ export function getLeagueStandings(
         pos > rows.length - movementRules.relegationCount
       )
         zone = "relegation";
+    } else if (isSingleDivision) {
+      if (pos === 1) zone = "ucl";
+      else if (pos === 2) zone = "uel";
+      else if (pos === 3) zone = "uecl";
     }
     if (
       playoffWinnerClub &&

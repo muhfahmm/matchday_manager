@@ -369,9 +369,16 @@ export function StandingsTab({
       getLeagueStandings(
         activeDivision?.teams ?? [],
         activeDivision?.name ?? selectedLeague,
-        playoffWinnerClub
+        playoffWinnerClub,
+        countryDivisions.length === 1
       ),
-    [activeDivision, leagueStandingsVersion, playoffWinnerClub, selectedLeague]
+    [
+      activeDivision,
+      countryDivisions.length,
+      leagueStandingsVersion,
+      playoffWinnerClub,
+      selectedLeague,
+    ]
   );
   useEffect(() => {
     let active = true;
