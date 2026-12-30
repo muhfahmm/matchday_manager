@@ -11,6 +11,10 @@ import { ScoutingTab } from "./scouting/ScoutingTab";
 import { AcademyTab } from "./academy/AcademyTab";
 import { OfficeTab } from "./office/OfficeTab";
 import {
+  createCareerSeasonRecord,
+  saveCareerSeasonRecord,
+} from "./office/my_career/careerRecords";
+import {
   generateLeagueFixtures,
   areAllLeaguePlayoffsComplete,
   getUserResultsVersion,
@@ -586,12 +590,7 @@ export function CareerHubScreen({
   );
   const qualificationLoadSeasonYear = useRef(getSeasonStartYear(currentDate));
   const [careerTeams, setCareerTeams] = useState<TeamOption[]>([]);
-  const [allLeagueTeams, setAllLeagueTeams] = useState<
-    Pick<
-      TeamOption,
-      "country" | "league" | "tier" | "club_name" | "ovr" | "cup_competitions"
-    >[]
-  >([]);
+  const [allLeagueTeams, setAllLeagueTeams] = useState<TeamOption[]>([]);
   const [careerTeamsLoading, setCareerTeamsLoading] = useState(true);
   const [careerTeamsError, setCareerTeamsError] = useState<string | null>(null);
   const [leagueTeams, setLeagueTeams] = useState<string[]>([]);
@@ -747,18 +746,7 @@ export function CareerHubScreen({
               Boolean(row.league) &&
               Boolean(row.club_name)
           );
-          setAllLeagueTeams(
-            validRows.map(
-              ({ country, league, tier, club_name, ovr, cup_competitions }) => ({
-                country,
-                league,
-                tier,
-                club_name,
-                ovr,
-                cup_competitions,
-              })
-            )
-          );
+          setAllLeagueTeams(validRows);
           setEuropeanTeamRosterError(null);
           const savedQualifications = applySavedEuropeanQualifications(
             validRows.map((row) => ({
@@ -1695,6 +1683,8 @@ export function CareerHubScreen({
   };
   const handleCloseCupDraw = () => setCupDrawTarget(null);
   const [players, setPlayers] = useState<PlayerRow[]>([]);
+  const [playersLoading, setPlayersLoading] = useState(true);
+  const [playersError, setPlayersError] = useState<string | null>(null);
 
   useEffect(() => {
     const refreshDrawStatus = () =>
@@ -2048,6 +2038,24 @@ export function CareerHubScreen({
         `${saveId}-${seasonYear}`,
         recordedPlayoffTies
       );
+      const finalCareerLeagueTable = getLeagueStandings(
+        leagueTeams,
+        careerTeam.league
+      );
+      saveCareerSeasonRecord(
+        window.localStorage,
+        saveId,
+        createCareerSeasonRecord({
+          seasonYear,
+          clubName: careerTeam.club_name,
+          country: careerTeam.country,
+          league: careerTeam.league,
+          fixtures: seasonFixtures,
+          leagueChampion:
+            normalizeFixtureClubName(finalCareerLeagueTable[0]?.club ?? "") ===
+            normalizeFixtureClubName(careerTeam.club_name),
+        })
+      );
       const api = window.matchdayApi;
       if (!api?.applySeasonTransition || !api.getCareerTeams) {
         throw new Error("Career season transition API is unavailable.");
@@ -2146,12 +2154,34 @@ export function CareerHubScreen({
 
   useEffect(() => {
     let active = true;
-    window.matchdayApi
-      ?.getPlayersByClub(careerTeam.id)
+    setPlayers([]);
+    setPlayersLoading(true);
+    setPlayersError(null);
+    const getPlayersByClub = window.matchdayApi?.getPlayersByClub;
+    if (!getPlayersByClub) {
+      const error = new Error("Player data API is unavailable.");
+      setPlayersError(error.message);
+      setPlayersLoading(false);
+      console.error("Could not load career squad wages.", error);
+      return () => {
+        active = false;
+      };
+    }
+
+    getPlayersByClub(careerTeam.id)
       .then((rows) => {
         if (active) setPlayers(rows as PlayerRow[]);
       })
-      .catch(() => { });
+      .catch((error: unknown) => {
+        if (!active) return;
+        const message =
+          error instanceof Error ? error.message : "Unknown player data error.";
+        setPlayersError(message);
+        console.error("Could not load career squad wages.", error);
+      })
+      .finally(() => {
+        if (active) setPlayersLoading(false);
+      });
     return () => {
       active = false;
     };
@@ -2399,6 +2429,9 @@ export function CareerHubScreen({
               careerTeamsLoading={careerTeamsLoading}
               careerTeamsError={careerTeamsError}
               team={careerTeam}
+              players={players}
+              playersLoading={playersLoading}
+              playersError={playersError}
               leagueTeams={currentLeagueTeams}
               backgroundLeagueRosters={backgroundLeagueRosters}
               cupTeamRoster={cupTeamRoster}
@@ -2408,6 +2441,7 @@ export function CareerHubScreen({
               europeanTeamRosterError={europeanTeamRosterError}
               seasonFixtures={seasonFixtures}
               isSecondSeason={isSecondSeason}
+              seasonYear={seasonYear}
               currentDate={currentDate}
               endOfSeasonDate={endOfSeasonDate}
               onDateChange={setCurrentDate}

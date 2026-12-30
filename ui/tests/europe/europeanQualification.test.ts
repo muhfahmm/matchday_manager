@@ -32,6 +32,21 @@ import {
   saveCareerDate,
 } from "../../src/menus/4career-hub/careerDateStorage.ts";
 import {
+  createCareerSeasonRecord,
+  loadCareerSeasonRecords,
+  saveCareerSeasonRecord,
+} from "../../src/menus/4career-hub/office/my_career/careerRecords.ts";
+import type { FixtureItem } from "../../src/menus/4career-hub/office/fixtures/fixturesData.ts";
+import {
+  getJobSecurityByClub,
+  getManagerApplicationStatus,
+  getManagerReputation,
+  getMinimumManagerReputation,
+  loadManagerMarketState,
+  saveManagerMarketState,
+} from "../../src/menus/4career-hub/office/manager_market/managerMarketLogic.ts";
+import type { TeamOption } from "../../src/menus/2team-picker/TeamPickerScreen.ts";
+import {
   getEuropeanQualificationCupId,
   getEuropeanQualificationDrawMatches,
   getEuropeanQualificationDrawCalendarEvents,
@@ -70,6 +85,193 @@ test("career date restores the latest season snapshot for the same save", () => 
   assert.equal(
     loadCareerDate(storage, "save-a", "2026-07-01", 2026),
     "2027-11-10"
+  );
+});
+
+test("career records count played results and preserve completed season history", () => {
+  const makeFixture = (
+    id: string,
+    status: FixtureItem["status"],
+    result: FixtureItem["result"],
+    comp: FixtureItem["comp"],
+    compName: string,
+    round: string
+  ): FixtureItem => ({
+    id,
+    date: "2027-05-01",
+    time: "15:00",
+    comp,
+    compName,
+    round,
+    homeTeam: "Career Club",
+    awayTeam: "Opponent",
+    isHome: true,
+    opponent: "Opponent",
+    opponentPos: 1,
+    venue: "Stadium",
+    status,
+    result,
+    restDays: 3,
+    daysFromNow: 0,
+    badges: [],
+    weather: "Clear",
+  });
+  const fixtures = [
+    makeFixture("league-win", "played", "W", "league", "League", "Week 1"),
+    makeFixture("league-draw", "played", "D", "league", "League", "Week 2"),
+    makeFixture("league-loss", "played", "L", "league", "League", "Week 3"),
+    makeFixture("cup-semi", "played", "W", "cup", "Domestic Cup", "Semi-final"),
+    makeFixture("cup-final", "played", "W", "cup", "Domestic Cup", "Final"),
+    makeFixture("future", "upcoming", undefined, "league", "League", "Week 4"),
+  ];
+  const record = createCareerSeasonRecord({
+    seasonYear: 2026,
+    clubName: "Career Club",
+    country: "England",
+    league: "League",
+    fixtures,
+    leagueChampion: true,
+  });
+  assert.deepEqual(
+    {
+      played: record.played,
+      won: record.won,
+      drawn: record.drawn,
+      lost: record.lost,
+      trophies: record.trophies,
+    },
+    {
+      played: 5,
+      won: 3,
+      drawn: 1,
+      lost: 1,
+      trophies: ["League", "Domestic Cup"],
+    }
+  );
+
+  const values = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+  };
+  saveCareerSeasonRecord(storage, "save-a", record);
+  saveCareerSeasonRecord(storage, "save-a", { ...record, won: 4 });
+  assert.equal(loadCareerSeasonRecords(storage, "save-a").length, 1);
+  assert.equal(loadCareerSeasonRecords(storage, "save-a")[0]?.won, 4);
+  assert.deepEqual(loadCareerSeasonRecords(storage, "save-b"), []);
+});
+
+test("manager market persists per-save actions and advances application status by career date", () => {
+  const values = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+  };
+  const state = {
+    shortlistedClubIds: ["club-a"],
+    shortlistedManagerIds: ["manager-a"],
+    approachedManagerIds: ["manager-a"],
+    applications: [
+      {
+        clubId: "club-a",
+        clubName: "Club A",
+        country: "England",
+        league: "Premier League",
+        appliedAt: "2027-07-01",
+        seasonYear: 2027,
+        minimumReputation: 50,
+        offerWillBeMade: true,
+      },
+    ],
+    boardMeetingRequestedAt: null,
+  };
+  saveManagerMarketState(storage, "save-a", state);
+  assert.deepEqual(loadManagerMarketState(storage, "save-a"), state);
+  assert.deepEqual(
+    loadManagerMarketState(storage, "save-b").applications,
+    []
+  );
+  const application = state.applications[0]!;
+  assert.equal(
+    getManagerApplicationStatus(application, "2027-07-02"),
+    "applied"
+  );
+  assert.equal(
+    getManagerApplicationStatus(application, "2027-07-03"),
+    "interview"
+  );
+  assert.equal(
+    getManagerApplicationStatus(application, "2027-07-08"),
+    "offer"
+  );
+  assert.equal(getMinimumManagerReputation(1), 90);
+  assert.equal(getMinimumManagerReputation(4), 51);
+  assert.equal(
+    getManagerReputation(
+      [],
+      {
+        seasonYear: 2027,
+        clubName: "Club A",
+        country: "England",
+        league: "Premier League",
+        played: 0,
+        won: 0,
+        drawn: 0,
+        lost: 0,
+        competitions: [],
+        trophies: [],
+      },
+      50
+    ),
+    25
+  );
+});
+
+test("manager market marks bottom-table clubs as vacant only after season progress", () => {
+  const clubs = ["Club A", "Club B", "Club C", "Club D"].map(
+    (clubName): TeamOption => ({
+      id: clubName,
+      country: "England",
+      league: "Premier League",
+      tier: 1,
+      club_name: clubName,
+      shortname: clubName,
+      ovr: 60,
+      transfer_budget: 1_000_000,
+      stadium_name: "Ground",
+      kit_home_style: "home",
+      kit_away_style: "away",
+      ucl: false,
+      uel: false,
+      uecl: false,
+    })
+  );
+  const security = getJobSecurityByClub(clubs, [], (clubNames) =>
+    clubNames.map((club, index) => ({
+      club,
+      pos: index + 1,
+      played: 10,
+    }))
+  );
+  const bottomClub = security.get(
+    "club:club d"
+  );
+  assert.equal(bottomClub?.isVacant, true);
+  assert.equal(bottomClub?.position, 4);
+
+  const noProgress = getJobSecurityByClub(
+    clubs,
+    [],
+    (clubNames) =>
+      clubNames.map((club, index) => ({
+        club,
+        pos: index + 1,
+        played: 0,
+      }))
+  );
+  assert.equal(
+    noProgress.get("club:club d")?.isVacant,
+    false
   );
 });
 

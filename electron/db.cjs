@@ -159,6 +159,54 @@ async function seedLeagueTeams(
   }
 }
 
+async function seedPlayers(
+  databasePool = pool,
+  playerDataDirectory = path.join(__dirname, "../databases/players")
+) {
+  if (!fs.existsSync(playerDataDirectory)) {
+    throw new Error(`Player data directory is missing: ${playerDataDirectory}`);
+  }
+
+  let insertedRows = 0;
+  for (const filePath of listSqlFiles(playerDataDirectory)) {
+    const source = fs.readFileSync(filePath, "utf8").replace(/^\uFEFF/, "");
+    const statements = splitSqlStatements(source);
+    const tableSchemas = statements.filter((statement) =>
+      /^CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+tb_players\b/i.test(statement)
+    );
+    const inserts = statements.filter((statement) =>
+      /^INSERT\s+(?:IGNORE\s+)?INTO\s+tb_players\b/i.test(statement)
+    );
+
+    for (const statement of tableSchemas) {
+      try {
+        await databasePool.query(statement);
+      } catch (error) {
+        console.error(`Could not create player schema from ${filePath}.`, error);
+        throw new Error(`Could not create player schema from ${path.basename(filePath)}.`);
+      }
+    }
+
+    for (const statement of inserts) {
+      const idempotentInsert = statement.replace(
+        /^INSERT\s+(?:IGNORE\s+)?INTO\s+tb_players\b/i,
+        "INSERT INTO tb_players"
+      ) + " ON DUPLICATE KEY UPDATE id = id";
+      try {
+        const [result] = await databasePool.query(idempotentInsert);
+        insertedRows += result.affectedRows ?? 0;
+      } catch (error) {
+        console.error(`Could not seed player data from ${filePath}.`, error);
+        throw new Error(`Could not seed player data from ${path.basename(filePath)}.`);
+      }
+    }
+  }
+
+  if (insertedRows > 0) {
+    console.info(`Added ${insertedRows} players from the bundled database.`);
+  }
+}
+
 async function getTeams() {
   const [rows] = await pool.query(
     "SELECT * FROM tb_league ORDER BY ovr DESC"
@@ -217,8 +265,10 @@ module.exports = {
   getPlayersByClub,
   updateTeamImage,
   seedLeagueTeams,
+  seedPlayers,
   ensurePromotionRelegationSchema: async () => {
     await seedLeagueTeams();
+    await seedPlayers();
     await ensurePromotionRelegationSchema(pool);
     await seedContinentalCompetitionFlags(pool);
   },

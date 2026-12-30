@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "test:europe": "node --experimental-strip-types --test tests/europe/europeanQualification.test.ts",
+    "test:europe": "node --experimental-strip-types --test tests/europe/europeanQualification.test.ts tests/career/budgetOverview.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {

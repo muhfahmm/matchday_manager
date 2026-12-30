@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "../../../i18n/useTranslation";
+import type { TeamOption } from "../../../menus/2team-picker/TeamPickerScreen";
+import type { PlayerRow } from "../home/HomeTab";
 import type { CupCompetitionId } from "../../../competitionLogic/england/rulesLogic";
 import type {
   EuropeanCompetitionId,
@@ -44,32 +46,13 @@ type OfficeSection =
 
 interface OfficeTabProps {
   saveId: string;
-  careerTeams: {
-    country: string;
-    league: string;
-    tier: number;
-    club_name: string;
-  }[];
-  allLeagueTeams: {
-    country: string;
-    league: string;
-    tier: number;
-    club_name: string;
-  }[];
+  careerTeams: TeamOption[];
+  allLeagueTeams: TeamOption[];
   allLeagueTeamsLoading: boolean;
   allLeagueTeamsError: string | null;
   careerTeamsLoading: boolean;
   careerTeamsError: string | null;
-  team?: {
-    country?: string;
-    club_name?: string;
-    league?: string;
-    cup_competitions?: string;
-    stadium_name?: string;
-    ucl?: boolean;
-    uel?: boolean;
-    uecl?: boolean;
-  } | null;
+  team?: TeamOption | null;
   leagueTeams?: string[];
   backgroundLeagueRosters: BackgroundLeagueRoster[];
   cupTeamRoster: CupDrawTeamRosterEntry[];
@@ -78,7 +61,11 @@ interface OfficeTabProps {
   europeanTeamRosterLoading: boolean;
   europeanTeamRosterError: string | null;
   seasonFixtures: FixtureItem[];
+  players: PlayerRow[];
+  playersLoading: boolean;
+  playersError: string | null;
   isSecondSeason: boolean;
+  seasonYear: number;
   currentDate?: string;
   endOfSeasonDate?: string;
   onDateChange?: (date: string) => void;
@@ -134,7 +121,11 @@ export function OfficeTab({
   europeanTeamRosterLoading,
   europeanTeamRosterError,
   seasonFixtures,
+  players,
+  playersLoading,
+  playersError,
   isSecondSeason,
+  seasonYear,
   currentDate,
   endOfSeasonDate,
   onDateChange,
@@ -232,9 +223,39 @@ export function OfficeTab({
             saveId={saveId}
           />
         )}
-        {section === "budget" && <BudgetOverviewView />}
-        {section === "career" && <MyCareerView />}
-        {section === "market" && <ManagerMarketView />}
+        {section === "budget" && (
+          <BudgetOverviewView
+            saveId={saveId}
+            team={team}
+            players={players}
+            playersLoading={playersLoading}
+            playersError={playersError}
+            currentDate={currentDate ?? `${seasonYear}-07-01`}
+            seasonYear={seasonYear}
+          />
+        )}
+        {section === "career" && (
+          <MyCareerView
+            saveId={saveId}
+            seasonYear={seasonYear}
+            currentDate={currentDate ?? `${seasonYear}-07-01`}
+            endOfSeasonDate={endOfSeasonDate ?? `${seasonYear + 1}-06-30`}
+            team={team}
+            leagueTeams={leagueTeams ?? []}
+            fixtures={seasonFixtures}
+          />
+        )}
+        {section === "market" && (
+          <ManagerMarketView
+            saveId={saveId}
+            seasonYear={seasonYear}
+            currentDate={currentDate ?? `${seasonYear}-07-01`}
+            careerTeams={careerTeams}
+            allLeagueTeams={allLeagueTeams}
+            currentTeam={team}
+            fixtures={seasonFixtures}
+          />
+        )}
         {section === "stats" && <PlayerStatsView />}
         {section === "cup-draw" && cupDrawTarget && (
           <CupDrawPage
