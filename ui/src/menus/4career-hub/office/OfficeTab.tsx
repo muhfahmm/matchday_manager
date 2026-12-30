@@ -19,6 +19,8 @@ import type {
 import type { EuropeanQualificationEntries } from "../../../competitionLogic/europe/europeanSlotsLogic";
 import { BackButton, HubGrid } from "../shared/HubCards";
 import { ObjectivesView } from "./objectives/ObjectivesView";
+import { calculateObjectivesOverview } from "./objectives/objectivesLogic";
+import { getLeagueStandings } from "./standings/standingsData";
 import { StandingsTab } from "./standings/StandingsTab";
 import { FixturesTab } from "./fixtures/FixturesTab";
 import { CupDrawPage } from "./cup_draw/CupDrawPage";
@@ -146,6 +148,14 @@ export function OfficeTab({
   onCloseEuropeanLeaguePhaseDraw,
 }: OfficeTabProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
+  const objectiveLeagueTeams = leagueTeams ?? [];
+  const objectivesOverview = calculateObjectivesOverview(
+    team,
+    getLeagueStandings(objectiveLeagueTeams, team?.league ?? ""),
+    seasonFixtures,
+    currentDate ?? `${seasonYear}-07-01`,
+    endOfSeasonDate ?? `${seasonYear + 1}-06-30`
+  );
   const [section, setSection] = useState<OfficeSection>(
     cupDrawTarget
       ? "cup-draw"
@@ -205,7 +215,12 @@ export function OfficeTab({
             }
           }}
         />
-        {section === "objectives" && <ObjectivesView />}
+        {section === "objectives" && (
+          <ObjectivesView
+            hasTeam={Boolean(team)}
+            overview={objectivesOverview}
+          />
+        )}
         {section === "standings" && (
           <StandingsTab
             careerTeams={careerTeams}
@@ -368,7 +383,9 @@ export function OfficeTab({
           tag: team?.club_name ?? "Club",
           desc: t.shortTerm ?? "Short Term",
           action: t.openObjectives ?? "Open Objectives",
-          value: "0 / 3",
+          value: team
+            ? `${objectivesOverview.completedObjectives} / ${objectivesOverview.objectives.length}`
+            : "—",
         },
         {
           id: "standings",
