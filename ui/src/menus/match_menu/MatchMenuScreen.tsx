@@ -5,13 +5,14 @@ import type { FixtureItem } from "../4career-hub/office/fixtures/fixturesData";
 import { buildLineup, normalizeClub, placeholderSquad } from "./matchLineup";
 import { PrematchStarting } from "./prematch_starting/PrematchStarting";
 import { StartingMatch } from "./starting_match/StartingMatch";
+import type { CompletedMatchResult } from "../4career-hub/office/player_stats/playerStatsLogic";
 
 interface MatchMenuScreenProps {
   team: TeamOption;
   players: PlayerRow[];
   fixture: FixtureItem;
   userFormation?: string;
-  onExit: (result?: { homeScore: number; awayScore: number }) => void;
+  onExit: (result?: CompletedMatchResult) => void;
 }
 
 type MatchPhase = "prematch" | "match";

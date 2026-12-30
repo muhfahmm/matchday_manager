@@ -32,6 +32,29 @@ function panelClass(): string {
   return "rounded-menu border border-hairline bg-elevated p-4";
 }
 
+function ProgressBar({
+  percent,
+  tone = "accent",
+}: {
+  percent: number;
+  tone?: "accent" | "muted";
+}) {
+  const safe = Math.max(0, Math.min(100, percent));
+  return (
+    <div
+      className="h-1.5 w-full overflow-hidden rounded-full bg-hairline/60"
+      role="presentation"
+    >
+      <div
+        className={`h-full rounded-full transition-[width] duration-300 ${
+          tone === "accent" ? "bg-accent-bright" : "bg-ink-muted/60"
+        }`}
+        style={{ width: `${safe}%` }}
+      />
+    </div>
+  );
+}
+
 export function BudgetOverviewView({
   saveId,
   team,
@@ -109,6 +132,7 @@ export function BudgetOverviewView({
     !playersError &&
     calculation.topEarners.length > 0;
   const translate = (key: string, fallback: string) => t[key] ?? fallback;
+  const unavailable = translate("budgetUnavailable", "Not available");
   const weekly = (amount: number) =>
     interpolate(translate("budgetPerWeek", "{amount}/week"), {
       amount: formatMoney(amount),
@@ -127,66 +151,12 @@ export function BudgetOverviewView({
     );
   }
 
-  const statCards = [
-    {
-      label: translate("budgetTransferBudget", "Transfer budget"),
-      value:
-        calculation.transferBudget === null
-          ? translate("budgetUnavailable", "Not available")
-          : formatMoney(calculation.transferBudget),
-      detail: translate(
-        "budgetTransferUntracked",
-        "This is the club's recorded transfer budget. Agreed transfer commitments are not tracked."
-      ),
-    },
-    {
-      label: translate("budgetWageAllocation", "Wage allocation"),
-      value: hasWageData
-        ? weekly(calculation.weeklyWageBill)
-        : translate("budgetUnavailable", "Not available"),
-      detail: translate(
-        "budgetWageNote",
-        "Estimated from loaded player wages; staff wages and an official wage ceiling are not available."
-      ),
-    },
-    {
-      label: translate("budgetSeasonSpending", "Season spending"),
-      value: hasWageData
-        ? `~${formatMoney(calculation.accruedWages)}`
-        : translate("budgetUnavailable", "Not available"),
-      detail: hasWageData
-        ? interpolate(
-            translate(
-              "budgetSeasonSpendingNote",
-              "Estimated wages accrued so far. Full-season payroll projection: {amount}."
-            ),
-            { amount: `~${formatMoney(calculation.projectedSeasonWages)}` }
-          )
-        : translate(
-            "budgetWagesUnavailable",
-            "A wage estimate will appear once squad data is available."
-          ),
-    },
-  ];
+  const seasonProgress =
+    hasWageData && calculation.projectedSeasonWages > 0
+      ? (calculation.accruedWages / calculation.projectedSeasonWages) * 100
+      : 0;
 
-  const incomeRows: [string, string][] = [
-    ["budgetIncomeMatchday", "Matchday and ticket income"],
-    ["budgetIncomeBroadcast", "Broadcast income"],
-    ["budgetIncomeCompetition", "Competition rewards"],
-    ["budgetIncomePlayerSales", "Player sales"],
-  ];
-  const expenseRows: [string, string, string | null][] = [
-    [
-      "budgetExpenseWages",
-      "Player wages (estimated)",
-      hasWageData
-        ? `~${formatMoney(calculation.accruedWages)}`
-        : translate("budgetUnavailable", "Not available"),
-    ],
-    ["budgetExpenseTransfers", "Transfers, signing and agent fees", null],
-    ["budgetExpenseStaff", "Staff and facilities", null],
-  ];
-  const wageGroups: [string, string, number | null][] = [
+  const wageGroups: [string, string, number][] = [
     [
       "budgetFirstTeam",
       "First team (top 18 by OVR)",
@@ -194,44 +164,70 @@ export function BudgetOverviewView({
     ],
     ["budgetReserves", "Reserves", calculation.wageGroups.reserves],
     ["budgetUnder21", "U21", calculation.wageGroups.under21],
-    ["budgetStaff", "Staff", null],
+  ];
+  const wageGroupTotal = wageGroups.reduce(
+    (sum, [, , amount]) => sum + (amount ?? 0),
+    0
+  );
+
+  const untrackedItems: [string, string][] = [
+    ["budgetIncomeMatchday", "Matchday and ticket income"],
+    ["budgetIncomeBroadcast", "Broadcast income"],
+    ["budgetIncomeCompetition", "Competition rewards"],
+    ["budgetIncomePlayerSales", "Player sales"],
+    ["budgetExpenseTransfers", "Transfers, signing and agent fees"],
+    ["budgetExpenseStaff", "Staff and facilities"],
+    ["budgetPendingTitle", "Pending commitments"],
+    ["budgetFinancialRules", "Financial rules risk"],
+  ];
+
+  const notes: [string, string][] = [
+    [
+      "budgetTransferUntracked",
+      "This is the club's recorded transfer budget. Agreed transfer commitments are not tracked.",
+    ],
+    [
+      "budgetWageNote",
+      "Estimated from loaded player wages; staff wages and an official wage ceiling are not available.",
+    ],
+    [
+      "budgetWageGroupsNote",
+      "Squad groups are estimates: top 18 by OVR, remaining U21 players, then other reserves.",
+    ],
+    [
+      "budgetContractsUnavailable",
+      "Contract expiry dates are not available in the current player data.",
+    ],
+    [
+      "budgetProjectionNote",
+      "The balance and FFP/PSR risk cannot be calculated because club income, payments and financial limits are not modelled.",
+    ],
+    [
+      "budgetPlanOnly",
+      "Planning only. This does not change the club's actual budget or transfer activity.",
+    ],
+    [
+      "budgetLedgerNote",
+      "This estimate is not a posted transaction or a club account balance.",
+    ],
   ];
 
   return (
     <section className="rounded-menu border border-hairline bg-surface p-5">
-      <h2 className="border-b border-hairline pb-3 text-sm font-bold text-accent-bright">
+      <h2 className="text-base font-extrabold text-ink">
         {translate("budgetTitle", "Budget Overview")}
       </h2>
-      <p className="mt-3 max-w-prose text-xs leading-relaxed text-ink-muted">
-        {translate(
-          "budgetSubtitle",
-          "Club-recorded transfer budget and squad wages, with unsupported financial figures clearly identified."
-        )}
-      </p>
 
-      <dl className="mt-4 grid gap-3 sm:grid-cols-3">
-        {statCards.map((stat) => (
-          <div key={stat.label} className={panelClass()}>
-            <dt className="text-[11px] text-ink-muted">{stat.label}</dt>
-            <dd className="tabular mt-1 text-xl font-extrabold text-ink">
-              {stat.value}
-            </dd>
-            <dd className="mt-2 text-[11px] leading-relaxed text-ink-muted">
-              {stat.detail}
-            </dd>
-          </div>
-        ))}
-      </dl>
-
+      {/* Alerts */}
       {playersLoading && (
-        <p className="mt-4 text-xs text-ink-muted">
+        <p className="mt-3 text-xs text-ink-muted">
           {translate("budgetLoading", "Loading squad wage data...")}
         </p>
       )}
       {playersError && (
         <p
           role="alert"
-          className="mt-4 rounded-menu border border-danger/40 bg-danger/10 p-3 text-xs text-danger"
+          className="mt-3 rounded-menu border border-danger/40 bg-danger/10 p-3 text-xs text-danger"
         >
           {interpolate(
             translate(
@@ -245,7 +241,7 @@ export function BudgetOverviewView({
       {!playersError && calculation.invalidWagePlayers > 0 && (
         <p
           role="alert"
-          className="mt-4 rounded-menu border border-danger/40 bg-danger/10 p-3 text-xs text-danger"
+          className="mt-3 rounded-menu border border-danger/40 bg-danger/10 p-3 text-xs text-danger"
         >
           {interpolate(
             translate(
@@ -265,89 +261,94 @@ export function BudgetOverviewView({
         </p>
       )}
 
-      <div className="mt-4 grid gap-3 xl:grid-cols-2">
-        <section className={panelClass()}>
-          <h3 className="text-xs font-bold text-ink">
-            {translate("budgetIncomeTitle", "Income")}
-          </h3>
-          <dl className="mt-3 space-y-2">
-            {incomeRows.map(([key, fallback]) => (
-              <div
-                key={key}
-                className="flex items-center justify-between gap-3 text-xs"
-              >
-                <dt className="text-ink-muted">{translate(key, fallback)}</dt>
-                <dd className="text-ink-muted">
-                  {translate("budgetNotTracked", "Not tracked")}
-                </dd>
+      {/* Headline figures */}
+      <div className="mt-4 grid gap-3 lg:grid-cols-[1.3fr_1fr_1fr]">
+        <div className="rounded-menu border border-accent/30 bg-accent/5 p-4">
+          <div className="text-xs text-ink-muted">
+            {translate("budgetTransferBudget", "Transfer budget")}
+          </div>
+          <div className="tabular mt-2 text-3xl font-extrabold leading-none text-accent-bright">
+            {calculation.transferBudget === null
+              ? unavailable
+              : formatMoney(calculation.transferBudget)}
+          </div>
+        </div>
+
+        <div className={panelClass()}>
+          <div className="text-xs text-ink-muted">
+            {translate("budgetWageAllocation", "Wage allocation")}
+          </div>
+          <div className="tabular mt-2 text-xl font-extrabold leading-none text-ink">
+            {hasWageData ? weekly(calculation.weeklyWageBill) : unavailable}
+          </div>
+        </div>
+
+        <div className={panelClass()}>
+          <div className="text-xs text-ink-muted">
+            {translate("budgetSeasonSpending", "Season spending")}
+          </div>
+          <div className="tabular mt-2 text-xl font-extrabold leading-none text-ink">
+            {hasWageData ? `~${formatMoney(calculation.accruedWages)}` : unavailable}
+          </div>
+          {hasWageData && (
+            <div className="mt-3">
+              <ProgressBar percent={seasonProgress} />
+              <div className="mt-1.5 flex items-center justify-between text-[11px] text-ink-muted">
+                <span>{Math.round(seasonProgress)}%</span>
+                <span className="tabular">
+                  ~{formatMoney(calculation.projectedSeasonWages)}
+                </span>
               </div>
-            ))}
-          </dl>
-        </section>
-        <section className={panelClass()}>
-          <h3 className="text-xs font-bold text-ink">
-            {translate("budgetExpenseTitle", "Expenditure")}
-          </h3>
-          <dl className="mt-3 space-y-2">
-            {expenseRows.map(([key, fallback, value]) => (
-              <div
-                key={key}
-                className="flex items-center justify-between gap-3 text-xs"
-              >
-                <dt className="text-ink-muted">{translate(key, fallback)}</dt>
-                <dd className="shrink-0 tabular text-ink">
-                  {value ?? translate("budgetNotTracked", "Not tracked")}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </section>
+            </div>
+          )}
+        </div>
       </div>
 
+      {/* Wages + planning */}
       <div className="mt-3 grid gap-3 xl:grid-cols-2">
         <section className={panelClass()}>
-          <h3 className="text-xs font-bold text-ink">
+          <h3 className="text-sm font-bold text-ink">
             {translate("budgetWageGroupsTitle", "Wage bill by group")}
           </h3>
-          <p className="mt-1 text-[11px] text-ink-muted">
-            {translate(
-              "budgetWageGroupsNote",
-              "Squad groups are estimates: top 18 by OVR, remaining U21 players, then other reserves."
-            )}
-          </p>
-          <dl className="mt-3 space-y-2">
-            {wageGroups.map(([key, fallback, amount]) => (
-              <div
-                key={key}
-                className="flex items-center justify-between gap-3 text-xs"
-              >
-                <dt className="text-ink-muted">{translate(key, fallback)}</dt>
-                <dd className="tabular text-ink">
-                  {!hasWageData
-                    ? translate("budgetUnavailable", "Not available")
-                    : amount === null
-                    ? translate("budgetNotTracked", "Not tracked")
-                    : weekly(amount)}
-                </dd>
-              </div>
-            ))}
-          </dl>
 
-          <h4 className="mt-5 text-xs font-bold text-ink">
+          <ul className="mt-4 space-y-3">
+            {wageGroups.map(([key, fallback, amount]) => (
+              <li key={key}>
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span className="text-ink-muted">
+                    {translate(key, fallback)}
+                  </span>
+                  <span className="tabular font-semibold text-ink">
+                    {hasWageData ? weekly(amount) : unavailable}
+                  </span>
+                </div>
+                {hasWageData && wageGroupTotal > 0 && (
+                  <div className="mt-1.5">
+                    <ProgressBar
+                      percent={(amount / wageGroupTotal) * 100}
+                      tone="muted"
+                    />
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+
+          <h4 className="mt-6 border-t border-hairline pt-4 text-sm font-bold text-ink">
             {translate("budgetTopEarners", "Highest-paid players")}
           </h4>
           {calculation.topEarners.length > 0 ? (
-            <ol className="mt-2 space-y-2">
+            <ol className="mt-2 divide-y divide-hairline/60">
               {calculation.topEarners.map((player) => (
                 <li
                   key={player.id}
-                  className="flex items-center justify-between gap-3 text-xs"
+                  className="flex items-center justify-between gap-3 py-2 text-xs"
                 >
-                  <span className="min-w-0 truncate text-ink">
-                    {player.name}
-                    <span className="ml-2 text-ink-muted">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="shrink-0 rounded bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted">
                       {player.position}
                     </span>
+                    <span className="truncate text-ink">{player.name}</span>
                   </span>
                   <span className="shrink-0 tabular text-ink">
                     {weekly(player.wage)}
@@ -360,164 +361,124 @@ export function BudgetOverviewView({
               {translate("budgetNoPlayers", "No player wage data is available.")}
             </p>
           )}
-          <p className="mt-3 text-[11px] text-ink-muted">
-            {translate(
-              "budgetContractsUnavailable",
-              "Contract expiry dates are not available in the current player data."
-            )}
-          </p>
         </section>
 
-        <div className="space-y-3">
-          <section className={panelClass()}>
-            <h3 className="text-xs font-bold text-ink">
-              {translate("budgetProjectionTitle", "End-of-season projection")}
-            </h3>
-            <dl className="mt-3 space-y-2 text-xs">
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-ink-muted">
-                  {translate("budgetProjectedWagesLabel", "Projected squad wages")}
-                </dt>
-                <dd className="tabular font-semibold text-ink">
-                  {hasWageData
-                    ? `~${formatMoney(calculation.projectedSeasonWages)}`
-                    : translate("budgetUnavailable", "Not available")}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-ink-muted">
-                  {translate("budgetProjectedBalance", "Projected closing balance")}
-                </dt>
-                <dd className="text-ink-muted">
-                  {translate("budgetNotTracked", "Not tracked")}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-ink-muted">
-                  {translate("budgetFinancialRules", "Financial rules risk")}
-                </dt>
-                <dd className="text-ink-muted">
-                  {translate("budgetUnavailable", "Not available")}
-                </dd>
-              </div>
-            </dl>
-            <p className="mt-3 text-[11px] leading-relaxed text-ink-muted">
-              {translate(
-                "budgetProjectionNote",
-                "The balance and FFP/PSR risk cannot be calculated because club income, payments and financial limits are not modelled."
-              )}
-            </p>
-          </section>
+        <section className={panelClass()}>
+          <h3 className="text-sm font-bold text-ink">
+            {translate("budgetControlsTitle", "Budget planning allocation")}
+          </h3>
 
-          <section className={panelClass()}>
-            <h3 className="text-xs font-bold text-ink">
-              {translate("budgetControlsTitle", "Budget planning allocation")}
-            </h3>
-            <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">
-              {translate(
-                "budgetPlanOnly",
-                "Planning only. This does not change the club's actual budget or transfer activity."
-              )}
-            </p>
-            <label
-              htmlFor="budget-wage-reserve"
-              className="mt-4 flex items-center justify-between gap-3 text-xs text-ink"
-            >
-              <span>{translate("budgetReserveLabel", "Reserve for new wage commitments")}</span>
-              <span className="tabular font-bold">{wageReservePercent}%</span>
-            </label>
-            <input
-              id="budget-wage-reserve"
-              type="range"
-              min="0"
-              max="60"
-              step="5"
-              value={wageReservePercent}
-              onChange={(event) =>
-                setWageReservePercent(Number(event.target.value))
-              }
-              disabled={calculation.transferBudget === null}
-              className="mt-2 w-full accent-accent-bright disabled:opacity-50"
+          <label
+            htmlFor="budget-wage-reserve"
+            className="mt-4 flex items-center justify-between gap-3 text-xs text-ink-muted"
+          >
+            <span>
+              {translate("budgetReserveLabel", "Reserve for new wage commitments")}
+            </span>
+            <span className="tabular text-sm font-bold text-ink">
+              {wageReservePercent}%
+            </span>
+          </label>
+          <input
+            id="budget-wage-reserve"
+            type="range"
+            min="0"
+            max="60"
+            step="5"
+            value={wageReservePercent}
+            onChange={(event) =>
+              setWageReservePercent(Number(event.target.value))
+            }
+            disabled={calculation.transferBudget === null}
+            className="mt-2 w-full accent-accent-bright disabled:opacity-50"
+          />
+
+          {/* Split bar: transfers vs wage reserve */}
+          <div
+            className="mt-3 flex h-2 w-full overflow-hidden rounded-full bg-hairline/60"
+            role="presentation"
+          >
+            <div
+              className="bg-accent-bright transition-[width] duration-300"
+              style={{ width: `${100 - wageReservePercent}%` }}
             />
-            <dl className="mt-3 space-y-2 text-xs">
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-ink-muted">
-                  {translate("budgetTransferPlan", "Planned transfer allocation")}
-                </dt>
-                <dd className="tabular text-ink">
-                  {calculation.plannedTransferAllocation === null
-                    ? translate("budgetUnavailable", "Not available")
-                    : formatMoney(calculation.plannedTransferAllocation)}
+            <div
+              className="bg-amber-400 transition-[width] duration-300"
+              style={{ width: `${wageReservePercent}%` }}
+            />
+          </div>
+
+          <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
+            <div className="rounded-menu bg-surface p-3">
+              <dt className="flex items-center gap-1.5 text-ink-muted">
+                <span className="h-2 w-2 rounded-full bg-accent-bright" />
+                {translate("budgetTransferPlan", "Planned transfer allocation")}
+              </dt>
+              <dd className="tabular mt-1.5 text-sm font-bold text-ink">
+                {calculation.plannedTransferAllocation === null
+                  ? unavailable
+                  : formatMoney(calculation.plannedTransferAllocation)}
+              </dd>
+            </div>
+            <div className="rounded-menu bg-surface p-3">
+              <dt className="flex items-center gap-1.5 text-ink-muted">
+                <span className="h-2 w-2 rounded-full bg-amber-400" />
+                {translate("budgetAnnualWageReserve", "Planned annual wage reserve")}
+              </dt>
+              <dd className="tabular mt-1.5 text-sm font-bold text-ink">
+                {calculation.plannedAnnualWageReserve === null
+                  ? unavailable
+                  : formatMoney(calculation.plannedAnnualWageReserve)}
+              </dd>
+              {calculation.plannedAnnualWageReserve !== null && (
+                <dd className="tabular mt-0.5 text-[11px] text-ink-muted">
+                  {weekly(calculation.plannedAnnualWageReserve / 52)}
                 </dd>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-ink-muted">
-                  {translate("budgetAnnualWageReserve", "Planned annual wage reserve")}
-                </dt>
-                <dd className="tabular text-ink">
-                  {calculation.plannedAnnualWageReserve === null
-                    ? translate("budgetUnavailable", "Not available")
-                    : formatMoney(calculation.plannedAnnualWageReserve)}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-ink-muted">
-                  {translate("budgetWeeklyEquivalent", "Weekly equivalent")}
-                </dt>
-                <dd className="tabular text-ink">
-                  {calculation.plannedAnnualWageReserve === null
-                    ? translate("budgetUnavailable", "Not available")
-                    : weekly(calculation.plannedAnnualWageReserve / 52)}
-                </dd>
-              </div>
-            </dl>
-          </section>
-        </div>
+              )}
+            </div>
+          </dl>
+        </section>
       </div>
 
-      <div className="mt-3 grid gap-3 xl:grid-cols-2">
-        <section className={panelClass()}>
-          <h3 className="text-xs font-bold text-ink">
-            {translate("budgetPendingTitle", "Pending commitments")}
-          </h3>
-          <p className="mt-2 text-xs text-ink-muted">
-            {translate(
-              "budgetPendingEmpty",
-              "Agreed transfers, instalments, bonuses and signing fees are not tracked by the current save data."
-            )}
-          </p>
-        </section>
-        <section className={panelClass()}>
-          <h3 className="text-xs font-bold text-ink">
-            {translate("budgetLedgerTitle", "Recent ledger")}
-          </h3>
-          {hasWageData &&
-          calculation.elapsedSeasonDays > 0 &&
-          calculation.weeklyWageBill > 0 ? (
-            <div className="mt-3 flex items-center justify-between gap-3 text-xs">
-              <span className="text-ink-muted">
-                {translate("budgetLedgerEstimate", "Current squad wages (estimate)")}
-              </span>
-              <span className="tabular text-ink">
-                ~{formatMoney(calculation.accruedWages)}
-              </span>
-            </div>
-          ) : (
-            <p className="mt-2 text-xs text-ink-muted">
-              {translate(
-                "budgetLedgerEmpty",
-                "No recorded financial transactions are available."
-              )}
-            </p>
-          )}
-          <p className="mt-3 text-[11px] text-ink-muted">
-            {translate(
-              "budgetLedgerNote",
-              "This estimate is not a posted transaction or a club account balance."
-            )}
-          </p>
-        </section>
+      {/* Untracked data, collapsed into one quiet strip */}
+      <div className="mt-3 rounded-menu border border-dashed border-hairline px-4 py-3">
+        <div className="text-xs font-semibold text-ink-muted">
+          {translate("budgetNotTrackedYet", "Not tracked yet")}
+        </div>
+        <ul className="mt-2 flex flex-wrap gap-1.5">
+          {untrackedItems.map(([key, fallback]) => (
+            <li
+              key={key}
+              className="rounded-full bg-elevated px-2.5 py-1 text-[11px] text-ink-muted"
+            >
+              {translate(key, fallback)}
+            </li>
+          ))}
+        </ul>
       </div>
+
+      {/* All long explanations live here, closed by default */}
+      <details className="group mt-3 rounded-menu border border-hairline bg-elevated">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-2.5 text-xs font-semibold text-ink-muted hover:text-ink">
+          <span>{translate("budgetNotesTitle", "Data notes")}</span>
+          <span
+            aria-hidden="true"
+            className="text-base leading-none transition-transform group-open:rotate-90"
+          >
+            ›
+          </span>
+        </summary>
+        <ul className="space-y-2 border-t border-hairline px-4 py-3">
+          {notes.map(([key, fallback]) => (
+            <li
+              key={key}
+              className="text-[11px] leading-relaxed text-ink-muted"
+            >
+              {translate(key, fallback)}
+            </li>
+          ))}
+        </ul>
+      </details>
     </section>
   );
 }

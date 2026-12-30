@@ -45,6 +45,12 @@ import { measureSync } from "./office/fixtures/perfMetrics";
 import { loadCareerDate, saveCareerDate } from "./careerDateStorage";
 import { HubNav } from "./HubNav";
 import { MatchMenuScreen } from "../match_menu/MatchMenuScreen";
+import {
+  createScoreBasedPlayerMatchRecord,
+  parsePlayerMatchRecords,
+  PLAYER_STATS_UPDATED_EVENT,
+  upsertPlayerMatchRecord,
+} from "./office/player_stats/playerStatsLogic";
 import type { CustomManagerProfile } from "../3custom-manager/CustomManagerScreen";
 import {
   getEuropeanCompetitionId,
@@ -1685,6 +1691,7 @@ export function CareerHubScreen({
   const [players, setPlayers] = useState<PlayerRow[]>([]);
   const [playersLoading, setPlayersLoading] = useState(true);
   const [playersError, setPlayersError] = useState<string | null>(null);
+  const [playerStatsSaveError, setPlayerStatsSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     const refreshDrawStatus = () =>
@@ -2187,6 +2194,56 @@ export function CareerHubScreen({
     };
   }, [careerTeam.id]);
 
+  useEffect(() => {
+    if (playersLoading || players.length === 0) return;
+
+    try {
+      const key = `matchday_player_stats_v1:${saveId}`;
+      let records = parsePlayerMatchRecords(window.localStorage.getItem(key));
+      let changed = false;
+      for (const fixture of seasonFixtures) {
+        if (fixture.status !== "played" || !fixture.score) continue;
+        const existing = records.find(
+          (record) =>
+            record.teamId === careerTeam.id &&
+            record.seasonYear === seasonYear &&
+            record.fixtureId === fixture.id
+        );
+        if (existing?.players.length) continue;
+
+        const estimate = createScoreBasedPlayerMatchRecord(
+          careerTeam.id,
+          players,
+          fixture,
+          seasonYear,
+          manager?.formation
+        );
+        if (!estimate) continue;
+        records = upsertPlayerMatchRecord(records, estimate);
+        changed = true;
+      }
+
+      if (changed) {
+        window.localStorage.setItem(key, JSON.stringify(records));
+        setPlayerStatsSaveError(null);
+        window.dispatchEvent(new Event(PLAYER_STATS_UPDATED_EVENT));
+      }
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Unknown player stats storage error.";
+      setPlayerStatsSaveError(message);
+      console.error("Could not fill missing player match stats.", error);
+    }
+  }, [
+    careerTeam.id,
+    manager?.formation,
+    players,
+    playersLoading,
+    saveId,
+    seasonFixtures,
+    seasonYear,
+  ]);
+
   const dict = t as unknown as Record<string, string>;
   const handleDebugSkipToEndSeason = async () => {
     if (seasonTransitionInProgress.current || debugSkipInProgress) return;
@@ -2432,6 +2489,7 @@ export function CareerHubScreen({
               players={players}
               playersLoading={playersLoading}
               playersError={playersError}
+              playerStatsSaveError={playerStatsSaveError}
               leagueTeams={currentLeagueTeams}
               backgroundLeagueRosters={backgroundLeagueRosters}
               cupTeamRoster={cupTeamRoster}
@@ -2500,6 +2558,47 @@ export function CareerHubScreen({
                   europeanKnockoutRound: todayFixture.europeanKnockoutRound,
                 }
               );
+              if (result.playerStats.length === 0) {
+                const error = new Error(
+                  "The completed match did not provide player performance data."
+                );
+                setPlayerStatsSaveError(error.message);
+                console.error("Could not save player match stats.", error);
+              } else {
+                try {
+                  const key = `matchday_player_stats_v1:${saveId}`;
+                  const existing = parsePlayerMatchRecords(
+                    window.localStorage.getItem(key)
+                  );
+                  const record = {
+                    fixtureId: todayFixture.id,
+                    date: todayFixture.date,
+                    seasonYear,
+                    teamId: careerTeam.id,
+                    competition: todayFixture.comp,
+                    competitionName: todayFixture.compName,
+                    opponent: todayFixture.opponent,
+                    isHome: todayFixture.isHome,
+                    homeScore: result.homeScore,
+                    awayScore: result.awayScore,
+                    players: result.playerStats,
+                    source: "match_engine" as const,
+                  };
+                  window.localStorage.setItem(
+                    key,
+                    JSON.stringify(upsertPlayerMatchRecord(existing, record))
+                  );
+                  setPlayerStatsSaveError(null);
+                  window.dispatchEvent(new Event(PLAYER_STATS_UPDATED_EVENT));
+                } catch (error) {
+                  const message =
+                    error instanceof Error
+                      ? error.message
+                      : "Unknown player stats storage error.";
+                  setPlayerStatsSaveError(message);
+                  console.error("Could not save player match stats.", error);
+                }
+              }
               if (todayFixture.comp === "league") {
                 simulateOtherMatchesForDate(
                   todayFixture.date,

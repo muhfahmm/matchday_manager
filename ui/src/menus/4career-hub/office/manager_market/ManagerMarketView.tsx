@@ -39,6 +39,16 @@ interface ManagerMarketViewProps {
   fixtures: FixtureItem[];
 }
 
+const selectClass =
+  "min-w-[8.5rem] flex-1 rounded-menu border border-hairline bg-elevated px-2.5 py-2 text-xs text-ink";
+
+const STATUS_STYLES: Record<ManagerApplicationStatus, string> = {
+  applied: "border-sky-500/30 bg-sky-500/10 text-sky-200",
+  interview: "border-amber-500/30 bg-amber-500/10 text-amber-200",
+  offer: "border-emerald-500/30 bg-emerald-500/10 text-emerald-200",
+  declined: "border-zinc-500/30 bg-zinc-500/10 text-zinc-300",
+};
+
 function nextReviewDate(
   currentDate: string,
   fixtures: FixtureItem[]
@@ -142,6 +152,15 @@ function formatCompactNumber(value: number): string {
   }).format(value);
 }
 
+function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
 function mergeMarketClubs(
   careerTeams: TeamOption[],
   allLeagueTeams: TeamOption[]
@@ -181,6 +200,51 @@ function getCurrentCareerRecord(
 
 function getAgents(clubs: TeamOption[]): FreeAgentManager[] {
   return createFreeAgentManagers(clubs);
+}
+
+function ShortlistButton({
+  active,
+  disabled,
+  label,
+  onClick,
+}: {
+  active: boolean;
+  disabled?: boolean;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={active}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+      className={`grid h-8 w-8 shrink-0 place-items-center rounded border text-sm transition disabled:opacity-50 ${
+        active
+          ? "border-accent/50 bg-accent/10 text-accent-bright"
+          : "border-hairline text-ink-muted hover:text-ink"
+      }`}
+    >
+      {active ? "★" : "☆"}
+    </button>
+  );
+}
+
+function EmptyPanel({
+  title,
+  children,
+}: {
+  title: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-menu border border-dashed border-hairline px-5 py-8 text-center">
+      <p className="text-sm font-bold text-ink">{title}</p>
+      {children}
+    </div>
+  );
 }
 
 export function ManagerMarketView({
@@ -513,31 +577,38 @@ export function ManagerMarketView({
     },
     { id: "moves", label: t.marketRecentMoves ?? "Recent Moves" },
   ];
+  const reputationOptions: [string, string][] = [
+    ["global", t.marketRepGlobal ?? "Global"],
+    ["continental", t.marketRepContinental ?? "Continental"],
+    ["national", t.marketRepNational ?? "National"],
+    ["regional", t.marketRepRegional ?? "Regional"],
+    ["local", t.marketRepLocal ?? "Local"],
+  ];
+  const reputationSelect = (
+    <select
+      aria-label={t.marketReputationFilter ?? "Reputation"}
+      value={reputationFilter}
+      onChange={(event) => setReputationFilter(event.target.value)}
+      className={selectClass}
+    >
+      <option value="all">{t.marketAllReputations ?? "All reputations"}</option>
+      {reputationOptions.map(([value, label]) => (
+        <option key={value} value={value}>{label}</option>
+      ))}
+    </select>
+  );
 
-  const renderHotSeatRadar = () => (
-    <section className="rounded-menu border border-hairline bg-elevated p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-bold text-ink">
-            {t.marketHotSeatTitle ?? "Hot Seat Radar"}
-          </h3>
-          <p className="mt-1 text-[11px] text-ink-muted">
-            {t.marketHotSeatSubtitle ??
-              "Clubs under pressure based on league position and board expectations."}
-          </p>
-        </div>
-      </div>
-      {hotSeats.length === 0 ? (
-        <p className="text-xs text-ink-muted">
-          {(t.marketNoHotSeats ?? "No clubs are under immediate pressure. Next market review: {date}.").replace(
-            "{date}",
-            nextReview
-          )}
-        </p>
-      ) : (
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+  const renderHotSeatRadar = () => {
+    if (hotSeats.length === 0) return null;
+    return (
+      <section className="rounded-menu border border-hairline bg-elevated p-4">
+        <h3 className="text-sm font-bold text-ink">
+          {t.marketHotSeatTitle ?? "Hot Seat Radar"}
+        </h3>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
           {hotSeats.map((club) => {
             const security = securityByClub.get(getManagerMarketClubId(club));
+            const pressure = security?.pressure ?? 0;
             return (
               <article
                 key={getManagerMarketClubId(club)}
@@ -548,61 +619,67 @@ export function ManagerMarketView({
                     <div className="truncate text-xs font-bold text-ink">
                       {club.club_name}
                     </div>
-                    <div className="mt-1 truncate text-[10px] text-ink-muted">
-                      {club.league} · {club.country}
+                    <div className="mt-0.5 truncate text-[11px] text-ink-muted">
+                      {club.league}
                     </div>
                   </div>
-                  <span className="shrink-0 rounded bg-amber-500/10 px-2 py-1 text-[10px] font-bold text-amber-200">
-                    {security?.pressure ?? 0}%
+                  <span className="shrink-0 text-xs font-bold tabular text-amber-200">
+                    {pressure}%
                   </span>
                 </div>
-                <div className="mt-2 text-[10px] text-ink-muted">
-                  {(t.marketPositionLabel ?? "League position: {position}").replace(
-                    "{position}",
-                    String(security?.position ?? "—")
-                  )}
+                <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-hairline/60">
+                  <div
+                    className="h-full rounded-full bg-amber-400"
+                    style={{ width: `${Math.min(100, pressure)}%` }}
+                  />
                 </div>
               </article>
             );
           })}
         </div>
-      )}
-    </section>
-  );
+      </section>
+    );
+  };
 
   return (
     <section className="flex h-full min-h-0 flex-col gap-3">
-      <header className="rounded-menu border border-hairline bg-surface px-5 py-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+      <header className="flex flex-wrap items-center justify-between gap-4 px-1">
+        <h2 className="text-base font-extrabold text-ink">
+          {t.managerMarketTitle ?? "Manager Market"}
+        </h2>
+        <div className="flex items-center gap-3 rounded-menu border border-accent/30 bg-accent/5 px-4 py-2">
           <div>
-            <h2 className="text-sm font-extrabold text-accent-bright">
-              {t.managerMarketTitle ?? "Manager Market"}
-            </h2>
-            <p className="mt-1 text-xs text-ink-muted">
-              {t.marketSubtitle ??
-                "Explore openings, track applications, and monitor manager security."}
-            </p>
-          </div>
-          <div className="rounded-menu border border-accent/30 bg-accent/5 px-3 py-2">
-            <div className="text-[10px] text-ink-muted">
+            <div className="text-[11px] text-ink-muted">
               {t.marketYourReputation ?? "Your reputation"}
             </div>
-            <div className="mt-0.5 text-lg font-black tabular text-accent-bright">
+            <div className="text-lg font-black leading-tight tabular text-accent-bright">
               {managerReputation}
-              <span className="text-xs font-semibold text-ink-muted"> / 100</span>
+              <span className="text-xs font-semibold text-ink-muted">/100</span>
             </div>
+          </div>
+          <div className="h-1.5 w-24 overflow-hidden rounded-full bg-hairline/60">
+            <div
+              className="h-full rounded-full bg-accent-bright"
+              style={{ width: `${Math.min(100, managerReputation)}%` }}
+            />
           </div>
         </div>
       </header>
 
       {storageError && (
-        <div className="rounded-menu border border-red-500/40 bg-red-950/20 px-4 py-3 text-xs text-red-200">
+        <div
+          role="alert"
+          className="rounded-menu border border-red-500/40 bg-red-950/20 px-4 py-3 text-xs text-red-200"
+        >
           {t.marketStorageError ?? "Manager market data could not be saved or loaded."}{" "}
           {storageError}
         </div>
       )}
       {actionMessage && (
-        <div className="rounded-menu border border-accent/30 bg-accent/5 px-4 py-3 text-xs text-accent-bright">
+        <div
+          role="status"
+          className="rounded-menu border border-accent/30 bg-accent/5 px-4 py-2.5 text-xs text-accent-bright"
+        >
           {actionMessage}
         </div>
       )}
@@ -610,7 +687,7 @@ export function ManagerMarketView({
       <div className="flex min-h-0 flex-1 flex-col rounded-menu border border-hairline bg-surface p-3 sm:p-4">
         <nav
           aria-label={t.marketTabsLabel ?? "Manager market sections"}
-          className="grid grid-cols-2 gap-1 rounded-menu border border-hairline bg-elevated p-1 sm:grid-cols-4"
+          className="flex gap-1 overflow-x-auto rounded-menu border border-hairline bg-elevated p-1"
         >
           {tabs.map((tab) => (
             <button
@@ -618,7 +695,7 @@ export function ManagerMarketView({
               type="button"
               aria-pressed={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex min-h-10 items-center justify-center gap-2 rounded px-2 text-xs font-bold transition ${
+              className={`flex min-h-9 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded px-3 text-xs font-bold transition ${
                 activeTab === tab.id
                   ? "bg-accent text-canvas"
                   : "text-ink-muted hover:bg-surface hover:text-ink"
@@ -626,7 +703,11 @@ export function ManagerMarketView({
             >
               {tab.label}
               {typeof tab.count === "number" && (
-                <span className="rounded-full bg-canvas/20 px-1.5 py-0.5 text-[10px]">
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] tabular ${
+                    activeTab === tab.id ? "bg-canvas/20" : "bg-surface"
+                  }`}
+                >
                   {tab.count}
                 </span>
               )}
@@ -637,142 +718,112 @@ export function ManagerMarketView({
         <div className="min-h-0 flex-1 overflow-y-auto pt-4">
           {activeTab === "jobs" && (
             <div className="space-y-4">
-              <section className="rounded-menu border border-hairline bg-elevated p-3">
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-                  <label className="space-y-1 text-[10px] font-semibold text-ink-muted">
-                    <span>{t.marketCountryFilter ?? "Country"}</span>
-                    <select
-                      value={countryFilter}
-                      onChange={(event) => {
-                        setCountryFilter(event.target.value);
-                        setLeagueFilter("all");
-                      }}
-                      className="w-full rounded border border-hairline bg-surface px-2 py-2 text-xs text-ink"
-                    >
-                      <option value="all">{t.marketAllCountries ?? "All countries"}</option>
-                      {countries.map((country) => (
-                        <option key={country} value={country}>{country}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="space-y-1 text-[10px] font-semibold text-ink-muted">
-                    <span>{t.marketLeagueFilter ?? "League"}</span>
-                    <select
-                      value={leagueFilter}
-                      onChange={(event) => setLeagueFilter(event.target.value)}
-                      className="w-full rounded border border-hairline bg-surface px-2 py-2 text-xs text-ink"
-                    >
-                      <option value="all">{t.marketAllLeagues ?? "All leagues"}</option>
-                      {leagues.map((league) => (
-                        <option key={league} value={league}>{league}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="space-y-1 text-[10px] font-semibold text-ink-muted">
-                    <span>{t.marketTierFilter ?? "Tier"}</span>
-                    <select
-                      value={tierFilter}
-                      onChange={(event) => setTierFilter(event.target.value)}
-                      className="w-full rounded border border-hairline bg-surface px-2 py-2 text-xs text-ink"
-                    >
-                      <option value="all">{t.marketAllTiers ?? "All tiers"}</option>
-                      <option value="1">{t.marketTierOne ?? "Tier 1"}</option>
-                      <option value="2">{t.marketTierTwo ?? "Tier 2"}</option>
-                      <option value="3">{t.marketTierThree ?? "Tier 3"}</option>
-                      <option value="4+">{t.marketTierFourPlus ?? "Tier 4+"}</option>
-                    </select>
-                  </label>
-                  <label className="space-y-1 text-[10px] font-semibold text-ink-muted">
-                    <span>{t.marketReputationFilter ?? "Reputation"}</span>
-                    <select
-                      value={reputationFilter}
-                      onChange={(event) => setReputationFilter(event.target.value)}
-                      className="w-full rounded border border-hairline bg-surface px-2 py-2 text-xs text-ink"
-                    >
-                      <option value="all">{t.marketAllReputations ?? "All reputations"}</option>
-                      {[
-                        ["global", t.marketRepGlobal ?? "Global"],
-                        ["continental", t.marketRepContinental ?? "Continental"],
-                        ["national", t.marketRepNational ?? "National"],
-                        ["regional", t.marketRepRegional ?? "Regional"],
-                        ["local", t.marketRepLocal ?? "Local"],
-                      ].map(([value, label]) => (
-                        <option key={value} value={value}>{label}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="space-y-1 text-[10px] font-semibold text-ink-muted">
-                    <span>{t.marketRoleFilter ?? "Role"}</span>
-                    <select
-                      value={roleFilter}
-                      onChange={(event) => setRoleFilter(event.target.value as ClubRoleFilter)}
-                      className="w-full rounded border border-hairline bg-surface px-2 py-2 text-xs text-ink"
-                    >
-                      <option value="all">{t.marketAllRoles ?? "All roles"}</option>
-                      <option value="club">{t.marketClubRole ?? "Club"}</option>
-                      <option value="national">{t.marketNationalRole ?? "National team"}</option>
-                    </select>
-                  </label>
-                </div>
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                  <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-muted">
-                    <input
-                      type="checkbox"
-                      checked={showLockedJobs}
-                      onChange={(event) => setShowLockedJobs(event.target.checked)}
-                      className="accent-[var(--color-accent)]"
-                    />
-                    {t.marketShowLocked ?? "Show locked jobs"}
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setShowShortlistedOnly((value) => !value)}
-                    className={`rounded border px-3 py-1.5 text-xs font-semibold ${
-                      showShortlistedOnly
-                        ? "border-accent bg-accent/10 text-accent-bright"
-                        : "border-hairline text-ink-muted hover:text-ink"
-                    }`}
-                  >
-                    {showShortlistedOnly
-                      ? t.marketShowAllJobs ?? "Show all jobs"
-                      : `${t.marketViewShortlisted ?? "View shortlisted"} (${marketState.shortlistedClubIds.length})`}
-                  </button>
-                </div>
-              </section>
+              {/* Filters: one compact row */}
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label={t.marketCountryFilter ?? "Country"}
+                  value={countryFilter}
+                  onChange={(event) => {
+                    setCountryFilter(event.target.value);
+                    setLeagueFilter("all");
+                  }}
+                  className={selectClass}
+                >
+                  <option value="all">{t.marketAllCountries ?? "All countries"}</option>
+                  {countries.map((country) => (
+                    <option key={country} value={country}>{country}</option>
+                  ))}
+                </select>
+                <select
+                  aria-label={t.marketLeagueFilter ?? "League"}
+                  value={leagueFilter}
+                  onChange={(event) => setLeagueFilter(event.target.value)}
+                  className={selectClass}
+                >
+                  <option value="all">{t.marketAllLeagues ?? "All leagues"}</option>
+                  {leagues.map((league) => (
+                    <option key={league} value={league}>{league}</option>
+                  ))}
+                </select>
+                <select
+                  aria-label={t.marketTierFilter ?? "Tier"}
+                  value={tierFilter}
+                  onChange={(event) => setTierFilter(event.target.value)}
+                  className={selectClass}
+                >
+                  <option value="all">{t.marketAllTiers ?? "All tiers"}</option>
+                  <option value="1">{t.marketTierOne ?? "Tier 1"}</option>
+                  <option value="2">{t.marketTierTwo ?? "Tier 2"}</option>
+                  <option value="3">{t.marketTierThree ?? "Tier 3"}</option>
+                  <option value="4+">{t.marketTierFourPlus ?? "Tier 4+"}</option>
+                </select>
+                {reputationSelect}
+                <select
+                  aria-label={t.marketRoleFilter ?? "Role"}
+                  value={roleFilter}
+                  onChange={(event) => setRoleFilter(event.target.value as ClubRoleFilter)}
+                  className={selectClass}
+                >
+                  <option value="all">{t.marketAllRoles ?? "All roles"}</option>
+                  <option value="club">{t.marketClubRole ?? "Club"}</option>
+                  <option value="national">{t.marketNationalRole ?? "National team"}</option>
+                </select>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-muted">
+                  <input
+                    type="checkbox"
+                    checked={showLockedJobs}
+                    onChange={(event) => setShowLockedJobs(event.target.checked)}
+                    className="accent-[var(--color-accent)]"
+                  />
+                  {t.marketShowLocked ?? "Show locked jobs"}
+                </label>
+                <button
+                  type="button"
+                  aria-pressed={showShortlistedOnly}
+                  onClick={() => setShowShortlistedOnly((value) => !value)}
+                  className={`rounded border px-3 py-1.5 text-xs font-semibold transition ${
+                    showShortlistedOnly
+                      ? "border-accent bg-accent/10 text-accent-bright"
+                      : "border-hairline text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  ★ {marketState.shortlistedClubIds.length}
+                  <span className="ml-1.5">
+                    {t.marketViewShortlisted ?? "Shortlisted"}
+                  </span>
+                </button>
+              </div>
 
               {roleFilter === "national" ? (
-                <div className="rounded-menu border border-hairline bg-elevated p-5 text-sm text-ink-muted">
-                  {t.marketNoNationalJobs ??
-                    "National-team vacancies are not available in this career database yet."}
-                </div>
+                <EmptyPanel
+                  title={
+                    t.marketNoNationalJobs ??
+                    "National-team vacancies are not available in this career database yet."
+                  }
+                />
               ) : marketLoading ? (
-                <div className="rounded-menu border border-hairline bg-elevated p-5 text-sm text-ink-muted">
+                <p className="px-1 text-sm text-ink-muted">
                   {t.marketLoading ?? "Loading manager market..."}
-                </div>
+                </p>
               ) : openJobs.length === 0 ? (
-                <div className="rounded-menu border border-hairline bg-elevated p-5">
-                  <h3 className="text-sm font-bold text-ink">
-                    {t.managerMarketEmpty ?? "No available managerial jobs at the moment."}
-                  </h3>
-                  <p className="mt-2 text-xs text-ink-muted">
+                <EmptyPanel
+                  title={
+                    t.managerMarketEmpty ??
+                    "No available managerial jobs at the moment."
+                  }
+                >
+                  <p className="mt-1.5 text-xs text-ink-muted">
                     {(t.marketNextReview ?? "The next vacancy review is expected after {date}.").replace(
                       "{date}",
                       nextReview
                     )}
                   </p>
-                  {showShortlistedOnly && (
-                    <p className="mt-2 text-xs text-ink-muted">
-                      {t.marketShortlistEmpty ??
-                        "No shortlisted clubs currently have an open position."}
-                    </p>
-                  )}
-                  <div className="mt-4 flex flex-wrap gap-2">
+                  <div className="mt-4 flex flex-wrap justify-center gap-2">
                     <button
                       type="button"
-                      disabled={
-                        boardMeetingPending ||
-                        marketLoading
-                      }
+                      disabled={boardMeetingPending || marketLoading}
                       onClick={requestBoardMeeting}
                       className="rounded-menu border border-accent/40 px-3 py-2 text-xs font-bold text-accent-bright hover:bg-accent/10 disabled:opacity-50"
                     >
@@ -790,7 +841,7 @@ export function ManagerMarketView({
                       {t.marketBrowseFreeAgents ?? "Browse free agents"}
                     </button>
                   </div>
-                </div>
+                </EmptyPanel>
               ) : (
                 <div className="grid gap-3 xl:grid-cols-2">
                   {openJobs.map((club) => {
@@ -808,106 +859,115 @@ export function ManagerMarketView({
                           currentDate
                         )
                       : null;
+                    const alreadyApplied =
+                      applicationStatus !== null &&
+                      applicationStatus !== "declined";
+                    const shortlisted =
+                      marketState.shortlistedClubIds.includes(clubId);
                     return (
                       <article
                         key={clubId}
-                        className="rounded-menu border border-hairline bg-elevated p-4"
+                        className={`rounded-menu border border-hairline bg-elevated p-4 ${
+                          isLocked ? "opacity-70" : ""
+                        }`}
                       >
-                        <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
                             <h3 className="truncate text-sm font-extrabold text-ink">
                               {club.club_name}
                             </h3>
                             <p className="mt-1 truncate text-xs text-ink-muted">
-                              {club.league} · {club.country} · {t.marketTier ?? "Tier"} {club.tier}
+                              {club.league} · {club.country}
                             </p>
                           </div>
-                          <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-200">
+                          <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200">
                             {t.marketJobOpen ?? "Open"}
                           </span>
                         </div>
-                        <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
-                          <div className="rounded bg-surface px-2.5 py-2">
-                            <span className="text-ink-muted">
+
+                        <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-xs sm:grid-cols-4">
+                          <div className="min-w-0">
+                            <dt className="text-[11px] text-ink-muted">
                               {t.marketReputation ?? "Reputation"}
-                            </span>
-                            <div className="mt-1 font-bold text-ink">
+                            </dt>
+                            <dd className="mt-0.5 truncate font-bold text-ink">
                               {getReputationLabel(club, t)}
-                            </div>
+                            </dd>
                           </div>
-                          <div className="rounded bg-surface px-2.5 py-2">
-                            <span className="text-ink-muted">
-                              {t.marketWageBudget ?? "Est. wage budget / week"}
-                            </span>
-                            <div className="mt-1 font-bold text-ink">
+                          <div className="min-w-0">
+                            <dt className="text-[11px] text-ink-muted">
+                              {t.marketWageShort ?? "Wage / week"}
+                            </dt>
+                            <dd className="mt-0.5 truncate font-bold tabular text-ink">
                               {formatCompactNumber(getWageEstimate(club))}
-                            </div>
+                            </dd>
                           </div>
-                          <div className="rounded bg-surface px-2.5 py-2">
-                            <span className="text-ink-muted">
+                          <div className="min-w-0">
+                            <dt className="text-[11px] text-ink-muted">
                               {t.marketBoardExpectation ?? "Board expectation"}
-                            </span>
-                            <div className="mt-1 truncate font-bold text-ink">
+                            </dt>
+                            <dd className="mt-0.5 truncate font-bold text-ink">
                               {getLocalizedExpectation(club.board_expectation, t)}
-                            </div>
+                            </dd>
                           </div>
-                          <div className="rounded bg-surface px-2.5 py-2">
-                            <span className="text-ink-muted">
-                              {t.marketMinimumReputation ?? "Minimum manager reputation"}
+                          <div className="min-w-0">
+                            <dt className="text-[11px] text-ink-muted">
+                              {t.marketPositionShort ?? "Position"}
+                            </dt>
+                            <dd className="mt-0.5 font-bold tabular text-ink">
+                              {security?.position ?? "—"}
+                            </dd>
+                          </div>
+                        </dl>
+
+                        {/* Reputation vs requirement */}
+                        <div className="mt-4">
+                          <div className="relative h-1.5 w-full rounded-full bg-hairline/60">
+                            <div
+                              className={`h-full rounded-full ${
+                                isLocked ? "bg-red-400/80" : "bg-accent-bright"
+                              }`}
+                              style={{ width: `${Math.min(100, managerReputation)}%` }}
+                            />
+                            <div
+                              className="absolute top-1/2 h-3.5 w-0.5 -translate-y-1/2 rounded bg-ink"
+                              style={{ left: `${Math.min(100, minimumReputation)}%` }}
+                            />
+                          </div>
+                          <div className="mt-1.5 flex justify-between text-[11px] tabular text-ink-muted">
+                            <span>{managerReputation}</span>
+                            <span>
+                              {t.marketRequiredReputationShort ?? "Required reputation"}: {minimumReputation}
                             </span>
-                            <div className="mt-1 font-bold text-ink">
-                              {minimumReputation}/100
-                            </div>
                           </div>
                         </div>
-                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                          <div className="text-[10px] text-ink-muted">
-                            {isLocked
-                              ? (t.marketLockedReason ??
-                                  "Locked: your reputation is below the required {required}.").replace(
-                                  "{required}",
-                                  String(minimumReputation)
-                                )
-                              : (t.marketYourReputationShort ??
-                                  "Your reputation: {reputation}/100").replace(
-                                  "{reputation}",
-                                  String(managerReputation)
-                                )}
-                            {security?.position
-                              ? ` · ${t.marketPositionShort ?? "Position"} ${security.position}`
-                              : ""}
-                          </div>
-                          <div className="flex gap-2">
-                            <button
-                              type="button"
-                              disabled={marketLoading}
-                              onClick={() => toggleClubShortlist(clubId)}
-                              className="rounded border border-hairline px-3 py-1.5 text-[11px] font-bold text-ink-muted hover:text-ink disabled:opacity-50"
-                            >
-                              {marketState.shortlistedClubIds.includes(clubId)
+
+                        <div className="mt-4 flex items-center justify-end gap-2">
+                          <ShortlistButton
+                            active={shortlisted}
+                            disabled={marketLoading}
+                            label={
+                              shortlisted
                                 ? t.marketShortlisted ?? "Shortlisted"
-                                : t.marketShortlist ?? "Shortlist"}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={
-                                marketLoading ||
-                                isLocked ||
-                                (applicationStatus !== null &&
-                                  applicationStatus !== "declined")
-                              }
-                              onClick={() => applyForJob(club)}
-                              className="rounded bg-accent px-3 py-1.5 text-[11px] font-extrabold text-canvas hover:bg-accent-bright disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                              {applicationStatus &&
-                              applicationStatus !== "declined"
+                                : t.marketShortlist ?? "Shortlist"
+                            }
+                            onClick={() => toggleClubShortlist(clubId)}
+                          />
+                          <button
+                            type="button"
+                            disabled={marketLoading || isLocked || alreadyApplied}
+                            onClick={() => applyForJob(club)}
+                            className="min-w-24 rounded bg-accent px-4 py-2 text-xs font-extrabold text-canvas hover:bg-accent-bright disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {isLocked
+                              ? t.marketLocked ?? "Locked"
+                              : alreadyApplied && applicationStatus
                                 ? getManagerApplicationStatusLabel(
                                     applicationStatus,
                                     t
                                   )
                                 : t.marketApply ?? "Apply"}
-                            </button>
-                          </div>
+                          </button>
                         </div>
                       </article>
                     );
@@ -915,84 +975,22 @@ export function ManagerMarketView({
                 </div>
               )}
 
-              <div className="grid gap-3 lg:grid-cols-2">
-                {renderHotSeatRadar()}
-                <section className="rounded-menu border border-hairline bg-elevated p-4">
-                  <h3 className="text-sm font-bold text-ink">
-                    {t.marketSignals ?? "Market Signals"}
-                  </h3>
-                  {hotSeats.length === 0 ? (
-                    <p className="mt-2 text-xs text-ink-muted">
-                      {(t.marketNoRumors ?? "No manager rumors yet. Next review: {date}.").replace(
-                        "{date}",
-                        nextReview
-                      )}
-                    </p>
-                  ) : (
-                    <ul className="mt-2 space-y-2">
-                      {hotSeats.slice(0, 3).map((club) => {
-                        const security = securityByClub.get(
-                          getManagerMarketClubId(club)
-                        );
-                        return (
-                          <li
-                            key={getManagerMarketClubId(club)}
-                            className="border-l-2 border-amber-400/60 pl-3 text-xs text-ink-muted"
-                          >
-                            {(t.marketRumorHeadline ??
-                              "Pressure is rising at {club} ({position} in {league}).").replace(
-                              "{club}",
-                              club.club_name
-                            ).replace(
-                              "{position}",
-                              String(security?.position ?? "—")
-                            ).replace("{league}", club.league)}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </section>
-              </div>
+              {renderHotSeatRadar()}
             </div>
           )}
 
           {activeTab === "freeAgents" && (
-            <section>
-              <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-bold text-ink">
-                    {t.marketFreeAgentCarousel ?? "Available managers"}
-                  </h3>
-                  <p className="mt-1 text-xs text-ink-muted">
-                    {t.marketFreeAgentNote ??
-                      "Generated free-agent profiles. Shortlists and approaches are saved to this career."}
-                  </p>
-                </div>
-                <label className="text-[10px] font-semibold text-ink-muted">
-                  <span className="mr-2">{t.marketReputationFilter ?? "Reputation"}</span>
-                  <select
-                    value={reputationFilter}
-                    onChange={(event) => setReputationFilter(event.target.value)}
-                    className="rounded border border-hairline bg-elevated px-2 py-2 text-xs text-ink"
-                  >
-                    <option value="all">{t.marketAllReputations ?? "All reputations"}</option>
-                    {[
-                      ["global", t.marketRepGlobal ?? "Global"],
-                      ["continental", t.marketRepContinental ?? "Continental"],
-                      ["national", t.marketRepNational ?? "National"],
-                      ["regional", t.marketRepRegional ?? "Regional"],
-                      ["local", t.marketRepLocal ?? "Local"],
-                    ].map(([value, label]) => (
-                      <option key={value} value={value}>{label}</option>
-                    ))}
-                  </select>
-                </label>
+            <section className="space-y-4">
+              <div className="flex justify-end">
+                <div className="w-full sm:w-56">{reputationSelect}</div>
               </div>
               {filteredAgents.length === 0 ? (
-                <p className="rounded-menu border border-hairline bg-elevated p-4 text-xs text-ink-muted">
-                  {t.marketNoAgentsForFilter ?? "No free agents match this filter."}
-                </p>
+                <EmptyPanel
+                  title={
+                    t.marketNoAgentsForFilter ??
+                    "No free agents match this filter."
+                  }
+                />
               ) : (
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                   {filteredAgents.map((agent) => {
@@ -1006,27 +1004,33 @@ export function ManagerMarketView({
                         key={agent.id}
                         className="rounded-menu border border-hairline bg-elevated p-4"
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <h4 className="text-sm font-extrabold text-ink">
+                        <div className="flex items-center gap-3">
+                          <div
+                            aria-hidden="true"
+                            className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface text-xs font-bold text-ink-muted"
+                          >
+                            {initials(agent.name)}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <h4 className="truncate text-sm font-extrabold text-ink">
                               {agent.name}
                             </h4>
-                            <p className="mt-1 text-xs text-ink-muted">
+                            <p className="truncate text-xs text-ink-muted">
                               {agent.nationality}
                             </p>
                           </div>
-                          <span className="rounded-full border border-accent/30 bg-accent/5 px-2 py-1 text-[10px] font-bold text-accent-bright">
-                            {agent.reputation}/100
+                          <span className="shrink-0 rounded-full border border-accent/30 bg-accent/5 px-2 py-0.5 text-[11px] font-bold tabular text-accent-bright">
+                            {agent.reputation}
                           </span>
                         </div>
-                        <dl className="mt-3 space-y-2 text-xs">
+                        <dl className="mt-4 space-y-2 text-xs">
                           <div className="flex justify-between gap-2">
                             <dt className="text-ink-muted">{t.marketTacticalStyle ?? "Tactical style"}</dt>
                             <dd className="font-semibold text-ink">{style}</dd>
                           </div>
                           <div className="flex justify-between gap-2">
-                            <dt className="text-ink-muted">{t.marketWageDemand ?? "Wage demand / week"}</dt>
-                            <dd className="font-semibold text-ink">
+                            <dt className="text-ink-muted">{t.marketWageShort ?? "Wage / week"}</dt>
+                            <dd className="font-semibold tabular text-ink">
                               {formatCompactNumber(agent.weeklyWage)}
                             </dd>
                           </div>
@@ -1037,22 +1041,22 @@ export function ManagerMarketView({
                             </dd>
                           </div>
                         </dl>
-                        <div className="mt-4 flex gap-2">
-                          <button
-                            type="button"
+                        <div className="mt-4 flex items-center gap-2">
+                          <ShortlistButton
+                            active={isShortlisted}
                             disabled={marketLoading}
+                            label={
+                              isShortlisted
+                                ? t.marketShortlisted ?? "Shortlisted"
+                                : t.marketShortlist ?? "Shortlist"
+                            }
                             onClick={() => toggleManagerShortlist(agent.id)}
-                            className="flex-1 rounded border border-hairline px-3 py-2 text-[11px] font-bold text-ink-muted hover:text-ink disabled:opacity-50"
-                          >
-                            {isShortlisted
-                              ? t.marketShortlisted ?? "Shortlisted"
-                              : t.marketShortlist ?? "Shortlist"}
-                          </button>
+                          />
                           <button
                             type="button"
                             disabled={marketLoading || isApproached}
                             onClick={() => approachManager(agent)}
-                            className="flex-1 rounded bg-accent px-3 py-2 text-[11px] font-extrabold text-canvas hover:bg-accent-bright disabled:opacity-50"
+                            className="flex-1 rounded bg-accent px-3 py-2 text-xs font-extrabold text-canvas hover:bg-accent-bright disabled:opacity-50"
                           >
                             {isApproached
                               ? t.marketApproached ?? "Approached"
@@ -1067,87 +1071,71 @@ export function ManagerMarketView({
             </section>
           )}
 
-          {activeTab === "applications" && (
-            <section>
-              <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-bold text-ink">
-                    {t.marketMyApplications ?? "My Applications"}
-                  </h3>
-                  <p className="mt-1 text-xs text-ink-muted">
-                    {t.marketApplicationsNote ??
-                      "Applications progress with the in-game calendar. Offers are tracked here; this board does not change your club."}
-                  </p>
-                </div>
-              </div>
-              {applications.length === 0 ? (
-                <div className="rounded-menu border border-hairline bg-elevated p-5">
-                  <p className="text-sm font-bold text-ink">
-                    {t.marketNoApplications ?? "You have not applied for any jobs."}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("jobs")}
-                    className="mt-3 rounded-menu border border-accent/40 px-3 py-2 text-xs font-bold text-accent-bright hover:bg-accent/10"
-                  >
-                    {t.marketBrowseJobs ?? "Browse open jobs"}
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {applications.map((application) => {
-                    const status = getManagerApplicationStatus(
-                      application,
-                      currentDate
-                    );
-                    return (
-                      <article
-                        key={`${application.clubId}-${application.appliedAt}`}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-menu border border-hairline bg-elevated p-4"
-                      >
-                        <div>
-                          <h4 className="text-sm font-bold text-ink">
-                            {application.clubName}
-                          </h4>
-                          <p className="mt-1 text-xs text-ink-muted">
-                            {application.league} · {application.country} · {application.appliedAt}
-                          </p>
-                        </div>
-                        <div className="text-right">
-                          <div className="text-xs font-bold text-accent-bright">
-                            {getManagerApplicationStatusLabel(status, t)}
-                          </div>
-                          <div className="mt-1 text-[10px] text-ink-muted">
-                            {t.marketRequiredReputationShort ?? "Required reputation"}: {application.minimumReputation}
-                          </div>
-                          {status === "offer" && (
-                            <div className="mt-1 text-[10px] text-ink-muted">
-                              {t.marketOfferTrackOnly ??
-                                "Offer recorded only; your current club remains unchanged."}
-                            </div>
-                          )}
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          )}
+          {activeTab === "applications" &&
+            (applications.length === 0 ? (
+              <EmptyPanel
+                title={
+                  t.marketNoApplications ??
+                  "You have not applied for any jobs."
+                }
+              >
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("jobs")}
+                  className="mt-4 rounded-menu border border-accent/40 px-3 py-2 text-xs font-bold text-accent-bright hover:bg-accent/10"
+                >
+                  {t.marketBrowseJobs ?? "Browse open jobs"}
+                </button>
+              </EmptyPanel>
+            ) : (
+              <ul className="divide-y divide-hairline/60 rounded-menu border border-hairline">
+                {applications.map((application) => {
+                  const status = getManagerApplicationStatus(
+                    application,
+                    currentDate
+                  );
+                  return (
+                    <li
+                      key={`${application.clubId}-${application.appliedAt}`}
+                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-elevated/60"
+                    >
+                      <div className="min-w-0">
+                        <h4 className="truncate text-sm font-bold text-ink">
+                          {application.clubName}
+                        </h4>
+                        <p className="mt-0.5 truncate text-xs text-ink-muted">
+                          {application.league} · {application.appliedAt}
+                        </p>
+                      </div>
+                      <div className="flex flex-col items-end gap-1">
+                        <span
+                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${STATUS_STYLES[status]}`}
+                        >
+                          {getManagerApplicationStatusLabel(status, t)}
+                        </span>
+                        {status === "offer" && (
+                          <span className="max-w-64 text-right text-[11px] text-ink-muted">
+                            {t.marketOfferTrackOnly ??
+                              "Offer recorded only; your current club remains unchanged."}
+                          </span>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ))}
 
           {activeTab === "moves" && (
-            <section className="rounded-menu border border-hairline bg-elevated p-5">
-              <h3 className="text-sm font-bold text-ink">
-                {t.marketRecentMoves ?? "Recent Moves"}
-              </h3>
-              <p className="mt-2 text-xs text-ink-muted">
-                {(t.marketNoMoves ??
+            <EmptyPanel
+              title={
+                (t.marketNoMoves ??
                   "No manager appointments have been recorded this season. The market review is expected after {date}.").replace(
                   "{date}",
                   nextReview
-                )}
-              </p>
-            </section>
+                )
+              }
+            />
           )}
         </div>
       </div>

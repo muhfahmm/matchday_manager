@@ -64,6 +64,7 @@ interface OfficeTabProps {
   players: PlayerRow[];
   playersLoading: boolean;
   playersError: string | null;
+  playerStatsSaveError: string | null;
   isSecondSeason: boolean;
   seasonYear: number;
   currentDate?: string;
@@ -124,6 +125,7 @@ export function OfficeTab({
   players,
   playersLoading,
   playersError,
+  playerStatsSaveError,
   isSecondSeason,
   seasonYear,
   currentDate,
@@ -256,7 +258,17 @@ export function OfficeTab({
             fixtures={seasonFixtures}
           />
         )}
-        {section === "stats" && <PlayerStatsView />}
+        {section === "stats" && (
+          <PlayerStatsView
+            saveId={saveId}
+            seasonYear={seasonYear}
+            team={team}
+            players={players}
+            playersLoading={playersLoading}
+            playersError={playersError}
+            saveError={playerStatsSaveError}
+          />
+        )}
         {section === "cup-draw" && cupDrawTarget && (
           <CupDrawPage
             key={`${cupDrawTarget.seasonYear}-${cupDrawTarget.competitionId}-${cupDrawTarget.roundNumber}`}
