@@ -6,6 +6,8 @@ import type {
   EuropeanCompetitionId,
   EuropeanKnockoutDrawRound,
 } from "../../../../competitionLogic/europe/europeanScheduleLogic";
+import { EuropeanQualificationDrawModal } from "./EuropeanQualificationDrawModal";
+import type { EuropeanLeaguePhaseDrawEvent } from "./europeanLeaguePhaseDrawSchedule";
 
 interface EuropeanPlayoffDrawEvent {
   id: string;
@@ -25,6 +27,7 @@ interface FixturesCalendarGridProps {
   cupDrawEvents?: CupDrawCalendarEvent[];
   europeanPlayoffDrawEvents?: EuropeanPlayoffDrawEvent[];
   europeanKnockoutDrawEvents?: EuropeanKnockoutDrawEvent[];
+  europeanLeaguePhaseDrawEvent?: EuropeanLeaguePhaseDrawEvent | null;
   rotateIds: Record<string, boolean>;
   currentDate?: string;
   endOfSeasonDate: string;
@@ -45,6 +48,7 @@ export function FixturesCalendarGrid({
   cupDrawEvents = [],
   europeanPlayoffDrawEvents = [],
   europeanKnockoutDrawEvents = [],
+  europeanLeaguePhaseDrawEvent,
   rotateIds,
   currentDate = "2026-07-01",
   endOfSeasonDate,
@@ -55,6 +59,8 @@ export function FixturesCalendarGrid({
 }: FixturesCalendarGridProps) {
   const t = useTranslation("career-hub");
   const dict = t as unknown as Record<string, string>;
+  const [selectedQualificationDraw, setSelectedQualificationDraw] =
+    useState<CupDrawCalendarEvent | null>(null);
   const weekdays = [
     dict.calendarMonday,
     dict.calendarTuesday,
@@ -210,6 +216,8 @@ export function FixturesCalendarGrid({
             europeanKnockoutDrawEvents.filter(
               (event) => event.date === dateStr
             );
+          const hasLeaguePhaseDraw =
+            europeanLeaguePhaseDrawEvent?.date === dateStr;
           const isCurrentDay = dateStr === currentDate;
           const isPastDay = dateStr < currentDate;
           const isEndOfSeasonDay = dateStr === endOfSeasonDate;
@@ -232,7 +240,8 @@ export function FixturesCalendarGrid({
                   : dayFixtures.length > 0 ||
                     dayDrawEvents.length > 0 ||
                       dayEuropeanDrawEvents.length > 0 ||
-                      dayEuropeanKnockoutDrawEvents.length > 0
+                      dayEuropeanKnockoutDrawEvents.length > 0 ||
+                      hasLeaguePhaseDraw
                   ? "border-hairline bg-elevated/70"
                   : isEndOfSeasonDay
                   ? "border-amber-500/70 bg-amber-500/10"
@@ -286,16 +295,50 @@ export function FixturesCalendarGrid({
                       : dictionary[
                           `${event.competitionId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${event.roundNumber}`
                         ] ?? event.roundName;
+                  const roundLabel = event.drawSummary
+                    ? `${roundName} · ${event.drawSummary}`
+                    : roundName;
                   const label = (
                     t.cupDrawCalendarLabel ??
                     "Cup draw · {cup} · Round {round}"
                   )
                     .replace("{cup}", cupName)
-                    .replace("{round}", roundName);
+                    .replace("{round}", roundLabel);
+                  const title =
+                    event.drawDetails && currentDate >= event.date
+                      ? `${label}\n${event.drawDetails}`
+                      : label;
+                  const canOpenDraw =
+                    Boolean(event.drawDetails) && currentDate >= event.date;
                   return (
                     <div
                       key={event.id}
-                      className={`flex min-h-0 items-center gap-1 overflow-hidden rounded border px-1 py-1 text-[9px] leading-tight ${drawColorStyle}`}
+                      title={title}
+                      role={canOpenDraw ? "button" : undefined}
+                      tabIndex={canOpenDraw ? 0 : undefined}
+                      onClick={
+                        canOpenDraw
+                          ? (clickEvent) => {
+                              clickEvent.stopPropagation();
+                              setSelectedQualificationDraw(event);
+                            }
+                          : undefined
+                      }
+                      onKeyDown={
+                        canOpenDraw
+                          ? (keyEvent) => {
+                              if (
+                                keyEvent.key === "Enter" ||
+                                keyEvent.key === " "
+                              ) {
+                                keyEvent.preventDefault();
+                                keyEvent.stopPropagation();
+                                setSelectedQualificationDraw(event);
+                              }
+                            }
+                          : undefined
+                      }
+                      className={`flex min-h-0 items-center gap-1 overflow-hidden rounded border px-1 py-1 text-[9px] leading-tight ${drawColorStyle} ${canOpenDraw ? "cursor-pointer hover:border-cyan-300" : ""}`}
                     >
                       <span aria-hidden="true" className="font-extrabold">
                         {dictionary.calendarDrawShort ?? "DRAW"}
@@ -350,6 +393,27 @@ export function FixturesCalendarGrid({
                     </div>
                   );
                 })}
+                {hasLeaguePhaseDraw && europeanLeaguePhaseDrawEvent && (
+                  <div
+                    title={
+                      dict.europeanLeaguePhaseDrawCalendarLabel ??
+                      "European League Phase pots and fixture draw"
+                    }
+                    className={`flex min-h-0 items-center gap-1 overflow-hidden rounded border px-1 py-1 text-[9px] leading-tight ${
+                      europeanLeaguePhaseDrawEvent.completed
+                        ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
+                        : "border-violet-500/40 bg-violet-500/10 text-violet-200"
+                    }`}
+                  >
+                    <span aria-hidden="true" className="font-extrabold">
+                      {dict.calendarDrawShort ?? "DRAW"}
+                    </span>
+                    <span className="truncate font-bold">
+                      {dict.europeanLeaguePhaseDrawCalendarLabel ??
+                        "European League Phase pots and fixture draw"}
+                    </span>
+                  </div>
+                )}
                 {dayFixtures.map((f) => {
                   const isRotated = Boolean(rotateIds[f.id]);
                   const compCardStyle =
@@ -448,6 +512,12 @@ export function FixturesCalendarGrid({
           />
         ))}
       </div>
+      {selectedQualificationDraw && (
+        <EuropeanQualificationDrawModal
+          event={selectedQualificationDraw}
+          onClose={() => setSelectedQualificationDraw(null)}
+        />
+      )}
     </div>
   );
 }

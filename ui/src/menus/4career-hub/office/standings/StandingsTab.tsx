@@ -1,8 +1,11 @@
 import { useState, useMemo, useEffect } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
 import {
+  applyEuropeanCupWinnerZones,
   LEAGUE_STANDINGS_UPDATED_EVENT,
   getLeagueStandings,
+  getDomesticCupNamesForLeague,
+  hasSecondDivision,
   type ContinentalCompetitionTeam,
   type BracketRound,
   type StandingRow,
@@ -20,7 +23,10 @@ import {
   type FixtureItem,
 } from "../fixtures/fixturesData";
 import { calculateStandings } from "../../../../backend/rustBackend";
-import { getCupRoundLegCount } from "../fixtures/cupSchedule";
+import {
+  getCupRoundLegCount,
+  shiftCupScheduleDate,
+} from "../fixtures/cupSchedule";
 import { StandingsTable } from "./StandingsTable";
 import { ContinentalStandingsPage } from "./ContinentalStandingsPage";
 import { CupBracketView } from "./CupBracketView";
@@ -35,11 +41,15 @@ import {
   type CupCompetitionId,
 } from "../../../../competitionLogic/england/rulesLogic";
 import type { CupDrawTeamRosterEntry } from "../cup_draw/cupDrawLogic";
-import type { EuropeanQualificationEntries } from "../../../../competitionLogic/europe/europeanSlotsLogic";
+import {
+  getEuropeanAssociationProfile,
+  type EuropeanQualificationEntries,
+} from "../../../../competitionLogic/europe/europeanSlotsLogic";
 import {
   CUP_DRAW_UPDATED_EVENT,
   getStoredCupDraw,
 } from "../cup_draw/cupDrawLogic";
+import { simulateDomesticCupBracket } from "../cup_draw/domesticCupBracketSimulation";
 
 type StandingsSubTab = "league" | "ucl" | "uel" | "uecl" | "cup";
 
@@ -48,11 +58,16 @@ interface DatabaseLeagueTeam {
   league: string;
   tier: number;
   club_name: string;
+  ovr?: number;
+  cup_competitions?: string;
 }
 
 interface StandingsTabProps {
   saveId: string;
   careerTeams: DatabaseLeagueTeam[];
+  allLeagueTeams: DatabaseLeagueTeam[];
+  allLeagueTeamsLoading: boolean;
+  allLeagueTeamsError: string | null;
   careerTeamsLoading: boolean;
   careerTeamsError: string | null;
   europeanTeamRoster: CupDrawTeamRosterEntry[];
@@ -86,6 +101,9 @@ function getCupRules(
 export function StandingsTab({
   saveId,
   careerTeams,
+  allLeagueTeams,
+  allLeagueTeamsLoading,
+  allLeagueTeamsError,
   careerTeamsLoading,
   careerTeamsError,
   europeanTeamRoster,
@@ -108,11 +126,6 @@ export function StandingsTab({
   );
   const [leagueMenuOpen, setLeagueMenuOpen] = useState(false);
   const [otherLeaguePickerOpen, setOtherLeaguePickerOpen] = useState(false);
-  const [allLeagueTeams, setAllLeagueTeams] = useState<DatabaseLeagueTeam[]>([]);
-  const [allLeagueTeamsLoading, setAllLeagueTeamsLoading] = useState(true);
-  const [allLeagueTeamsError, setAllLeagueTeamsError] = useState<string | null>(
-    null
-  );
   const teamsLoading =
     selectedCountry === homeCountry
       ? careerTeamsLoading
@@ -157,56 +170,6 @@ export function StandingsTab({
       movement: "promotion" | "relegation";
     }[]
   >([]);
-
-  useEffect(() => {
-    let active = true;
-    const getTeams = window.matchdayApi?.getTeams;
-    if (!getTeams) {
-      const message = "Could not load leagues: the database bridge is unavailable.";
-      console.error(message);
-      setAllLeagueTeamsError(message);
-      setAllLeagueTeamsLoading(false);
-      return () => {
-        active = false;
-      };
-    }
-
-    getTeams()
-      .then((rows) => {
-        if (!active) return;
-        setAllLeagueTeams(
-          rows
-            .filter(
-              (row) =>
-                Boolean(row.country) &&
-                Boolean(row.league) &&
-                Boolean(row.club_name)
-            )
-            .map(({ country, league, tier, club_name }) => ({
-              country,
-              league,
-              tier,
-              club_name,
-            }))
-        );
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        console.error("Could not load teams across all leagues.", error);
-        setAllLeagueTeamsError(
-          error instanceof Error
-            ? error.message
-            : "Could not load teams across all leagues."
-        );
-      })
-      .finally(() => {
-        if (active) setAllLeagueTeamsLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
 
   useEffect(() => {
     setSelectedCountry(homeCountry);
@@ -290,16 +253,21 @@ export function StandingsTab({
   }, [countryDivisions, homeCountry, selectedCountry, selectedLeague, team?.league]);
 
   const domesticCups = useMemo(() => {
-    const raw = team?.cup_competitions ?? "FA Cup | Carabao Cup";
-    return raw
-      .split(/[|,]/)
-      .map((c) => c.trim())
-      .filter(
-        (c) =>
-          c.length > 0 &&
-          !/champions|europa|conference|continental|ucl|uel/i.test(c)
-      );
-  }, [team?.cup_competitions]);
+    const fallbackCupCompetitions =
+      selectedCountry === homeCountry ? team?.cup_competitions : undefined;
+    return getDomesticCupNamesForLeague(
+      allLeagueTeams,
+      selectedCountry,
+      selectedLeague,
+      fallbackCupCompetitions
+    );
+  }, [
+    allLeagueTeams,
+    homeCountry,
+    selectedCountry,
+    selectedLeague,
+    team?.cup_competitions,
+  ]);
 
   const userClubName = team?.club_name ?? team?.name;
   const dict = t as unknown as Record<string, string>;
@@ -419,6 +387,94 @@ export function StandingsTab({
           .map((movement) => movement.club_name)
       );
   const [cupVersion, setCupVersion] = useState(0);
+  const europeanCupWinners = useMemo(() => {
+    if (
+      selectedCountry !== homeCountry ||
+      activeDivision?.tier !== 1 ||
+      !getEuropeanAssociationProfile(selectedCountry)
+    ) {
+      return [];
+    }
+
+    const cupCompetitions = domesticCups;
+    const winners: Array<{ club: string; competition: "uel" | "uecl" }> = [];
+
+    if (selectedCountry === "England") {
+      const profile = getEuropeanAssociationProfile(selectedCountry);
+      const cupRoutes = [
+        {
+          cupName: "FA Cup",
+          cupId: "fa_cup" as const,
+          rules: FA_CUP_RULES,
+          competition: profile?.domesticCupTarget,
+        },
+        {
+          cupName: "Carabao Cup",
+          cupId: "efl_cup" as const,
+          rules: EFL_CUP_RULES,
+          competition: profile?.leagueCupTarget,
+        },
+      ];
+      for (const route of cupRoutes) {
+        if (
+          !cupCompetitions.some(
+            (cupName) =>
+              cupName.toLowerCase() === route.cupName.toLowerCase() ||
+              (route.cupId === "efl_cup" && /efl cup/i.test(cupName))
+          )
+        ) {
+          continue;
+        }
+        const finalRound = route.rules.rounds[route.rules.rounds.length - 1];
+        const winner = getStoredCupDraw(
+          route.cupId,
+          finalRound.round,
+          getSeasonStartYear(currentDate)
+        ).find((match) => Boolean(match.winner))?.winner;
+        if (
+          winner &&
+          (route.competition === "uel" || route.competition === "uecl")
+        ) {
+          winners.push({ club: winner, competition: route.competition });
+        }
+      }
+    } else {
+      const profile = getEuropeanAssociationProfile(selectedCountry);
+      const domesticCupName = cupCompetitions[0] ?? "Domestic Cup";
+      const domesticCupRules = getDomesticCupRules(
+        domesticCupName,
+        activeDivision.teams.length
+      );
+      const finalRound =
+        domesticCupRules.rounds[domesticCupRules.rounds.length - 1];
+      const winner = getStoredCupDraw(
+        "domestic_cup",
+        finalRound.round,
+        getSeasonStartYear(currentDate)
+      ).find((match) => Boolean(match.winner))?.winner;
+      if (winner && profile) {
+        winners.push({
+          club: winner,
+          competition: profile.domesticCupTarget,
+        });
+      }
+    }
+
+    return winners;
+  }, [
+    activeDivision,
+    cupVersion,
+    homeCountry,
+    selectedCountry,
+    domesticCups,
+  ]);
+  const displayedLeagueRows = useMemo(
+    () =>
+      activeDivision?.tier === 1
+        ? applyEuropeanCupWinnerZones(leagueRows, europeanCupWinners)
+        : leagueRows,
+    [activeDivision?.tier, europeanCupWinners, leagueRows]
+  );
   const europeanCompetitionTeams = competitionTeams;
   useEffect(() => {
     let active = true;
@@ -505,10 +561,62 @@ export function StandingsTab({
       : /fa cup/i.test(activeCupName)
         ? "fa_cup"
         : "domestic_cup";
+  const domesticCupTeams = useMemo(() => {
+    const sourceTeams =
+      selectedCountry === homeCountry ? careerTeams : allLeagueTeams;
+    const teamsByClub = new Map<string, { club_name: string; ovr?: number }>();
+    for (const entry of sourceTeams) {
+      if (
+        entry.country !== selectedCountry ||
+        !entry.club_name ||
+        teamsByClub.has(entry.club_name)
+      ) {
+        continue;
+      }
+      teamsByClub.set(entry.club_name, {
+        club_name: entry.club_name,
+        ovr: entry.ovr,
+      });
+    }
+    return [...teamsByClub.values()];
+  }, [allLeagueTeams, careerTeams, homeCountry, selectedCountry]);
+  const domesticCupTwoLegged = useMemo(
+    () =>
+      !hasSecondDivision(
+        [...careerTeams, ...allLeagueTeams],
+        selectedCountry
+      ),
+    [allLeagueTeams, careerTeams, selectedCountry]
+  );
   const cupRules = getCupRules(
     cupId,
     activeCupName,
-    activeDivision?.teams.length ?? 18
+    domesticCupTeams.length || activeDivision?.teams.length || 18
+  );
+  const seasonYear = getSeasonStartYear(currentDate);
+  const showDomesticCupSimulation =
+    cupId === "domestic_cup" &&
+    (selectedCountry !== homeCountry ||
+      getStoredCupDraw("domestic_cup", 1, seasonYear).length === 0);
+  const domesticCupSimulationRounds = useMemo(
+    () =>
+      showDomesticCupSimulation
+        ? simulateDomesticCupBracket(
+            selectedCountry,
+            activeCupName,
+            seasonYear,
+            domesticCupTeams,
+            domesticCupTwoLegged
+          )
+        : [],
+    [
+      activeCupName,
+      domesticCupTeams,
+      domesticCupTwoLegged,
+      seasonYear,
+      selectedCountry,
+      showDomesticCupSimulation,
+    ]
   );
   useEffect(() => {
     const refreshLeagueStandings = () =>
@@ -543,16 +651,51 @@ export function StandingsTab({
     return () =>
       window.removeEventListener(CUP_DRAW_UPDATED_EVENT, refreshCupBracket);
   }, []);
-  const cupRounds = useMemo<BracketRound[]>(
-    () =>
-      cupRules.rounds.map((round) => ({
+  const cupRounds = useMemo<BracketRound[]>(() => {
+    if (showDomesticCupSimulation) {
+      return domesticCupSimulationRounds.map(
+        ({ roundNumber, name, matches }) => ({
+          name,
+          matches: matches.map((match, matchIndex) => {
+            if (!domesticCupTwoLegged) return match;
+            const date = getCupMatchFixtureDate(
+              "domestic_cup",
+              roundNumber,
+              matchIndex,
+              1,
+              seasonYear
+            );
+            const scheduledSecondLegDate = getCupMatchFixtureDate(
+              "domestic_cup",
+              roundNumber,
+              matchIndex,
+              2,
+              seasonYear
+            );
+            return {
+              ...match,
+              date,
+              secondLegDate:
+                scheduledSecondLegDate === date
+                  ? shiftCupScheduleDate(date, 21)
+                  : scheduledSecondLegDate,
+            };
+          }),
+        })
+      );
+    }
+    return cupRules.rounds.map((round) => ({
         name:
           cupId === "domestic_cup"
             ? round.name
             : dict[
                 `${cupId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${round.round}`
               ] ?? round.name,
-        matches: getStoredCupDraw(cupId, round.round).map((match, matchIndex) => ({
+        matches: getStoredCupDraw(
+          cupId,
+          round.round,
+          getSeasonStartYear(currentDate)
+        ).map((match, matchIndex) => ({
           id: match.id,
           home: match.home,
           away: match.away,
@@ -580,9 +723,18 @@ export function StandingsTab({
                 )
               : undefined,
         })),
-      })),
-    [cupId, cupRules, cupVersion, currentDate, t]
-  );
+      }));
+  }, [
+    cupId,
+    cupRules,
+    cupVersion,
+    currentDate,
+    seasonYear,
+    domesticCupTwoLegged,
+    domesticCupSimulationRounds,
+    showDomesticCupSimulation,
+    t,
+  ]);
 
   const tabs: { key: string; label: string }[] = [
     { key: "league", label: selectedLeague },
@@ -710,7 +862,7 @@ export function StandingsTab({
           !leagueCalculationError &&
           activeDivision && (
           <StandingsTable
-            rows={leagueRows}
+            rows={displayedLeagueRows}
             userClubName={userClubName}
             promotedClubs={promotedClubs}
             relegatedClubs={relegatedClubs}
@@ -802,11 +954,20 @@ export function StandingsTab({
             />
           )}
         {subTab.startsWith("cup:") && (
-          <CupBracketView
-            rounds={cupRounds}
-            userClubName={userClubName}
-            emptyMessage={dict.cupDrawNotMade ?? "Draw not made yet."}
-          />
+          <>
+            {showDomesticCupSimulation && (
+              <p className="mb-2 text-xs text-ink-muted">
+                {getActiveLang() === "id"
+                  ? `Skor ${activeCupName} disimulasikan dari rating klub; hasil tidak mengubah save.`
+                  : `${activeCupName} scores are simulated from club ratings; the save is unchanged.`}
+              </p>
+            )}
+            <CupBracketView
+              rounds={cupRounds}
+              userClubName={userClubName}
+              emptyMessage={dict.cupDrawNotMade ?? "Draw not made yet."}
+            />
+          </>
         )}
       </div>
       {otherLeaguePickerOpen && (

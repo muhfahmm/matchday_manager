@@ -11,8 +11,13 @@ export interface RustStandingsInput {
   zonesByPosition?: Record<number, string>;
   defaultZone?:
     | "ucl"
+    | "ucl_playoff"
+    | "ucl_qualifying"
     | "uel"
+    | "uel_qualifying"
     | "uecl"
+    | "uecl_playoff"
+    | "uecl_qualifying"
     | "promotion"
     | "promotion_playoff"
     | "relegation";

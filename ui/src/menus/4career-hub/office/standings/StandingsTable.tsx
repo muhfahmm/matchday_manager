@@ -68,19 +68,25 @@ export function StandingsTable({
                   : europeanCompetition
                     ? "eliminated"
                     : undefined;
+            const domesticEuropeanZone = r.zone?.startsWith("ucl")
+              ? "ucl"
+              : r.zone?.startsWith("uel")
+                ? "uel"
+                : r.zone?.startsWith("uecl")
+                  ? "uecl"
+                  : undefined;
             const zoneBar = europeanZone
               ? europeanZone === "direct"
                 ? "border-l-2 border-l-emerald-400"
                 : europeanZone === "playoffs"
                   ? "border-l-2 border-l-amber-400"
                   : "border-l-2 border-l-red-400"
-              : r.zone === "ucl"
-                ? "border-l-2 border-l-sky-400"
-                : r.zone === "uel"
-                  ? "border-l-2 border-l-amber-400"
-                  : r.zone === "uecl"
-                    ? "border-l-2 border-l-emerald-400"
-                    : r.zone === "promotion"
+                : domesticEuropeanZone === "ucl"
+                  ? "border-l-2 border-l-sky-400"
+                  : domesticEuropeanZone === "uel"
+                    ? "border-l-2 border-l-amber-400"
+                    : domesticEuropeanZone === "uecl" ||
+                        r.zone === "promotion"
                       ? "border-l-2 border-l-emerald-400"
                       : r.zone === "promotion_playoff"
                         ? "border-l-2 border-l-amber-400"
@@ -94,11 +100,12 @@ export function StandingsTable({
                   ? "text-amber-300"
                   : europeanZone === "eliminated"
                     ? "text-red-300"
-                    : r.zone === "ucl"
+                    : domesticEuropeanZone === "ucl"
                       ? "text-sky-300"
-                      : r.zone === "uel"
+                      : domesticEuropeanZone === "uel"
                         ? "text-amber-300"
-                        : r.zone === "uecl" || r.zone === "promotion"
+                        : domesticEuropeanZone === "uecl" ||
+                            r.zone === "promotion"
                           ? "text-emerald-300"
                           : r.zone === "promotion_playoff"
                             ? "text-amber-300"

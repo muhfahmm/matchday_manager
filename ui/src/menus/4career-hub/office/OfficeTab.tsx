@@ -6,6 +6,7 @@ import type {
   EuropeanKnockoutDrawRound,
 } from "../../../competitionLogic/europe/europeanScheduleLogic";
 import type {
+  CupDrawMatch,
   CupDrawTeamRosterEntry,
   CupScheduleSelection,
 } from "./cup_draw/cupDrawLogic";
@@ -21,6 +22,7 @@ import { FixturesTab } from "./fixtures/FixturesTab";
 import { CupDrawPage } from "./cup_draw/CupDrawPage";
 import { ContinentalPlayoffDrawPage } from "./standings/ContinentalPlayoffDrawPage";
 import { ContinentalKnockoutDrawPage } from "./standings/ContinentalKnockoutDrawPage";
+import { EuropeanLeaguePhaseDrawPage } from "./standings/EuropeanLeaguePhaseDrawPage";
 import { BudgetOverviewView } from "./budget_overview/BudgetOverviewView";
 import { MyCareerView } from "./my_career/MyCareerView";
 import { ManagerMarketView } from "./manager_market/ManagerMarketView";
@@ -37,7 +39,8 @@ type OfficeSection =
   | "stats"
   | "cup-draw"
   | "continental-draw"
-  | "continental-knockout-draw";
+  | "continental-knockout-draw"
+  | "european-league-phase-draw";
 
 interface OfficeTabProps {
   saveId: string;
@@ -47,6 +50,14 @@ interface OfficeTabProps {
     tier: number;
     club_name: string;
   }[];
+  allLeagueTeams: {
+    country: string;
+    league: string;
+    tier: number;
+    club_name: string;
+  }[];
+  allLeagueTeamsLoading: boolean;
+  allLeagueTeamsError: string | null;
   careerTeamsLoading: boolean;
   careerTeamsError: string | null;
   team?: {
@@ -71,10 +82,19 @@ interface OfficeTabProps {
   currentDate?: string;
   endOfSeasonDate?: string;
   onDateChange?: (date: string) => void;
+  onDebugSkipToEndSeason: () => void;
+  debugSkipInProgress: boolean;
+  debugSkipError: string | null;
   cupDrawTarget?: {
     competitionId: CupCompetitionId;
+    seasonYear: number;
     roundNumber: number;
     cupName?: string;
+    precomputedMatches?: CupDrawMatch[];
+    additionalQualificationDraws?: {
+      competitionId: CupCompetitionId;
+      matches: CupDrawMatch[];
+    }[];
   } | null;
   continentalPlayoffDrawTarget?: {
     competition: EuropeanCompetitionId;
@@ -85,16 +105,24 @@ interface OfficeTabProps {
     seasonYear: number;
     round: Exclude<EuropeanKnockoutDrawRound, "final">;
   } | null;
+  europeanLeaguePhaseDrawTarget?: {
+    seasonYear: number;
+    drawDate: string;
+  } | null;
   cupScheduleTarget?: CupScheduleSelection | null;
   onOpenCupSchedule?: (selection: CupScheduleSelection) => void;
   onCloseCupDraw?: () => void;
   onCloseContinentalPlayoffDraw?: () => void;
   onCloseContinentalKnockoutDraw?: () => void;
+  onCloseEuropeanLeaguePhaseDraw?: () => void;
 }
 
 export function OfficeTab({
   saveId,
   careerTeams,
+  allLeagueTeams,
+  allLeagueTeamsLoading,
+  allLeagueTeamsError,
   careerTeamsLoading,
   careerTeamsError,
   team,
@@ -110,14 +138,19 @@ export function OfficeTab({
   currentDate,
   endOfSeasonDate,
   onDateChange,
+  onDebugSkipToEndSeason,
+  debugSkipInProgress,
+  debugSkipError,
   cupDrawTarget,
   continentalPlayoffDrawTarget,
   continentalKnockoutDrawTarget,
+  europeanLeaguePhaseDrawTarget,
   cupScheduleTarget,
   onOpenCupSchedule,
   onCloseCupDraw,
   onCloseContinentalPlayoffDraw,
   onCloseContinentalKnockoutDraw,
+  onCloseEuropeanLeaguePhaseDraw,
 }: OfficeTabProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const [section, setSection] = useState<OfficeSection>(
@@ -127,6 +160,8 @@ export function OfficeTab({
         ? "continental-draw"
         : continentalKnockoutDrawTarget
           ? "continental-knockout-draw"
+        : europeanLeaguePhaseDrawTarget
+          ? "european-league-phase-draw"
         : "hub"
   );
 
@@ -136,11 +171,15 @@ export function OfficeTab({
     else if (continentalKnockoutDrawTarget) {
       setSection("continental-knockout-draw");
     }
+    else if (europeanLeaguePhaseDrawTarget) {
+      setSection("european-league-phase-draw");
+    }
     else if (cupScheduleTarget) setSection("calendar");
   }, [
     cupDrawTarget,
     continentalPlayoffDrawTarget,
     continentalKnockoutDrawTarget,
+    europeanLeaguePhaseDrawTarget,
     cupScheduleTarget,
   ]);
 
@@ -151,6 +190,7 @@ export function OfficeTab({
           section === "cup-draw" ||
           section === "continental-draw" ||
           section === "continental-knockout-draw" ||
+          section === "european-league-phase-draw" ||
           section === "calendar"
             ? "h-full min-h-0"
             : ""
@@ -167,12 +207,18 @@ export function OfficeTab({
             if (section === "continental-knockout-draw") {
               onCloseContinentalKnockoutDraw?.();
             }
+            if (section === "european-league-phase-draw") {
+              onCloseEuropeanLeaguePhaseDraw?.();
+            }
           }}
         />
         {section === "objectives" && <ObjectivesView />}
         {section === "standings" && (
           <StandingsTab
             careerTeams={careerTeams}
+            allLeagueTeams={allLeagueTeams}
+            allLeagueTeamsLoading={allLeagueTeamsLoading}
+            allLeagueTeamsError={allLeagueTeamsError}
             careerTeamsLoading={careerTeamsLoading}
             careerTeamsError={careerTeamsError}
             europeanTeamRoster={europeanTeamRoster}
@@ -192,8 +238,9 @@ export function OfficeTab({
         {section === "stats" && <PlayerStatsView />}
         {section === "cup-draw" && cupDrawTarget && (
           <CupDrawPage
-            key={`${cupDrawTarget.competitionId}-${cupDrawTarget.roundNumber}`}
+            key={`${cupDrawTarget.seasonYear}-${cupDrawTarget.competitionId}-${cupDrawTarget.roundNumber}`}
             initialCupId={cupDrawTarget.competitionId}
+            seasonYear={cupDrawTarget.seasonYear}
             initialRoundNumber={cupDrawTarget.roundNumber}
             cupName={
               cupDrawTarget.cupName ??
@@ -208,8 +255,14 @@ export function OfficeTab({
                 ?.trim()
             }
             userClubName={team?.club_name}
+            precomputedMatches={cupDrawTarget.precomputedMatches}
+            additionalQualificationDraws={
+              cupDrawTarget.additionalQualificationDraws
+            }
             teamRoster={
-              cupDrawTarget.competitionId === "ucl_qualifying"
+              cupDrawTarget.competitionId === "ucl_qualifying" ||
+              cupDrawTarget.competitionId === "uel_qualifying" ||
+              cupDrawTarget.competitionId === "uecl_qualifying"
                 ? europeanTeamRoster
                 : cupTeamRoster
             }
@@ -247,13 +300,25 @@ export function OfficeTab({
             backgroundLeagueRosters={backgroundLeagueRosters}
             cupTeamRoster={cupTeamRoster}
             europeanTeamRoster={europeanTeamRoster}
+            europeanQualificationEntries={europeanQualificationEntries}
             isSecondSeason={isSecondSeason}
             currentDate={currentDate}
             endOfSeasonDate={endOfSeasonDate}
             onDateChange={onDateChange}
+            onDebugSkipToEndSeason={onDebugSkipToEndSeason}
+            debugSkipInProgress={debugSkipInProgress}
+            debugSkipError={debugSkipError}
             cupScheduleTarget={cupScheduleTarget}
           />
         )}
+        {section === "european-league-phase-draw" &&
+          europeanLeaguePhaseDrawTarget && (
+            <EuropeanLeaguePhaseDrawPage
+              seasonYear={europeanLeaguePhaseDrawTarget.seasonYear}
+              drawDate={europeanLeaguePhaseDrawTarget.drawDate}
+              teamRoster={europeanTeamRoster}
+            />
+          )}
       </div>
     );
   }

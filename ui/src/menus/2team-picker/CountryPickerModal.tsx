@@ -88,6 +88,12 @@ export function CountryPickerModal({
     : isId
       ? "Pilih Benua"
       : "Choose Continent";
+  const availableCountries = continent
+    ? availableCountryCount(continent)
+    : countries.filter(({ count }) => count > 0).length;
+  const availableCountriesLabel = isId
+    ? `${availableCountries} negara tersedia`
+    : `${availableCountries} countries available`;
 
   return (
     <dialog
@@ -115,9 +121,12 @@ export function CountryPickerModal({
               ‹
             </button>
           )}
-          <h2 className="min-w-0 flex-1 truncate text-base font-extrabold">
-            {title}
-          </h2>
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-base font-extrabold">{title}</h2>
+            <p className="text-[10px] text-ink-muted">
+              {availableCountriesLabel}
+            </p>
+          </div>
           <button
             type="button"
             onClick={close}

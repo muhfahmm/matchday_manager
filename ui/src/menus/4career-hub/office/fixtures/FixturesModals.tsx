@@ -351,7 +351,8 @@ export function MatchweeksView({
     return getEuropeanLeaguePhaseRoundMatches(
       europeanCompetitionId as EuropeanLeaguePhaseCompetition,
       selectedIdx + 1,
-      europeanTeams
+      europeanTeams,
+      roundSeasonYear
     ).map((match) => {
       const schedule = getEuropeanMatchScheduleSlot(
         europeanCompetitionId,
@@ -376,7 +377,17 @@ export function MatchweeksView({
           ? getEuropeanLeaguePhaseScore(
               schedule.date,
               match.home,
-              match.away
+              match.away,
+              europeanTeams.find(
+                (team) =>
+                  normalizeFixtureClubName(team.club_name) ===
+                  normalizeFixtureClubName(match.home)
+              )?.ovr ?? 75,
+              europeanTeams.find(
+                (team) =>
+                  normalizeFixtureClubName(team.club_name) ===
+                  normalizeFixtureClubName(match.away)
+              )?.ovr ?? 75
             )
           : undefined;
       return {
@@ -419,7 +430,8 @@ export function MatchweeksView({
     if (!cupCompetitionId || !seasonYear) return [];
     const storedMatches = getStoredCupDraw(
       cupCompetitionId,
-      selectedIdx + 1
+      selectedIdx + 1,
+      seasonYear
     );
     return storedMatches
       .filter((match) => !match.isBye)

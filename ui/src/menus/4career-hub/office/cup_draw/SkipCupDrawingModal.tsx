@@ -62,7 +62,8 @@ export function SkipCupDrawingModal({
             event.roundNumber,
             event.competitionId === "ucl_qualifying"
               ? europeanTeamRoster
-              : teamRoster
+              : teamRoster,
+            event.seasonYear
           ).length < 2
         ) {
           return false;
@@ -158,7 +159,8 @@ export function SkipCupDrawingModal({
                       event.roundNumber,
                       event.competitionId === "ucl_qualifying"
                         ? europeanTeamRoster
-                        : teamRoster
+                        : teamRoster,
+                      event.seasonYear
                     ).length
                   : 0;
               const playoffDrawCompleted = playoffEvent

@@ -20,14 +20,100 @@ import {
   type CupDrawTeamRosterEntry,
 } from "./cupDrawLogic";
 import { normalizeFixtureClubName } from "../fixtures/fixturesData";
+import { matchesEuropeanQualificationDraw } from "../fixtures/europeanQualificationSchedule";
 import { UserClubMarker } from "../UserClubMarker";
 
 type DrawPhase = "participants" | "ready" | "drawing" | "complete";
 
+function isEuropeanQualificationCup(cupId: CupCompetitionId): boolean {
+  return (
+    cupId === "ucl_qualifying" ||
+    cupId === "uel_qualifying" ||
+    cupId === "uecl_qualifying"
+  );
+}
+
+function hasCompletedEuropeanQualificationDraw(
+  storedMatches: CupDrawMatch[],
+  precomputedMatches?: CupDrawMatch[]
+): boolean {
+  if (!precomputedMatches) return storedMatches.length > 0;
+  return (
+    storedMatches.length > 0 &&
+    storedMatches.every((match) => Boolean(match.drawDate)) &&
+    matchesEuropeanQualificationDraw(storedMatches, precomputedMatches)
+  );
+}
+
+function getCupDrawMatches(
+  cupId: CupCompetitionId,
+  roundNumber: number,
+  seasonYear: number,
+  precomputedMatches?: CupDrawMatch[]
+): CupDrawMatch[] {
+  if (!isEuropeanQualificationCup(cupId) || !precomputedMatches) {
+    return getStoredCupDraw(cupId, roundNumber, seasonYear);
+  }
+  const storedMatches = [1, 2, 3, 4].flatMap((round) =>
+    getStoredCupDraw(cupId, round, seasonYear)
+  );
+  return storedMatches
+    .map((match) => ({
+      ...match,
+      winner: match.isBye ? match.winner : undefined,
+      score: undefined,
+      firstLegScore: undefined,
+      secondLegScore: undefined,
+      secondLegPenalties: undefined,
+    }));
+}
+
+function saveCupDrawMatches(
+  cupId: CupCompetitionId,
+  roundNumber: number,
+  seasonYear: number,
+  matches: CupDrawMatch[],
+  precomputedMatches?: CupDrawMatch[],
+  additionalQualificationDraws: {
+    competitionId: CupCompetitionId;
+    matches: CupDrawMatch[];
+  }[] = []
+): void {
+  if (!isEuropeanQualificationCup(cupId) || !precomputedMatches) {
+    saveCupDraw(cupId, roundNumber, seasonYear, matches);
+    return;
+  }
+
+  for (const round of [1, 2, 3, 4]) {
+    saveCupDraw(
+      cupId,
+      round,
+      seasonYear,
+      matches.filter((match) => match.roundNumber === round)
+    );
+  }
+  for (const draw of additionalQualificationDraws) {
+    for (const round of [1, 2, 3, 4]) {
+      saveCupDraw(
+        draw.competitionId,
+        round,
+        seasonYear,
+        draw.matches.filter((match) => match.roundNumber === round)
+      );
+    }
+  }
+}
+
 interface CupDrawPageProps {
   initialCupId?: CupCompetitionId;
+  seasonYear: number;
   cupName?: string;
   initialRoundNumber?: number;
+  precomputedMatches?: CupDrawMatch[];
+  additionalQualificationDraws?: {
+    competitionId: CupCompetitionId;
+    matches: CupDrawMatch[];
+  }[];
   userClubName?: string;
   teamRoster: CupDrawTeamRosterEntry[];
   onSelectMatch?: (selection: CupScheduleSelection) => void;
@@ -35,7 +121,10 @@ interface CupDrawPageProps {
 
 export function CupDrawPage({
   initialCupId = "efl_cup",
+  seasonYear,
   initialRoundNumber = 1,
+  precomputedMatches,
+  additionalQualificationDraws = [],
   userClubName,
   cupName,
   teamRoster,
@@ -44,18 +133,31 @@ export function CupDrawPage({
   const t = useTranslation("career-hub");
   const cupId = initialCupId;
   const roundNumber = initialRoundNumber;
-  const [seasonSeed, setSeasonSeed] = useState(2026);
-  const [matches, setMatches] = useState<CupDrawMatch[]>(() =>
-    getStoredCupDraw(initialCupId, initialRoundNumber)
-  );
+  const [matches, setMatches] = useState<CupDrawMatch[]>(() => {
+    const stored = getCupDrawMatches(
+      initialCupId,
+      initialRoundNumber,
+      seasonYear,
+      precomputedMatches
+    );
+    return hasCompletedEuropeanQualificationDraw(stored, precomputedMatches)
+      ? stored
+      : [];
+  });
   const [animationMatches, setAnimationMatches] = useState<CupDrawMatch[]>([]);
   const [visibleMatches, setVisibleMatches] = useState<CupDrawMatch[]>([]);
   const [participantRevision, setParticipantRevision] = useState(0);
-  const [phase, setPhase] = useState<DrawPhase>(() =>
-    getStoredCupDraw(initialCupId, initialRoundNumber).length > 0
+  const [phase, setPhase] = useState<DrawPhase>(() => {
+    const stored = getCupDrawMatches(
+      initialCupId,
+      initialRoundNumber,
+      seasonYear,
+      precomputedMatches
+    );
+    return hasCompletedEuropeanQualificationDraw(stored, precomputedMatches)
       ? "complete"
-      : "participants"
-  );
+      : "participants";
+  });
   const [showParticipants, setShowParticipants] = useState(false);
 
   const rules =
@@ -63,7 +165,7 @@ export function CupDrawPage({
       ? EFL_CUP_RULES
       : cupId === "fa_cup"
         ? FA_CUP_RULES
-        : cupId === "ucl_qualifying"
+        : isEuropeanQualificationCup(cupId)
           ? getEuropeanQualificationRules(teamRoster.length)
           : getDomesticCupRules(cupName ?? "Domestic Cup", teamRoster.length);
   const dict = t as unknown as Record<string, string>;
@@ -71,16 +173,36 @@ export function CupDrawPage({
     dict.cupDrawUserTeam ?? "Your club in this draw";
 
   useEffect(() => {
-    if (getStoredCupDraw(cupId, roundNumber).length === 0) {
-      prepareCupRoundParticipants(cupId, roundNumber, teamRoster);
+    const stored = getCupDrawMatches(
+      cupId,
+      roundNumber,
+      seasonYear,
+      precomputedMatches
+    );
+    if (
+      !precomputedMatches &&
+      stored.length === 0
+    ) {
+      prepareCupRoundParticipants(cupId, roundNumber, teamRoster, seasonYear);
     }
     setParticipantRevision((revision) => revision + 1);
     const refreshMatches = () => {
-      const stored = getStoredCupDraw(cupId, roundNumber);
-      setMatches(stored);
-      setVisibleMatches(stored);
+      const stored = getCupDrawMatches(
+        cupId,
+        roundNumber,
+        seasonYear,
+        precomputedMatches
+      );
+      const currentMatches = hasCompletedEuropeanQualificationDraw(
+        stored,
+        precomputedMatches
+      )
+        ? stored
+        : [];
+      setMatches(currentMatches);
+      setVisibleMatches(currentMatches);
       setPhase((current) => {
-        if (stored.length > 0) return "complete";
+        if (currentMatches.length > 0) return "complete";
         return current === "drawing" ? current : "participants";
       });
       setParticipantRevision((revision) => revision + 1);
@@ -89,11 +211,34 @@ export function CupDrawPage({
     window.addEventListener(CUP_DRAW_UPDATED_EVENT, refreshMatches);
     return () =>
       window.removeEventListener(CUP_DRAW_UPDATED_EVENT, refreshMatches);
-  }, [cupId, roundNumber, teamRoster]);
+  }, [cupId, roundNumber, seasonYear, teamRoster, precomputedMatches]);
 
   const participants = useMemo(
-    () => getCupRoundParticipants(cupId, roundNumber, teamRoster),
-    [cupId, roundNumber, participantRevision, teamRoster]
+    () => {
+      if (precomputedMatches) {
+        return Array.from(
+          new Set(
+            precomputedMatches.flatMap((match) =>
+              match.isBye ? [match.home] : [match.home, match.away]
+            )
+          )
+        );
+      }
+      return getCupRoundParticipants(
+        cupId,
+        roundNumber,
+        teamRoster,
+        seasonYear
+      );
+    },
+    [
+      cupId,
+      roundNumber,
+      participantRevision,
+      seasonYear,
+      teamRoster,
+      precomputedMatches,
+    ]
   );
   const participantsToShow = Array.from(
     new Set(
@@ -105,7 +250,7 @@ export function CupDrawPage({
     )
   );
   const getRoundName = (round: number, fallback: string) =>
-    cupId === "domestic_cup" || cupId === "ucl_qualifying"
+    cupId === "domestic_cup" || isEuropeanQualificationCup(cupId)
       ? fallback
       : dict[`${cupId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${round}`] ??
         fallback;
@@ -121,20 +266,20 @@ export function CupDrawPage({
     t.cupDrawParticipants ?? "Participants ({count})"
   ).replace("{count}", String(participantsToShow.length));
   const getParticipantPot = (club: string): 1 | 2 | undefined => {
-    if (cupId !== "ucl_qualifying") return undefined;
+    if (!isEuropeanQualificationCup(cupId) || precomputedMatches) return undefined;
     const index = participants.indexOf(club);
     if (index < 0) return undefined;
     return index < participants.length / 2 ? 1 : 2;
   };
 
   const createDraw = () => {
-    const nextSeed = seasonSeed + 1;
-    setSeasonSeed(nextSeed);
+    if (precomputedMatches) return precomputedMatches;
     return drawCupRound({
       competitionId: cupId,
+      seasonYear,
       roundNumber,
       participants,
-      seasonSeed: nextSeed,
+      seasonSeed: seasonYear,
       ...getCupRoundDrawOptions(cupId, roundNumber, teamRoster),
     });
   };
@@ -151,7 +296,14 @@ export function CupDrawPage({
     if (drawn.length === 0) return;
     setAnimationMatches(drawn);
     setVisibleMatches(drawn);
-    saveCupDraw(cupId, roundNumber, drawn);
+    saveCupDrawMatches(
+      cupId,
+      roundNumber,
+      seasonYear,
+      drawn,
+      precomputedMatches,
+      additionalQualificationDraws
+    );
     setMatches(drawn);
     setPhase("complete");
   };
@@ -165,21 +317,36 @@ export function CupDrawPage({
       setVisibleMatches(shown);
       if (revealed >= animationMatches.length) {
         window.clearInterval(timer);
-        saveCupDraw(cupId, roundNumber, animationMatches);
+        saveCupDrawMatches(
+          cupId,
+          roundNumber,
+          seasonYear,
+          animationMatches,
+          precomputedMatches,
+          additionalQualificationDraws
+        );
         setMatches(animationMatches);
         setPhase("complete");
       }
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [phase, animationMatches, cupId, roundNumber]);
+  }, [
+    phase,
+    animationMatches,
+    cupId,
+    roundNumber,
+    seasonYear,
+    precomputedMatches,
+    additionalQualificationDraws,
+  ]);
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col gap-4 rounded-menu border border-hairline bg-surface p-4">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
         <div>
           <h3 className="text-sm font-extrabold text-ink">
-            {cupId === "ucl_qualifying"
-              ? "UEFA Champions League Qualification Draw"
+            {isEuropeanQualificationCup(cupId)
+              ? `${cupName ?? "UEFA Qualification"} Draw`
               : t.cupDrawPageTitle ?? "Cup Knockout Draw"}
           </h3>
           <p className="text-[11px] text-ink-muted">
@@ -187,7 +354,7 @@ export function CupDrawPage({
               ? t.cupDrawHelpFa
               : cupId === "efl_cup"
                 ? t.cupDrawHelpEfl
-                : cupId === "ucl_qualifying"
+                : isEuropeanQualificationCup(cupId)
                   ? "Draw clubs from different countries into qualifying ties."
                   : "Each round is decided by aggregate score."}
           </p>
@@ -197,29 +364,38 @@ export function CupDrawPage({
             ? "Carabao Cup"
             : cupId === "fa_cup"
               ? "FA Cup"
-              : cupId === "ucl_qualifying"
-                ? "UEFA Champions League Qualification"
+              : isEuropeanQualificationCup(cupId)
+                ? cupName ?? "UEFA Qualification"
                 : cupName ?? "Domestic Cup"}
         </span>
       </div>
 
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1.5">
-          {rules.rounds.map((r) => (
-            <button
-              key={r.round}
-              type="button"
-              disabled
-              aria-current={roundNumber === r.round ? "step" : undefined}
-              className={`cursor-default rounded-menu px-2.5 py-1 text-xs font-bold ${
-                roundNumber === r.round
-                  ? "bg-accent text-canvas"
-                  : "border border-hairline bg-elevated text-ink-muted opacity-60"
-              }`}
+          {isEuropeanQualificationCup(cupId) && precomputedMatches ? (
+            <span
+              aria-current="step"
+              className="rounded-menu bg-accent px-2.5 py-1 text-xs font-bold text-canvas"
             >
-              {getRoundName(r.round, r.name)}
-            </button>
-          ))}
+              Qualifying Rounds 1-4
+            </span>
+          ) : (
+            rules.rounds.map((r) => (
+              <button
+                key={r.round}
+                type="button"
+                disabled
+                aria-current={roundNumber === r.round ? "step" : undefined}
+                className={`cursor-default rounded-menu px-2.5 py-1 text-xs font-bold ${
+                  roundNumber === r.round
+                    ? "bg-accent text-canvas"
+                    : "border border-hairline bg-elevated text-ink-muted opacity-60"
+                }`}
+              >
+                {getRoundName(r.round, r.name)}
+              </button>
+            ))
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -302,6 +478,12 @@ export function CupDrawPage({
           <h4 className="mb-2 shrink-0 text-xs font-extrabold text-accent-bright">
             {t.cupDrawParticipantTitle ?? "Participating Teams"}
           </h4>
+          {isEuropeanQualificationCup(cupId) && (
+            <p className="mb-2 shrink-0 text-xs text-ink-muted">
+              Count is unique clubs, not associations; one association may have
+              multiple clubs.
+            </p>
+          )}
           {phase === "participants" && (
             <p className="mb-2 shrink-0 text-xs text-ink-muted">
               {t.cupDrawParticipantIntro ??
@@ -370,11 +552,15 @@ export function CupDrawPage({
           <div className="flex h-full min-w-max items-stretch gap-3">
             {rules.rounds.map((round) => {
               const storedRoundMatches =
-                round.round === roundNumber
-                  ? phase === "drawing"
-                    ? visibleMatches
-                    : matches
-                  : getStoredCupDraw(cupId, round.round);
+                isEuropeanQualificationCup(cupId) && precomputedMatches
+                  ? (phase === "drawing" ? visibleMatches : matches).filter(
+                      (match) => match.roundNumber === round.round
+                    )
+                  : round.round === roundNumber
+                    ? phase === "drawing"
+                      ? visibleMatches
+                      : matches
+                    : getStoredCupDraw(cupId, round.round, seasonYear);
               const roundMatches =
                 cupId === "domestic_cup"
                   ? storedRoundMatches.filter((match) => !match.isBye)
@@ -416,6 +602,7 @@ export function CupDrawPage({
                             onClick={() =>
                               onSelectMatch?.({
                                 competitionId: cupId,
+                                seasonYear,
                                 roundNumber: round.round,
                                 matchId: match.id,
                               })
@@ -442,6 +629,15 @@ export function CupDrawPage({
                             }
                             className="w-full cursor-pointer rounded-menu border border-hairline bg-surface p-2 text-left text-[11px] transition hover:border-accent hover:bg-elevated disabled:cursor-default disabled:opacity-60"
                           >
+                            {match.path && (
+                              <div className="mb-1 flex justify-end">
+                                <span className="rounded bg-accent/10 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-accent-bright">
+                                  {match.path === "champions"
+                                    ? "Champions Path"
+                                    : "League Path"}
+                                </span>
+                              </div>
+                            )}
                             <div className="flex items-center justify-between gap-2 py-0.5">
                               <span className="flex min-w-0 items-center gap-1.5">
                                 <span className="truncate font-semibold text-ink">
@@ -455,6 +651,11 @@ export function CupDrawPage({
                                 {t.cupDrawHome ?? "Home"}
                               </span>
                             </div>
+                            {match.homeFromMatchId && (
+                              <div className="text-[9px] text-accent-bright">
+                                Advanced from previous round
+                              </div>
+                            )}
                             <div className="my-1 border-t border-hairline/60" />
                             <div className="flex items-center justify-between gap-2 py-0.5">
                               <span className="flex min-w-0 items-center gap-1.5">
@@ -469,6 +670,11 @@ export function CupDrawPage({
                                 {match.isBye ? (dict.cupDrawBye ?? "Bye") : t.cupDrawAway ?? "Away"}
                               </span>
                             </div>
+                            {match.awayFromMatchId && (
+                              <div className="text-[9px] text-accent-bright">
+                                Advanced from previous round
+                              </div>
+                            )}
                             <div className="mt-2 flex items-center justify-between gap-2">
                               <div className="flex min-w-0 flex-wrap items-center gap-2">
                                 {match.score && (

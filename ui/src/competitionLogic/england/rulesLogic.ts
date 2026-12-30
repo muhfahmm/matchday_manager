@@ -13,7 +13,9 @@ export type EnglandCupId = "efl_cup" | "fa_cup";
 export type CupCompetitionId =
   | EnglandCupId
   | "domestic_cup"
-  | "ucl_qualifying";
+  | "ucl_qualifying"
+  | "uel_qualifying"
+  | "uecl_qualifying";
 
 export type TieBreakerMethod =
   | "penalties_only"
@@ -504,6 +506,38 @@ export const COMPETITION_RULES_CONFIG: Record<
     yellow_card_reset_after: "FINAL",
     prize_tier: "high",
     european_qualification: "UEL_GROUP",
+  },
+  uel_qualifying: {
+    teams_count: 110,
+    allow_replays: false,
+    away_goals_rule: false,
+    regional_draw_rounds: [],
+    extra_time_rounds: [],
+    two_legged_rounds: [],
+    neutral_venue_rounds: [],
+    subs_normal: 5,
+    subs_extra_time: 1,
+    matchday_squad: { starters: 11, subs: 9 },
+    yellow_card_ban_threshold: 2,
+    yellow_card_reset_after: "FINAL",
+    prize_tier: "high",
+    european_qualification: "UEL_GROUP",
+  },
+  uecl_qualifying: {
+    teams_count: 110,
+    allow_replays: false,
+    away_goals_rule: false,
+    regional_draw_rounds: [],
+    extra_time_rounds: [],
+    two_legged_rounds: [],
+    neutral_venue_rounds: [],
+    subs_normal: 5,
+    subs_extra_time: 1,
+    matchday_squad: { starters: 11, subs: 9 },
+    yellow_card_ban_threshold: 2,
+    yellow_card_reset_after: "FINAL",
+    prize_tier: "high",
+    european_qualification: "UECL_PLAYOFF",
   },
 };
 

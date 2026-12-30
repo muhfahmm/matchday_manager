@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-import { useTranslation } from "../../../../i18n/useTranslation";
+import {
+  getActiveLang,
+  useTranslation,
+} from "../../../../i18n/useTranslation";
 import type {
   EuropeanCompetitionStage,
   EuropeanQualificationEntries,
 } from "../../../../competitionLogic/europe/europeanSlotsLogic";
-import { buildEuropeanQualificationPlayoffDraw } from "../../../../competitionLogic/europe/europeanSlotsLogic";
 import {
   getEuropeanFinalDate,
   getEuropeanMatchdayDateWindow,
@@ -15,10 +17,20 @@ import {
   type EuropeanCompetitionId,
   type EuropeanKnockoutDrawRound,
 } from "../../../../competitionLogic/europe/europeanScheduleLogic";
+import {
+  getEuropeanQualificationCupId,
+  isEuropeanQualificationDrawStored,
+  isEuropeanQualificationLegDateReached,
+} from "../fixtures/europeanQualificationSchedule";
+import {
+  CUP_DRAW_UPDATED_EVENT,
+  getStoredCupDraw,
+} from "../cup_draw/cupDrawLogic";
 import type { StandingRow } from "./standingsData";
 import { StandingsTable } from "./StandingsTable";
 import { ContinentalPlayoffBracket } from "./ContinentalPlayoffBracket";
 import { CupBracketView } from "./CupBracketView";
+import { EuropeanQualificationBracket } from "./EuropeanQualificationBracket";
 import type { BracketRound } from "./standingsData";
 import {
   EUROPEAN_PLAYOFF_RESULT_UPDATED_EVENT,
@@ -45,7 +57,8 @@ type StandingsView =
   | "league"
   | "round-of-16"
   | "playoffs"
-  | "playoff-bracket";
+  | "playoff-bracket"
+  | "qualification-bracket";
 
 interface ContinentalStandingsPageProps {
   competition: EuropeanCompetitionId;
@@ -81,17 +94,18 @@ export function ContinentalStandingsPage({
       CONTINENTAL_KNOCKOUT_DRAW_UPDATED_EVENT,
       refreshPlayoffResults
     );
-    return () =>
-      {
-        window.removeEventListener(
-          EUROPEAN_PLAYOFF_RESULT_UPDATED_EVENT,
-          refreshPlayoffResults
-        );
-        window.removeEventListener(
-          CONTINENTAL_KNOCKOUT_DRAW_UPDATED_EVENT,
-          refreshPlayoffResults
-        );
-      };
+    window.addEventListener(CUP_DRAW_UPDATED_EVENT, refreshPlayoffResults);
+    return () => {
+      window.removeEventListener(
+        EUROPEAN_PLAYOFF_RESULT_UPDATED_EVENT,
+        refreshPlayoffResults
+      );
+      window.removeEventListener(
+        CONTINENTAL_KNOCKOUT_DRAW_UPDATED_EVENT,
+        refreshPlayoffResults
+      );
+      window.removeEventListener(CUP_DRAW_UPDATED_EVENT, refreshPlayoffResults);
+    };
   }, []);
   const rules = UCL_LEAGUE_PHASE_RULES;
   const leaguePhaseStartDate = getEuropeanMatchdayDateWindow(
@@ -155,27 +169,38 @@ export function ContinentalStandingsPage({
     playoff: 0,
     qualifying: 0,
   };
+  const competitionEntries = leaguePhaseCountryGroups.flatMap(
+    (group) => group.clubs
+  );
+  const qualificationSeasonYear = getSeasonStartYear(currentDate);
+  const qualificationCupId = getEuropeanQualificationCupId(competition);
+  const storedQualificationDraw = [1, 2, 3, 4].flatMap((roundNumber) =>
+    getStoredCupDraw(qualificationCupId, roundNumber, qualificationSeasonYear)
+  );
+  const qualificationDrawDate = storedQualificationDraw.find(
+    (match) => match.drawDate
+  )?.drawDate;
+  const qualificationDrawStored = isEuropeanQualificationDrawStored(
+    europeanQualificationEntries,
+    competition,
+    qualificationSeasonYear,
+    storedQualificationDraw
+  );
   for (const group of leaguePhaseCountryGroups) {
     for (const entry of group.clubs) {
       qualificationStageCounts[entry.stage] += 1;
     }
   }
-  const qualificationPlayoffDraw = europeanQualificationEntries
-    ? buildEuropeanQualificationPlayoffDraw(
-        competition,
-        getSeasonStartYear(currentDate),
-        europeanQualificationEntries[competition]
-      )
-    : null;
-  const drawnPlayoffClubs = new Set(
-    qualificationPlayoffDraw?.matches
-      .filter((match) => !match.isBye)
-      .flatMap((match) => [match.home, match.away]) ?? []
+  const directQualificationCount = competitionEntries.filter(
+    (entry) => entry.stage === "league_phase"
+  ).length;
+  const qualifierAdvancementPlaces = Math.max(
+    0,
+    rules.teamCount - directQualificationCount
   );
-  const playoffByeClubs = new Set(
-    qualificationPlayoffDraw?.matches
-      .filter((match) => match.isBye)
-      .map((match) => match.home) ?? []
+  const projectedEliminations = Math.max(
+    0,
+    competitionEntries.length - rules.teamCount
   );
   const phaseComplete = isEuropeanLeaguePhaseComplete(rows);
   const filteredRows = rows.filter((row) => {
@@ -531,6 +556,10 @@ export function ContinentalStandingsPage({
       key: "playoff-bracket",
       label: t.europeanPlayoffBracket ?? "Play-off Bracket",
     },
+    {
+      key: "qualification-bracket",
+      label: t.europeanQualificationBracket ?? "Qualification Bracket",
+    },
   ];
 
   return (
@@ -633,54 +662,23 @@ export function ContinentalStandingsPage({
                   );
                 })}
               </div>
-              {qualificationPlayoffDraw &&
-                qualificationPlayoffDraw.matches.length > 0 && (
-                  <section className="rounded-menu border border-amber-500/30 bg-amber-500/5 p-3">
-                    <header className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                      <h4 className="text-xs font-extrabold text-amber-300">
-                        {t.europeanQualificationPlayoffDrawTitle ??
-                          "Qualification play-off draw"}
-                      </h4>
-                      <span className="text-[10px] text-ink-muted">
-                        {t.europeanQualificationPlayoffDrawInfo ??
-                          "Deterministic draw · same season and entrants produce the same ties"}
-                      </span>
-                    </header>
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                      {qualificationPlayoffDraw.matches.map((match) => (
-                        <article
-                          key={match.id}
-                          className={`rounded-menu border px-3 py-2 text-xs ${
-                            match.isBye
-                              ? "border-amber-500/40 bg-amber-500/10"
-                              : "border-hairline bg-surface"
-                          }`}
-                        >
-                          {match.isBye ? (
-                            <>
-                              <p className="font-bold text-amber-300">
-                                {match.home} ·{" "}
-                                {t.europeanQualificationPlayoffBye ?? "BYE"}
-                              </p>
-                              <p className="mt-1 text-[10px] text-ink-muted">
-                                {match.fallbackReason?.startsWith("Odd ")
-                                  ? t.europeanQualificationOddByeReason ??
-                                    "The highest-seeded club receives an explicit bye because the pool is odd."
-                                  : t.europeanQualificationNoOpponentByeReason ??
-                                    "An explicit bye was recorded because no eligible cross-association opponent was available."}
-                              </p>
-                            </>
-                          ) : (
-                            <p className="font-bold text-ink">
-                              {match.home} <span className="text-amber-300">vs</span>{" "}
-                              {match.away}
-                            </p>
-                          )}
-                        </article>
-                      ))}
-                    </div>
-                  </section>
-                )}
+              <p
+                className="rounded-menu border border-hairline bg-elevated/30 px-3 py-2 text-[11px] text-ink-muted"
+                role="status"
+              >
+                {(t.europeanQualificationSummary ??
+                  "{entrants} entrants · {direct} direct · {qualify} qualify · {eliminated} eliminated")
+                  .replace("{entrants}", String(competitionEntries.length))
+                  .replace("{direct}", String(directQualificationCount))
+                  .replace("{qualify}", String(qualifierAdvancementPlaces))
+                  .replace("{eliminated}", String(projectedEliminations))}
+              </p>
+              <p className="text-[10px] text-ink-muted">
+                {t.europeanQualificationSimulationNote ??
+                  (getActiveLang() === "id"
+                    ? "Hasil kualifikasi disimulasikan saat pergantian musim. Jadwal kompetisi klubmu tersedia di Kalender dan bisa dilewati; kompetisi lain diproses di latar belakang."
+                    : "Qualification results are simulated at season transition. Your competition fixtures appear in the Calendar and can be skipped; other competitions run in the background.")}
+              </p>
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
               {leaguePhaseCountryGroups.map((group, index) => (
                 <section
@@ -708,14 +706,8 @@ export function ContinentalStandingsPage({
                         entry.stage === "league_phase"
                           ? t.europeanLeaguePhaseStage ?? "League phase"
                           : entry.stage === "playoff"
-                            ? playoffByeClubs.has(entry.club)
-                              ? t.europeanQualificationPlayoffBye ??
-                                "Play-off bye"
-                              : drawnPlayoffClubs.has(entry.club)
-                                ? t.europeanQualificationPlayoff ??
-                                  "Play-off required"
-                                : t.europeanQualificationPlayoffFallback ??
-                                  "Qualifying · Play-off"
+                            ? t.europeanQualificationPlayoff ??
+                              "Play-off entry"
                             : entry.qualifyingRound
                               ? (
                                 t.europeanQualificationRound ??
@@ -728,6 +720,33 @@ export function ContinentalStandingsPage({
                               "Qualifying";
                       const stageStyle =
                         qualificationStageStyles[entry.stage];
+                      const visibleQualificationResults = (
+                        entry.qualificationResults ?? []
+                      ).filter(
+                        (result) =>
+                          qualificationDrawStored &&
+                          Boolean(qualificationDrawDate) &&
+                          isEuropeanQualificationLegDateReached(
+                            result.round,
+                            result.matchIndex ?? 0,
+                            qualificationSeasonYear,
+                            currentDate,
+                            2,
+                            qualificationDrawDate
+                          )
+                      );
+                      const qualificationResultsComplete =
+                        visibleQualificationResults.length > 0 &&
+                        visibleQualificationResults.length ===
+                          (entry.qualificationResults ?? []).length;
+                      const outcomeLabel =
+                        qualificationResultsComplete &&
+                        entry.qualificationStatus === "qualified"
+                          ? t.europeanQualificationQualified ?? "Qualified"
+                          : qualificationResultsComplete &&
+                              entry.qualificationStatus === "eliminated"
+                            ? t.europeanQualificationEliminated ?? "Eliminated"
+                            : undefined;
                       return (
                         <div
                           key={entry.club}
@@ -752,6 +771,17 @@ export function ContinentalStandingsPage({
                           >
                             {stageLabel}
                           </span>
+                          {outcomeLabel && (
+                            <span
+                              className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-bold ${
+                                entry.qualificationStatus === "qualified"
+                                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                                  : "border-red-500/40 bg-red-500/10 text-red-300"
+                              }`}
+                            >
+                              {outcomeLabel}
+                            </span>
+                          )}
                           {isUserClub && (
                             <UserClubMarker
                               label={t.cupDrawUserTeam ?? "Your club"}
@@ -772,6 +802,14 @@ export function ContinentalStandingsPage({
             </p>
           )}
         </section>
+      ) : view === "qualification-bracket" ? (
+        <EuropeanQualificationBracket
+          competition={competition}
+          entries={europeanQualificationEntries}
+          seasonYear={getSeasonStartYear(currentDate)}
+          currentDate={currentDate}
+          userClubName={userClubName}
+        />
       ) : view === "playoff-bracket" ? (
         !phaseComplete ? (
           <p className="text-xs text-ink-muted" role="status">

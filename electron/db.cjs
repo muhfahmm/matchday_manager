@@ -122,8 +122,12 @@ async function seedLeagueTeams(
   let insertedRows = 0;
   for (const filePath of listSqlFiles(teamDataDirectory)) {
     const source = fs.readFileSync(filePath, "utf8").replace(/^\uFEFF/, "");
-    const inserts = splitSqlStatements(source).filter((statement) =>
+    const statements = splitSqlStatements(source);
+    const inserts = statements.filter((statement) =>
       /^INSERT\s+(?:IGNORE\s+)?INTO\s+tb_league\b/i.test(statement)
+    );
+    const clubNameUpdates = statements.filter((statement) =>
+      /^UPDATE\s+tb_league\s+SET\s+club_name\s*=/i.test(statement)
     );
 
     for (const statement of inserts) {
@@ -137,6 +141,15 @@ async function seedLeagueTeams(
       } catch (error) {
         console.error(`Could not seed league data from ${filePath}.`, error);
         throw new Error(`Could not seed league data from ${path.basename(filePath)}.`);
+      }
+    }
+
+    for (const statement of clubNameUpdates) {
+      try {
+        await databasePool.query(statement);
+      } catch (error) {
+        console.error(`Could not update league data from ${filePath}.`, error);
+        throw new Error(`Could not update league data from ${path.basename(filePath)}.`);
       }
     }
   }

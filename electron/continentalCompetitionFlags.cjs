@@ -116,6 +116,9 @@ const UECL_IDS = [
 ];
 
 async function seedContinentalCompetitionFlags(pool) {
+  await pool.query(
+    "UPDATE tb_league SET ucl = FALSE, uel = FALSE, uecl = FALSE"
+  );
   await pool.query("UPDATE tb_league SET ucl = TRUE WHERE id IN (?)", [UCL_IDS]);
   await pool.query("UPDATE tb_league SET uel = TRUE WHERE id IN (?)", [UEL_IDS]);
   await pool.query("UPDATE tb_league SET uecl = TRUE WHERE id IN (?)", [UECL_IDS]);

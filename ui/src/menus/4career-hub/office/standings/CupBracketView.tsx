@@ -144,6 +144,11 @@ export function CupBracketView({
                               Pens {aggregateScore[3]}-{aggregateScore[4]}
                             </div>
                           )}
+                          {m.winner && (
+                            <div className="mt-1 font-bold text-emerald-300">
+                              {t.cupDrawWinner ?? "Winner"}: {m.winner}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
