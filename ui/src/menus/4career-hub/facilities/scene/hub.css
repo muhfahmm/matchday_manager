@@ -1,0 +1,64 @@
+@reference "../../../../styles/root.css";
+
+@layer components {
+  .hub { @apply relative h-full w-full overflow-hidden; --line: rgb(190 208 232 / .18); --panel: rgb(17 26 46 / .94); --muted: #a7b3c7; }
+  .scene-mount { @apply absolute inset-0; }
+  .scene-mount canvas { @apply block cursor-grab active:cursor-grabbing; }
+
+  .top-bar, .marker, .drawer, .explore-bar { background: var(--panel); border: 1px solid var(--line); }
+
+  .top-bar { @apply absolute inset-x-3 top-3 z-[3] flex items-center gap-2 rounded-lg p-1.5; }
+  .icon-button { @apply grid h-10 w-10 flex-none place-items-center rounded-md bg-transparent hover:bg-white/10; }
+  .club-name { @apply ml-2 text-base font-extrabold; }
+  .resources { @apply my-0 ml-auto flex; }
+  .resources div { @apply grid px-4 text-right; border-left: 1px solid var(--line); }
+  .resources dt { @apply text-[11px]; color: var(--muted); }
+  .resources dd { @apply m-0 text-sm font-bold tabular-nums; }
+  .next-button { @apply flex h-10 items-center gap-2 rounded-md bg-teal px-3 text-sm font-bold text-[#08231d] hover:brightness-110; }
+
+  .top-bar svg, .marker svg { @apply h-5 w-5 flex-none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  .marker { @apply absolute z-[2] flex min-h-11 -translate-x-1/2 -translate-y-full items-center gap-2.5 rounded-md py-1.5 pr-3 pl-2.5 text-left text-[13px] font-bold whitespace-nowrap; margin-top: -34px; }
+  .marker > svg { color: var(--teal); }
+  .marker::before, .marker::after { content: ""; position: absolute; left: 50%; pointer-events: none; }
+  .marker::after { top: 100%; width: 1px; height: var(--stem, 34px); background: var(--teal); }
+  .marker::before { top: calc(100% + var(--stem, 34px)); width: 7px; height: 7px; border-radius: 50%; background: var(--teal); transform: translate(-50%, -50%); }
+  .marker:hover { @apply z-[3]; border-color: var(--teal); }
+  .marker.active { @apply z-[3] bg-teal text-[#08231d]; }
+  .marker.active > svg, .marker.active em, .marker.active .badge { color: inherit; }
+  .marker-text { @apply grid leading-tight; }
+  .marker-text em { @apply text-[11px] font-medium not-italic tabular-nums; color: var(--muted); }
+  .badge { @apply ml-1 text-[11px] font-medium tabular-nums; color: var(--muted); }
+
+  .drawer { @apply absolute right-3 bottom-3 z-[4] w-[min(340px,calc(100%-24px))] rounded-lg p-5; }
+  .drawer h1 { @apply m-0 text-xl font-extrabold; }
+  .drawer p { @apply text-sm leading-relaxed; color: var(--muted); }
+  .drawer button, .explore-bar button { @apply rounded-md bg-white/10 px-3 py-2 text-xs font-bold hover:bg-white/20; }
+
+  .explore-bar { @apply absolute left-3 z-[3] flex items-center gap-3 rounded-lg py-1.5 pr-1.5 pl-3 text-xs; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+
+  .is-flat .markers { @apply flex h-full flex-col items-center justify-center gap-3; }
+  .is-flat .marker { @apply static m-0 translate-x-0 translate-y-0; }
+  .is-flat .marker::before, .is-flat .marker::after, .marker.is-clamped::before, .marker.is-clamped::after { @apply hidden; }
+  .markers:has(.active) .marker:not(.active):not(:hover):not(:focus-visible) { opacity: .65; }
+}
+
+@media (max-width: 760px) {
+  .resources, .club-name, .badge, .explore-bar span, .hub:has(.drawer) .explore-bar { display: none; }
+  .next-button { margin-left: auto; }
+  .marker { gap: 6px; padding: 5px 8px; font-size: 11px; }
+}
+
+@layer components {
+  .is-inside .markers, .is-inside .explore-bar { @apply hidden; }
+  .stand-arrow { @apply absolute top-[38%] z-[4] grid h-14 w-14 place-items-center rounded-full pb-1 text-4xl; background: var(--panel); border: 1px solid var(--line); }
+  .stand-panel { @apply absolute inset-x-0 bottom-0 z-[4] px-4 pt-3; background: rgb(10 16 30 / .78); border-top: 1px solid var(--line); padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .stand-stats { @apply m-0 flex justify-between gap-4 overflow-x-auto pb-2 text-center; }
+  .stand-stats div { @apply flex-1 whitespace-nowrap; }
+  .stand-stats dt { @apply text-[11px]; color: var(--muted); }
+  .stand-stats dd { @apply m-0 text-base font-extrabold tabular-nums; }
+  .stand-level { @apply flex items-center gap-3 pt-2; border-top: 1px solid var(--line); }
+  .stand-level button { @apply h-9 min-w-9 rounded-md bg-white/10 px-2 font-bold disabled:cursor-default disabled:opacity-40; }
+  .stand-level strong { @apply min-w-44 text-center text-sm; }
+  .stand-level .stand-exit { @apply ml-auto px-3 text-xs; }
+}
