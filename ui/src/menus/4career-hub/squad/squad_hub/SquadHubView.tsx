@@ -23,7 +23,10 @@ interface SquadTabProps {
   saveId: string;
   clubId: string;
   clubName: string;
+  clubCountry?: string;
+  clubLeague?: string;
   currentDate: string;
+  onProfileViewChange?: (isViewing: boolean) => void;
 }
 
 type SquadSubTab = "overview" | "statistics" | "financial" | "development";
@@ -33,7 +36,10 @@ export function SquadTab({
   saveId,
   clubId,
   clubName,
+  clubCountry,
+  clubLeague,
   currentDate,
+  onProfileViewChange,
 }: SquadTabProps) {
   const t = useTranslation("career-hub");
   const transferCareerStore = useTransferCareerStore(saveId);
@@ -153,7 +159,14 @@ export function SquadTab({
     return (
       <PlayerProfileScreen
         player={profilePlayer}
-        onBack={() => setProfilePlayer(null)}
+        currentDate={currentDate}
+        clubName={clubName}
+        clubCountry={clubCountry}
+        clubLeague={clubLeague}
+        onBack={() => {
+          setProfilePlayer(null);
+          onProfileViewChange?.(false);
+        }}
       />
     );
   }
@@ -469,6 +482,7 @@ export function SquadTab({
                 type="button"
                 onClick={() => {
                   setProfilePlayer(contextMenu.player);
+                  onProfileViewChange?.(true);
                   setContextMenu(null);
                 }}
                 className="mt-1 w-full cursor-pointer rounded px-2.5 py-1.5 text-left font-semibold text-ink hover:bg-elevated"

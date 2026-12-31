@@ -2554,6 +2554,8 @@ export function CareerHubScreen({
               currentDate={currentDate}
               defaultFormation={manager?.formation}
               clubName={careerTeam.club_name}
+              clubCountry={careerTeam.country}
+              clubLeague={careerTeam.league}
             />
           )}
           {activeTab === "notification" && (

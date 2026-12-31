@@ -10,6 +10,11 @@ import { PlayerProfileScreen } from "../squad/squad_hub/menu/PlayerProfileScreen
 
 interface TacticsTabProps {
   players: PlayerRow[];
+  currentDate?: string;
+  clubName?: string;
+  clubCountry?: string;
+  clubLeague?: string;
+  onProfileViewChange?: (isViewing: boolean) => void;
   defaultFormation?: string;
   onSaveToTeamSheet?: (formation: string) => void;
   onlyTeamInstructions?: boolean;
@@ -324,6 +329,11 @@ const FORMATIONS: Record<
 
 export function TacticsTab({
   players,
+  currentDate,
+  clubName,
+  clubCountry,
+  clubLeague,
+  onProfileViewChange,
   defaultFormation = "4-2-3-1",
   onSaveToTeamSheet,
   onlyTeamInstructions = false,
@@ -554,7 +564,14 @@ export function TacticsTab({
     return (
       <PlayerProfileScreen
         player={profilePlayer}
-        onBack={() => setProfilePlayer(null)}
+        currentDate={currentDate}
+        clubName={clubName}
+        clubCountry={clubCountry}
+        clubLeague={clubLeague}
+        onBack={() => {
+          setProfilePlayer(null);
+          onProfileViewChange?.(false);
+        }}
       />
     );
   }
@@ -1458,6 +1475,7 @@ export function TacticsTab({
                 type="button"
                 onClick={() => {
                   setProfilePlayer(contextMenu.player);
+                  onProfileViewChange?.(true);
                   setContextMenu(null);
                 }}
                 className="mt-1 w-full cursor-pointer rounded px-2.5 py-1.5 text-left font-semibold text-ink hover:bg-elevated"

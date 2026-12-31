@@ -199,22 +199,19 @@ export function PlayerSearchDetailView({
               )}
               {detailValue(
                 t.transferReleaseClause ?? "Release clause (€)",
-                result.player.release_clause_eur === null ||
-                  result.player.release_clause_eur === undefined
+                result.player.release_clause_eur == null
                   ? unavailable
                   : formatTransferCurrency(result.player.release_clause_eur)
               )}
               {detailValue(
                 t.transferSellOnClause ?? "Sell-on clause (%)",
-                result.player.sell_on_pct === null ||
-                  result.player.sell_on_pct === undefined
+                result.player.sell_on_pct == null
                   ? unavailable
                   : `${result.player.sell_on_pct}%`
               )}
               {detailValue(
                 t.transferAppearanceBonus ?? "Appearance bonus (€)",
-                result.player.appearance_bonus_eur === null ||
-                  result.player.appearance_bonus_eur === undefined
+                result.player.appearance_bonus_eur == null
                   ? unavailable
                   : formatTransferCurrency(result.player.appearance_bonus_eur)
               )}

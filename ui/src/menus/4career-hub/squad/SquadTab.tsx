@@ -12,6 +12,8 @@ interface SquadTabProps {
   currentDate: string;
   defaultFormation?: string;
   clubName?: string;
+  clubCountry?: string;
+  clubLeague?: string;
 }
 
 type SquadSection = "hub" | "squad_hub" | "team_management" | "team_sheets";
@@ -85,9 +87,12 @@ export function SquadTab({
   currentDate,
   defaultFormation = "4-3-3",
   clubName = "Club",
+  clubCountry,
+  clubLeague,
 }: SquadTabProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const [section, setSection] = useState<SquadSection>("hub");
+  const [isViewingPlayerProfile, setIsViewingPlayerProfile] = useState(false);
   const [teamSheets, setTeamSheets] = useState<(TeamSheetData | null)[]>(() => Array(5).fill(null));
   const [activeFormation, setActiveFormation] = useState(defaultFormation);
   const [toast, setToast] = useState<string | null>(null);
@@ -130,13 +135,15 @@ export function SquadTab({
   if (section !== "hub") {
     return (
       <div className="flex flex-col gap-3">
-        <button
-          type="button"
-          onClick={() => setSection("hub")}
-          className="cursor-pointer self-start rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-accent focus-visible:outline-2 focus-visible:outline-accent-bright"
-        >
-          ← {t.backToSquad ?? "Back to Squad"}
-        </button>
+        {!isViewingPlayerProfile && (
+          <button
+            type="button"
+            onClick={() => setSection("hub")}
+            className="cursor-pointer self-start rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-accent focus-visible:outline-2 focus-visible:outline-accent-bright"
+          >
+            ← {t.backToSquad ?? "Back to Squad"}
+          </button>
+        )}
 
         {section === "squad_hub" && (
           <SquadHubView
@@ -144,13 +151,21 @@ export function SquadTab({
             saveId={saveId}
             clubId={clubId}
             clubName={clubName}
+            clubCountry={clubCountry}
+            clubLeague={clubLeague}
             currentDate={currentDate}
+            onProfileViewChange={setIsViewingPlayerProfile}
           />
         )}
 
         {section === "team_management" && (
           <TeamManagementView
             players={players}
+            currentDate={currentDate}
+            clubName={clubName}
+            clubCountry={clubCountry}
+            clubLeague={clubLeague}
+            onProfileViewChange={setIsViewingPlayerProfile}
             defaultFormation={activeFormation}
             onSaveToTeamSheet={handleSaveToTeamSheet}
           />
