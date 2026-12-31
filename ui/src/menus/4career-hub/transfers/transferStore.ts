@@ -812,5 +812,7 @@ export function useTransferCareerStore(saveId: string) {
     [saveId]
   );
 
-  return { store, error, update };
+  const clearError = useCallback(() => setError(null), []);
+
+  return { store, error, update, clearError };
 }

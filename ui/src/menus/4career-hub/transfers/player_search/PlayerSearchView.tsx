@@ -5,12 +5,12 @@ import type { TeamOption } from "../../../2team-picker/TeamPickerScreen";
 import type { PlayerRow } from "../../home/HomeTab";
 import type { TransferListItem } from "../transferStore";
 import { parseTransferPlayer } from "../transferPlayerUtils";
+import {
+  PlayerSearchDetailView,
+  type PlayerSearchDetail,
+} from "./PlayerSearchDetailView";
 
-interface PlayerSearchResult {
-  player: PlayerRow;
-  clubId: string;
-  clubName: string;
-}
+type PlayerSearchResult = PlayerSearchDetail;
 
 interface PlayerSearchFilters {
   query: string;
@@ -25,7 +25,10 @@ interface PlayerSearchFilters {
   minimumOvr?: number;
   maximumAge?: number;
   maximumOvr?: number;
+  offset?: number;
 }
+
+const PLAYER_SEARCH_PAGE_SIZE = 500;
 
 type TransferStatusFilter =
   | "any"
@@ -79,6 +82,78 @@ async function searchPlayersThroughDevServer(
     throw new Error(invalidResponseMessage);
   }
   return payload;
+}
+
+async function requestPlayerSearch(
+  filters: PlayerSearchFilters,
+  unavailableMessage: string,
+  invalidResponseMessage: string
+): Promise<unknown[]> {
+  return window.matchdayApi?.searchPlayers
+    ? window.matchdayApi.searchPlayers(filters)
+    : searchPlayersThroughDevServer(
+        filters,
+        unavailableMessage,
+        invalidResponseMessage
+      );
+}
+
+function parsePlayerSearchRows(
+  rows: unknown[],
+  clubs: TeamOption[]
+): { results: PlayerSearchResult[]; invalidCount: number } {
+  const results = rows.flatMap((row): PlayerSearchResult[] => {
+    if (!row || typeof row !== "object") return [];
+    const record = row as Record<string, unknown>;
+    const player = parseTransferPlayer(record);
+    const clubId =
+      typeof record.club_id === "string" ||
+      typeof record.club_id === "number"
+        ? String(record.club_id)
+        : "";
+    const clubName =
+      typeof record.club_name === "string" ? record.club_name : "";
+    const club = clubs.find((candidate) => candidate.id === clubId);
+    const clubCountry =
+      typeof record.country === "string"
+        ? record.country
+        : club?.country ?? "";
+    const clubLeague =
+      typeof record.league === "string" ? record.league : club?.league ?? "";
+    return player && clubId && clubName
+      ? [{ player, clubId, clubName, clubCountry, clubLeague }]
+      : [];
+  });
+  return { results, invalidCount: rows.length - results.length };
+}
+
+function filterPlayerSearchStatus(
+  results: PlayerSearchResult[],
+  listItems: TransferListItem[],
+  status: TransferStatusFilter
+): PlayerSearchResult[] {
+  return results.filter((result) => {
+    const listItem = listItems.find(
+      (item) =>
+        item.clubId === result.clubId && item.player.id === result.player.id
+    );
+    switch (status) {
+      case "shortlisted":
+        return Boolean(listItem?.shortlisted);
+      case "transfer":
+        return Boolean(listItem?.transferListed);
+      case "loan":
+        return Boolean(listItem?.loanListed);
+      case "unlisted":
+        return (
+          !listItem?.shortlisted &&
+          !listItem?.transferListed &&
+          !listItem?.loanListed
+        );
+      default:
+        return true;
+    }
+  });
 }
 
 const KNOWN_POSITIONS = [
@@ -163,9 +238,13 @@ export function PlayerSearchView({
   const [searchResults, setSearchResults] = useState<
     PlayerSearchResult[] | null
   >(null);
+  const [viewingPlayer, setViewingPlayer] =
+    useState<PlayerSearchResult | null>(null);
+  const [showSearchResults, setShowSearchResults] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const requestId = useRef(0);
+  const viewRef = useRef<HTMLElement | null>(null);
   const selectedClub = targetClubs.find(
     (club) => club.id === selectedClubId
   );
@@ -200,6 +279,12 @@ export function PlayerSearchView({
       requestId.current += 1;
     };
   }, [selectedClub?.id]);
+
+  useEffect(() => {
+    if (showSearchResults || viewingPlayer) {
+      viewRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    }
+  }, [showSearchResults, viewingPlayer]);
 
   const handleSearch = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -250,6 +335,7 @@ export function PlayerSearchView({
     }
 
     const activeRequest = ++requestId.current;
+    setShowSearchResults(true);
     setLoading(true);
     setLoadError(null);
     setSearchResults(null);
@@ -271,56 +357,24 @@ export function PlayerSearchView({
         ...(maxAge !== undefined ? { maximumAge: maxAge } : {}),
         ...(maxOvr !== undefined ? { maximumOvr: maxOvr } : {}),
       };
-      const rows = window.matchdayApi?.searchPlayers
-        ? await window.matchdayApi.searchPlayers(filters)
-        : await searchPlayersThroughDevServer(
-            filters,
-            t.transferPlayerApiUnavailable ??
-              "Player database is unavailable.",
-            t.transferSearchInvalidResponse ??
-              "Player database returned an invalid response."
-          );
-      if (activeRequest !== requestId.current) return;
-
-      const validResults = rows.flatMap((row): PlayerSearchResult[] => {
-        if (!row || typeof row !== "object") return [];
-        const record = row as Record<string, unknown>;
-        const player = parseTransferPlayer(record);
-        const clubId =
-          typeof record.club_id === "string" ||
-          typeof record.club_id === "number"
-            ? String(record.club_id)
-            : "";
-        const clubName =
-          typeof record.club_name === "string" ? record.club_name : "";
-        return player && clubId && clubName
-          ? [{ player, clubId, clubName }]
-          : [];
-      });
-      const filteredResults = validResults.filter((result) => {
-        const listItem = listItems.find(
-          (item) =>
-            item.clubId === result.clubId &&
-            item.player.id === result.player.id
+      let offset = 0;
+      const rows: unknown[] = [];
+      while (true) {
+        const page = await requestPlayerSearch(
+          { ...filters, offset },
+          t.transferPlayerApiUnavailable ?? "Player database is unavailable.",
+          t.transferSearchInvalidResponse ??
+            "Player database returned an invalid response."
         );
-        switch (transferStatus) {
-          case "shortlisted":
-            return Boolean(listItem?.shortlisted);
-          case "transfer":
-            return Boolean(listItem?.transferListed);
-          case "loan":
-            return Boolean(listItem?.loanListed);
-          case "unlisted":
-            return !listItem?.shortlisted &&
-              !listItem?.transferListed &&
-              !listItem?.loanListed;
-          default:
-            return true;
-        }
-      });
-      setSearchResults(filteredResults);
-
-      const invalidCount = rows.length - validResults.length;
+        if (activeRequest !== requestId.current) return;
+        rows.push(...page);
+        offset += page.length;
+        if (page.length < PLAYER_SEARCH_PAGE_SIZE) break;
+      }
+      const { results, invalidCount } = parsePlayerSearchRows(rows, clubs);
+      setSearchResults(
+        filterPlayerSearchStatus(results, listItems, transferStatus)
+      );
       if (invalidCount > 0) {
         setLoadError(
           (t.transferInvalidPlayers ??
@@ -339,6 +393,14 @@ export function PlayerSearchView({
     } finally {
       if (activeRequest === requestId.current) setLoading(false);
     }
+  };
+
+  const handleEditFilters = () => {
+    requestId.current += 1;
+    setLoading(false);
+    setShowSearchResults(false);
+    setSearchResults(null);
+    setLoadError(null);
   };
 
   const updateFilter = (update: () => void) => {
@@ -371,12 +433,30 @@ export function PlayerSearchView({
     { value: "unlisted", label: t.transferSearchUnlisted ?? "Not listed" },
   ];
 
+  if (viewingPlayer) {
+    return (
+      <section
+        ref={viewRef}
+        className="rounded-menu border border-hairline bg-surface p-5"
+      >
+        <PlayerSearchDetailView
+          result={viewingPlayer}
+          onBack={() => setViewingPlayer(null)}
+        />
+      </section>
+    );
+  }
+
   return (
-    <section className="rounded-menu border border-hairline bg-surface p-5">
+    <section
+      ref={viewRef}
+      className="rounded-menu border border-hairline bg-surface p-5"
+    >
       <h2 className="mb-4 border-b border-hairline pb-3 text-sm font-bold text-accent-bright">
         {t.transferSearchTitle ?? "Search Player"}
       </h2>
-      <form onSubmit={handleSearch} className="flex flex-col gap-4">
+      {!showSearchResults && (
+        <form onSubmit={handleSearch} className="flex flex-col gap-4">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <SearchFilterCard title={t.transferSearchName ?? "Player Name"}>
             <label className="mt-auto flex flex-col items-center gap-2 text-xs text-ink-muted">
@@ -627,37 +707,49 @@ export function PlayerSearchView({
             ? t.transferSearchSearching ?? "Searching..."
             : t.transferSearchButton ?? "Search"}
         </button>
-      </form>
+        </form>
+      )}
 
+      {showSearchResults && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-3">
+          <h3 className="text-sm font-bold text-ink">
+            {t.transferSearchResultsTitle ?? "Search Results"}
+          </h3>
+          <button
+            type="button"
+            onClick={handleEditFilters}
+            className="rounded-menu border border-hairline bg-elevated px-3 py-2 text-xs font-semibold text-ink hover:border-accent"
+          >
+            {t.transferSearchEditFilters ?? "Edit filters"}
+          </button>
+        </div>
+      )}
       {loadError && (
         <p role="alert" className="mt-3 text-xs text-red-300">
           {loadError}
         </p>
       )}
-      {loading ? (
-        <p className="mt-3 text-sm text-ink-muted">
-          {t.transferLoadingPlayers ?? "Loading players..."}
-        </p>
-      ) : searchResults === null ? (
-        <p className="mt-4 rounded-menu border border-dashed border-hairline p-4 text-xs text-ink-muted">
-          {t.transferSearchInitialPrompt ??
-            "Adjust the filters, then search the player database."}
-        </p>
-      ) : (
+      {showSearchResults && (
         <>
-          <p className="mt-4 text-xs text-ink-muted" aria-live="polite">
-            {(t.transferSearchResultCount ?? "{count} players found").replace(
-              "{count}",
-              String(searchResults.length)
-            )}
-          </p>
-          {searchResults.length === 0 ? (
-            <p className="mt-3 rounded-menu border border-dashed border-hairline p-4 text-xs text-ink-muted">
-              {t.transferSearchNoResults ?? "No players match these filters."}
+          {loading && (
+            <p className="mt-3 text-sm text-ink-muted">
+              {t.transferLoadingPlayers ?? "Loading players..."}
             </p>
-          ) : (
+          )}
+          {!loading && searchResults !== null && (
             <>
-              <ul className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              <p className="mt-4 text-xs text-ink-muted" aria-live="polite">
+                {(
+                  t.transferSearchResultCount ?? "{count} players shown"
+                ).replace("{count}", String(searchResults.length))}
+              </p>
+              {searchResults.length === 0 ? (
+                <p className="mt-3 rounded-menu border border-dashed border-hairline p-4 text-xs text-ink-muted">
+                  {t.transferSearchNoResults ??
+                    "No players match these filters."}
+                </p>
+              ) : (
+                <ul className="mt-3 space-y-2">
                 {searchResults.map((result) => {
                   const shortlisted = listItems.some(
                     (item) =>
@@ -668,55 +760,97 @@ export function PlayerSearchView({
                   return (
                     <li
                       key={`${result.clubId}:${result.player.id}`}
-                      className="flex items-center justify-between gap-3 rounded-menu border border-hairline bg-elevated p-3"
+                      className="rounded-menu border border-hairline bg-elevated p-3"
                     >
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-bold text-ink">
-                          {result.player.name}
-                        </p>
-                        <p className="mt-1 text-[11px] text-ink-muted">
-                          {result.player.position} · OVR {result.player.ovr} ·
-                          POT {result.player.pot} · {result.player.age}
-                        </p>
-                        <p className="text-[11px] text-ink-muted">
-                          {result.player.nationality} · {result.clubName}
-                        </p>
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-menu border border-accent/30 bg-surface text-sm font-extrabold text-accent-bright">
+                            {result.player.ovr}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-bold text-ink">
+                              {result.player.name}
+                            </p>
+                            <p className="mt-1 truncate text-[11px] text-ink-muted">
+                              {result.player.position} ·{" "}
+                              {result.player.nationality} · {result.clubName}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-3 gap-3 text-[11px] sm:w-44">
+                          <span>
+                            <span className="block text-ink-muted">
+                              {t.transferShortlistAge ?? "Age"}
+                            </span>
+                            <span className="font-semibold text-ink">
+                              {result.player.age}
+                            </span>
+                          </span>
+                          <span>
+                            <span className="block text-ink-muted">
+                              {t.transferShortlistOvr ?? "OVR"}
+                            </span>
+                            <span className="font-semibold text-ink">
+                              {result.player.ovr}
+                            </span>
+                          </span>
+                          <span>
+                            <span className="block text-ink-muted">
+                              {t.transferPotential ?? "Potential"}
+                            </span>
+                            <span className="font-semibold text-ink">
+                              {result.player.pot}
+                            </span>
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
+                          <button
+                            type="button"
+                            onClick={() => setViewingPlayer(result)}
+                            className="rounded-menu border border-hairline px-3 py-2 text-[11px] font-semibold text-ink hover:border-accent"
+                          >
+                            {t.transferViewPlayer ?? "View player"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onShortlist(
+                                {
+                                  player: result.player,
+                                  clubId: result.clubId,
+                                  clubName: result.clubName,
+                                },
+                                !shortlisted
+                              )
+                            }
+                            className={`rounded-menu border px-3 py-2 text-[11px] font-semibold ${
+                              shortlisted
+                                ? "border-accent/50 bg-accent/10 text-accent-bright"
+                                : "border-hairline text-ink hover:border-accent"
+                            }`}
+                          >
+                            {shortlisted
+                              ? t.transferRemoveShortlist ??
+                                "Remove from shortlist"
+                              : t.transferSearchAddShortlist ??
+                                "Add to shortlist"}
+                          </button>
+                        </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onShortlist(
-                            {
-                              player: result.player,
-                              clubId: result.clubId,
-                              clubName: result.clubName,
-                            },
-                            !shortlisted
-                          )
-                        }
-                        className={`shrink-0 rounded-menu border px-2.5 py-1.5 text-[11px] font-semibold ${
-                          shortlisted
-                            ? "border-accent/50 bg-accent/10 text-accent-bright"
-                            : "border-hairline text-ink hover:border-accent"
-                        }`}
-                      >
-                        {shortlisted
-                          ? t.transferRemoveShortlist ?? "Remove shortlist"
-                          : t.transferSearchAddShortlist ?? "Add to shortlist"}
-                      </button>
                     </li>
                   );
                 })}
-              </ul>
-              {searchResults.length === 100 && (
-                <p className="mt-3 text-xs text-ink-muted">
-                  {t.transferSearchLimitNotice ??
-                    "Showing the first 100 matches. Add filters to narrow results."}
-                </p>
+                </ul>
               )}
             </>
           )}
         </>
+      )}
+      {!showSearchResults && (
+        <p className="mt-4 rounded-menu border border-dashed border-hairline p-4 text-xs text-ink-muted">
+          {t.transferSearchInitialPrompt ??
+            "Adjust the filters, then search the player database."}
+        </p>
       )}
     </section>
   );

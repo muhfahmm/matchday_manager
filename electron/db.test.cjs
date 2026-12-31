@@ -69,6 +69,7 @@ test("searches the database globally when no club is selected", async () => {
     "ST",
     24,
     75,
+    0,
   ]);
 });
 
@@ -92,6 +93,7 @@ test("search filters can be constrained to a selected club and reject empty sear
     "Ada",
     "club-a",
     "career-club",
+    0,
   ]);
   await assert.rejects(
     searchPlayers({}, databasePool),
@@ -166,9 +168,34 @@ test("searches by player role, nationality, region, age, and OVR ranges", async 
     27,
     60,
     90,
+    0,
   ]);
   await assert.rejects(
     searchPlayers({ query: "Ada", minimumAge: 30, maximumAge: 20 }, databasePool),
+    /invalid values/
+  );
+});
+
+test("player search pages results with a parameterized offset", async () => {
+  const calls = [];
+  const databasePool = {
+    async query(statement, parameters) {
+      calls.push({ statement, parameters });
+      return [[]];
+    },
+  };
+
+  await searchPlayers({ query: "a", offset: 200 }, databasePool);
+
+  assert.match(calls[0].statement, /ORDER BY p\.ovr DESC, p\.name ASC, p\.id ASC/);
+  assert.match(calls[0].statement, /LIMIT 500 OFFSET \?/);
+  assert.deepEqual(calls[0].parameters, ["a", "a", 200]);
+  await assert.rejects(
+    searchPlayers({ query: "a", offset: -1 }, databasePool),
+    /invalid values/
+  );
+  await assert.rejects(
+    searchPlayers({ query: "a", offset: 1.5 }, databasePool),
     /invalid values/
   );
 });

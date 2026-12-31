@@ -241,6 +241,8 @@ async function getPlayersByClub(clubId) {
   return rows;
 }
 
+const PLAYER_SEARCH_PAGE_SIZE = 500;
+
 async function searchPlayers(filters, databasePool = pool) {
   if (!filters || typeof filters !== "object" || Array.isArray(filters)) {
     throw new Error("Player search filters are invalid.");
@@ -259,6 +261,7 @@ async function searchPlayers(filters, databasePool = pool) {
     filters.nationality === undefined ? "" : filters.nationality;
   const country = filters.country === undefined ? "" : filters.country;
   const league = filters.league === undefined ? "" : filters.league;
+  const offset = filters.offset === undefined ? 0 : filters.offset;
   const minimumAge =
     filters.minimumAge === undefined || filters.minimumAge === null
       ? null
@@ -289,6 +292,7 @@ async function searchPlayers(filters, databasePool = pool) {
     country.length > 64 ||
     typeof league !== "string" ||
     league.length > 100 ||
+    (!Number.isSafeInteger(offset) || offset < 0) ||
     (minimumAge !== null &&
       (!Number.isInteger(minimumAge) || minimumAge < 15 || minimumAge > 100)) ||
     (minimumOvr !== null &&
@@ -419,9 +423,9 @@ async function searchPlayers(filters, databasePool = pool) {
      FROM tb_players p
      LEFT JOIN tb_league l ON l.id = p.club_id
      WHERE ${conditions.join(" AND ")}
-     ORDER BY p.ovr DESC, p.name ASC
-     LIMIT 100`,
-    parameters
+     ORDER BY p.ovr DESC, p.name ASC, p.id ASC
+     LIMIT ${PLAYER_SEARCH_PAGE_SIZE} OFFSET ?`,
+    [...parameters, offset]
   );
   return rows;
 }

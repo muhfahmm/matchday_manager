@@ -141,6 +141,7 @@ declare global {
         minimumOvr?: number;
         maximumAge?: number;
         maximumOvr?: number;
+        offset?: number;
       }) => Promise<unknown[]>;
       updateTeamImage: (
         clubId: string,

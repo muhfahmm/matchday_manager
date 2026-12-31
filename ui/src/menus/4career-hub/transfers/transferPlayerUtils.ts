@@ -41,3 +41,11 @@ export function estimateTransferFee(player: PlayerRow): number {
       1_000_000
   );
 }
+
+export function formatTransferCurrency(amount: number): string {
+  return new Intl.NumberFormat(undefined, {
+    style: "currency",
+    currency: "EUR",
+    maximumFractionDigits: 0,
+  }).format(amount);
+}

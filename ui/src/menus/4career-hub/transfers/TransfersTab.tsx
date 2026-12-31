@@ -49,7 +49,8 @@ export function TransfersTab({
 }: TransfersTabProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const [section, setSection] = useState<TransferSection>("hub");
-  const { store, error, update } = useTransferCareerStore(saveId);
+  const { store, error, update, clearError } =
+    useTransferCareerStore(saveId);
   const transferWindow = getTransferWindow(currentDate);
   const availableClubs = [
     team,
@@ -146,9 +147,15 @@ export function TransfersTab({
             team={team}
             clubs={availableClubs}
             listItems={store.lists}
+            negotiations={store.negotiations}
+            history={store.history}
             currentDate={currentDate}
             onList={listPlayer}
             onStartNegotiation={startNegotiation}
+            onOpenNegotiations={() => {
+              clearError();
+              setSection("negotiations");
+            }}
           />
         )}
         {section === "player_search" && (

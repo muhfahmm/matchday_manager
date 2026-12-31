@@ -26,6 +26,7 @@ function localPlayerSearchApi(): Plugin {
           minimumOvr?: number;
           maximumAge?: number;
           maximumOvr?: number;
+          offset?: number;
         }) => Promise<unknown[]>;
       };
       server.middlewares.use("/__dev-api/players/search", (request, response) => {

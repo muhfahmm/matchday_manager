@@ -8,13 +8,20 @@ import {
   type TransferKind,
   type TransferListCategory,
   type TransferListItem,
+  type TransferNegotiation,
+  type TransferRecord,
 } from "../transferStore";
-import { estimateTransferFee } from "../transferPlayerUtils";
+import {
+  estimateTransferFee,
+  formatTransferCurrency,
+} from "../transferPlayerUtils";
 
 interface TransferListsViewProps {
   team: TeamOption;
   clubs: TeamOption[];
   listItems: TransferListItem[];
+  negotiations: TransferNegotiation[];
+  history: TransferRecord[];
   currentDate: string;
   onList: (
     entry: { player: PlayerRow; clubId: string; clubName: string },
@@ -22,6 +29,7 @@ interface TransferListsViewProps {
     listed: boolean
   ) => void;
   onStartNegotiation: (input: StartNegotiationInput) => void;
+  onOpenNegotiations: () => void;
 }
 
 function TransferOfferForm({
@@ -95,9 +103,12 @@ export function TransferListsView({
   team,
   clubs,
   listItems,
+  negotiations,
+  history,
   currentDate,
   onList,
   onStartNegotiation,
+  onOpenNegotiations,
 }: TransferListsViewProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const [selectedShortlistId, setSelectedShortlistId] = useState("");
@@ -108,6 +119,21 @@ export function TransferListsView({
     shortlisted.find(
       (item) => `${item.clubId}:${item.player.id}` === selectedShortlistId
     ) ?? shortlisted[0];
+  const activeNegotiation = selectedShortlisted
+    ? negotiations.find(
+        (negotiation) =>
+          negotiation.player.id === selectedShortlisted.player.id
+      )
+    : undefined;
+  const activeLoan = selectedShortlisted
+    ? history.find(
+        (record) =>
+          record.player.id === selectedShortlisted.player.id &&
+          record.status === "completed" &&
+          record.kind === "loan" &&
+          Boolean(record.loanUntil && record.loanUntil > currentDate)
+      )
+    : undefined;
   const otherClubs = clubs
     .filter((club) => club.id !== team.id)
     .sort((first, second) => first.club_name.localeCompare(second.club_name));
@@ -253,7 +279,18 @@ export function TransferListsView({
                     {t.transferWeeklyWage ?? "Weekly wage (€)"}
                   </dt>
                   <dd className="mt-1 font-semibold text-ink">
-                    {selectedShortlisted.player.wage.toLocaleString()}
+                    {formatTransferCurrency(selectedShortlisted.player.wage)}
+                  </dd>
+                </div>
+                <div className="rounded-menu bg-surface p-2.5">
+                  <dt className="text-ink-muted">
+                    {t.transferPlayerEstimatedFee ??
+                      "Estimated player value (€)"}
+                  </dt>
+                  <dd className="mt-1 font-semibold text-ink">
+                    {formatTransferCurrency(
+                      estimateTransferFee(selectedShortlisted.player)
+                    )}
                   </dd>
                 </div>
               </dl>
@@ -265,14 +302,44 @@ export function TransferListsView({
               >
                 {t.transferRemoveShortlist ?? "Remove from shortlist"}
               </button>
-              <TransferOfferForm
-                key={`${selectedShortlisted.clubId}:${selectedShortlisted.player.id}`}
-                entry={selectedShortlisted}
-                team={team}
-                clubs={otherClubs}
-                currentDate={currentDate}
-                onStart={onStartNegotiation}
-              />
+              {activeNegotiation ? (
+                <div
+                  role="status"
+                  className="mt-4 rounded-menu border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-100"
+                >
+                  <p>
+                    {t.transferPlayerNegotiationActive ??
+                      "An active negotiation already exists for this player."}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onOpenNegotiations}
+                    className="mt-2 rounded-menu border border-amber-300/30 px-3 py-1.5 font-semibold hover:bg-amber-200/10"
+                  >
+                    {t.transferViewActiveNegotiation ??
+                      "View active negotiation"}
+                  </button>
+                </div>
+              ) : activeLoan ? (
+                <p
+                  role="status"
+                  className="mt-4 rounded-menu border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-100"
+                >
+                  {(t.transferPlayerOnLoan ?? "This player is on loan until {date}.").replace(
+                    "{date}",
+                    activeLoan.loanUntil ?? ""
+                  )}
+                </p>
+              ) : (
+                <TransferOfferForm
+                  key={`${selectedShortlisted.clubId}:${selectedShortlisted.player.id}`}
+                  entry={selectedShortlisted}
+                  team={team}
+                  clubs={otherClubs}
+                  currentDate={currentDate}
+                  onStart={onStartNegotiation}
+                />
+              )}
             </>
           ) : (
             <p className="flex min-h-48 items-center justify-center text-center text-xs text-ink-muted">
