@@ -45,6 +45,7 @@ const matchMenuId = { ...mmPrematchId, ...mmStartingId };
 
 const careerHubEn = {
   home: "Home",
+  facilities: "Facilities",
   continue: "Continue",
   mainMenu: "Main Menu",
   settings: "Settings",
@@ -75,6 +76,7 @@ const careerHubEn = {
 
 const careerHubId = {
   home: "Beranda",
+  facilities: "Fasilitas",
   continue: "Lanjutkan",
   mainMenu: "Menu Utama",
   settings: "Pengaturan",

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "../../i18n/useTranslation";
 import { LaptopResponsive } from "../../components/LaptopResponsive";
 import type { TeamOption } from "../2team-picker/TeamPickerScreen";
@@ -133,6 +133,10 @@ import {
   useTransferCareerStore,
 } from "./transfers/transferStore";
 
+const FacilityScreen = lazy(
+  () => import("./facility/FacilityScreen"),
+);
+
 interface CareerHubScreenProps {
   team: TeamOption;
   startDate: string;
@@ -150,6 +154,7 @@ type HubTab =
   | "academy"
   | "transfers"
   | "office"
+  | "facility"
   | "profile";
 
 const CAREER_HUB_POLISH = [
@@ -2356,8 +2361,26 @@ export function CareerHubScreen({
     { key: "academy", label: dict.academy ?? "Academy", path: "M12 14l9-5-9-5-9 5 9 5zm0 0v6m-4-3l4 3 4-3" },
     { key: "transfers", label: t.transfers, path: "M7 7h11l-3-3m3 3l-3 3M17 17H6l3 3m-3-3l3-3" },
     { key: "office", label: dict.office ?? "Office", path: "M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4" },
+    { key: "facility", label: dict.facilities, path: "M3 21h18M5 21V9l7-6 7 6v12M9 21v-6h6v6" },
     { key: "profile", label: t.profile, path: "M12 12a4 4 0 100-8 4 4 0 000 8zm-7 8a7 7 0 0114 0H5z" },
   ];
+
+  if (activeTab === "facility") {
+    return (
+      <Suspense
+        fallback={
+          <main className="grid h-full w-full place-items-center bg-canvas text-ink">
+            <p className="font-semibold">{dict.facilities}...</p>
+          </main>
+        }
+      >
+        <FacilityScreen
+          clubName={careerTeam.club_name}
+          onExit={() => setActiveTab("office")}
+        />
+      </Suspense>
+    );
+  }
 
   return (
     <LaptopResponsive className={`flex h-full w-full flex-col overflow-hidden bg-canvas text-ink md:flex-row ${CAREER_HUB_POLISH}`}>
