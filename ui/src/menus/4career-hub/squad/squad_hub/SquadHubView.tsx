@@ -334,6 +334,9 @@ export function SquadTab({
           <StatisticsTable
             players={filteredPlayers}
             selectedPlayerId={selectedPlayer?.id ?? ""}
+            saveId={saveId}
+            clubId={clubId}
+            currentDate={currentDate}
             onSelect={setSelectedPlayerId}
             onContextMenu={() => { }}
           />
