@@ -29,6 +29,7 @@ import {
   getEuropeanMatchScheduleSlot,
   isEuropeanLeaguePhaseComplete,
   UCL_LEAGUE_PHASE_RULES,
+  type EuropeanCompetitionId,
   type EuropeanKnockoutDrawRound,
 } from "../../../../competitionLogic/europe/europeanScheduleLogic";
 import {
@@ -1581,6 +1582,49 @@ export function getRecordedFixtureResult(
   fixtureId: string
 ): RecordedFixtureResult | undefined {
   return playedResults.get(fixtureId);
+}
+
+export function clearEuropeanKnockoutResults(
+  competition: EuropeanCompetitionId,
+  seasonYear: number
+): void {
+  clearEuropeanKnockoutResultsFromRound(
+    competition,
+    seasonYear,
+    "round_of_16"
+  );
+}
+
+export function clearEuropeanKnockoutResultsFromRound(
+  competition: EuropeanCompetitionId,
+  seasonYear: number,
+  fromRound: EuropeanKnockoutDrawRound
+): void {
+  const rounds: EuropeanKnockoutDrawRound[] = [
+    "round_of_16",
+    "quarter_final",
+    "semi_final",
+  ];
+  const firstRoundIndex = rounds.indexOf(fromRound);
+  const roundsToClear = rounds.slice(firstRoundIndex);
+  const fixturePrefix = `fix-euro-knockout-${competition}-${seasonYear}-`;
+  let changed = false;
+
+  for (const fixtureId of playedResults.keys()) {
+    const matchedRound = roundsToClear.find((round) =>
+      fixtureId.startsWith(`${fixturePrefix}${round}-`)
+    );
+    const isFinal = fixtureId === getEuropeanFinalFixtureId(competition, seasonYear);
+    if (matchedRound || isFinal) {
+      playedResults.delete(fixtureId);
+      changed = true;
+    }
+  }
+
+  if (!changed) return;
+  userResultsVersion += 1;
+  playedResultsPersister.schedule();
+  window.dispatchEvent(new Event(EUROPEAN_PLAYOFF_RESULT_UPDATED_EVENT));
 }
 
 export function getRecordedEuropeanFixtureResults(): RecordedEuropeanFixtureResult[] {

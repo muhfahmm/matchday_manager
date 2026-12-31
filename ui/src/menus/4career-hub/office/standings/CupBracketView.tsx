@@ -6,6 +6,7 @@ interface CupBracketViewProps {
   rounds: BracketRound[];
   userClubName?: string;
   emptyMessage: string;
+  bracketLayout?: boolean;
 }
 
 function normalizeClub(name: string): string {
@@ -25,6 +26,7 @@ export function CupBracketView({
   rounds,
   userClubName,
   emptyMessage,
+  bracketLayout = false,
 }: CupBracketViewProps) {
   const dateFormatter = new Intl.DateTimeFormat(
     getActiveLang() === "id" ? "id-ID" : "en-GB",
@@ -41,10 +43,19 @@ export function CupBracketView({
     dict.cupDrawUserTeam ?? "Your club in this draw";
 
   return (
-    <div className="overflow-x-auto pb-2">
-      <div className="flex min-w-max gap-8">
+    <div className={bracketLayout ? "pb-2" : "overflow-x-auto pb-2"}>
+      <div
+        className={
+          bracketLayout
+            ? "grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+            : "flex min-w-max gap-8"
+        }
+      >
         {rounds.map((round) => (
-          <div key={round.name} className="flex w-64 shrink-0 flex-col gap-3">
+          <div
+            key={round.name}
+            className={`flex flex-col gap-3 ${bracketLayout ? "min-w-0" : "w-64 shrink-0"}`}
+          >
             <div className="border-b border-hairline pb-1.5 text-xs font-extrabold text-accent-bright">
               {round.name}
             </div>

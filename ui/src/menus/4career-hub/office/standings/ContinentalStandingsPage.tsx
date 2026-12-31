@@ -33,6 +33,7 @@ import { ContinentalPlayoffBracket } from "./ContinentalPlayoffBracket";
 import { CupBracketView } from "./CupBracketView";
 import { EuropeanQualificationBracket } from "./EuropeanQualificationBracket";
 import { UclSeasonQualificationPanel } from "./UclSeasonQualificationPanel";
+import { ContinentalRoundOf16 } from "./ContinentalRoundOf16";
 import type { BracketRound } from "./standingsData";
 import {
   EUROPEAN_PLAYOFF_RESULT_UPDATED_EVENT,
@@ -843,97 +844,14 @@ export function ContinentalStandingsPage({
             {t.europeanKnockoutStagesWaitingForLeaguePhase ??
               "Knockout participants will be confirmed after all 8 League Phase matchdays."}
           </p>
-        ) : knockoutDraw ? (
-          <CupBracketView
-            rounds={knockoutBracketRounds}
-            userClubName={userClubName}
-            emptyMessage={t.europeanTeamToBeAnnounced ?? "TBA"}
-          />
         ) : (
-        <>
-          <div className="flex flex-col gap-1">
-            <h3 className="text-sm font-extrabold text-emerald-300">
-              {t.europeanDirectRoundOf16Title ?? "Direct to Round of 16"}
-            </h3>
-            <p className="text-[11px] text-ink-muted">
-              {t.europeanDirectRoundOf16Description ??
-                "Direct qualifiers and confirmed play-off winners are listed as results are recorded."}
-            </p>
-          </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
-            {roundOf16Slots.map((slot) => {
-              const isUserClub =
-                Boolean(slot.club && userClubName) &&
-                normalizeFixtureClubName(slot.club ?? "") ===
-                  normalizeFixtureClubName(userClubName ?? "");
-              return (
-                <article
-                  key={slot.position}
-                  className={`flex items-center justify-between gap-2 rounded-menu border px-3 py-3 ${
-                    slot.club
-                      ? "border-emerald-500/35 bg-elevated/50"
-                      : "border-dashed border-hairline bg-elevated/20"
-                  } ${isUserClub ? "ring-1 ring-accent/60" : ""}`}
-                >
-                  <span className="flex min-w-0 items-center gap-3">
-                    <span className="tabular text-xs text-ink-muted">
-                      {slot.position}.
-                    </span>
-                    <span
-                      className={`truncate text-sm font-extrabold ${
-                        isUserClub ? "text-accent-bright" : "text-ink"
-                      }`}
-                    >
-                      {slot.club ??
-                        (t.europeanTeamToBeAnnounced ?? "TBA")}
-                    </span>
-                    {isUserClub && (
-                      <UserClubMarker
-                        label={t.cupDrawUserTeam ?? "Your club"}
-                      />
-                    )}
-                  </span>
-                  <span
-                    className={`shrink-0 text-xs font-extrabold ${
-                      slot.isDirectQualifier
-                        ? "text-emerald-300"
-                        : slot.club
-                          ? "text-accent-bright"
-                          : "text-ink-muted"
-                    }`}
-                  >
-                    {slot.isDirectQualifier
-                      ? t.europeanR16Badge ?? "R16"
-                      : slot.club
-                        ? t.europeanPlayoffWinner ?? "PLAY-OFF WINNER"
-                        : t.europeanTeamToBeAnnounced ?? "TBA"}
-                  </span>
-                </article>
-              );
-            })}
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-menu border border-hairline bg-elevated/40 px-4 py-3">
-            <div>
-              <p className="text-xs font-bold text-ink">
-                {t.europeanRoundOf16DrawDate ?? "Round of 16 draw date"}:{" "}
-                <span className="tabular text-accent-bright">
-                  {roundOf16DrawDate ?? "—"}
-                </span>
-              </p>
-              <p className="mt-1 text-[11px] text-ink-muted">
-                {roundOf16Rows.length === rules.directRoundOf16Positions * 2
-                  ? `${t.europeanKnockoutDrawScheduled ?? "Draw scheduled for"} ${roundOf16DrawDate ?? "—"}`
-                  : t.europeanRoundOf16DrawWait ??
-                    "Opponent pairings will be available after the play-off round."}
-              </p>
-            </div>
-          </div>
-          {knockoutDrawError && (
-            <p className="text-xs text-red-300" role="alert">
-              {knockoutDrawError}
-            </p>
-          )}
-        </>
+          <ContinentalRoundOf16
+            competition={competition}
+            rows={rows}
+            userClubName={userClubName}
+            currentDate={currentDate}
+            seasonYear={getSeasonStartYear(currentDate)}
+          />
         )
       ) : view === "playoffs" ? (
         !phaseComplete ? (
