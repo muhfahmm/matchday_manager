@@ -122,6 +122,11 @@ import {
   PROMOTION_RELEGATION_RULES,
   type EnglandLeagueId,
 } from "../../competitionLogic/england/promotionRelegationRules";
+import {
+  applyTransferRoster,
+  expireTransferNegotiations,
+  useTransferCareerStore,
+} from "./transfers/transferStore";
 
 interface CareerHubScreenProps {
   team: TeamOption;
@@ -1688,10 +1693,40 @@ export function CareerHubScreen({
     setActiveTab("office");
   };
   const handleCloseCupDraw = () => setCupDrawTarget(null);
-  const [players, setPlayers] = useState<PlayerRow[]>([]);
+  const [databasePlayers, setDatabasePlayers] = useState<PlayerRow[]>([]);
   const [playersLoading, setPlayersLoading] = useState(true);
   const [playersError, setPlayersError] = useState<string | null>(null);
   const [playerStatsSaveError, setPlayerStatsSaveError] = useState<string | null>(null);
+  const transferCareerStore = useTransferCareerStore(saveId);
+  const players = useMemo(
+    () =>
+      transferCareerStore.error
+        ? databasePlayers
+        : applyTransferRoster(
+            databasePlayers,
+            careerTeam.id,
+            currentDate,
+            transferCareerStore.store
+          ),
+    [
+      careerTeam.id,
+      currentDate,
+      databasePlayers,
+      transferCareerStore.error,
+      transferCareerStore.store,
+    ]
+  );
+
+  useEffect(() => {
+    if (transferCareerStore.error) return;
+    transferCareerStore.update((store) =>
+      expireTransferNegotiations(store, currentDate)
+    );
+  }, [
+    currentDate,
+    transferCareerStore.error,
+    transferCareerStore.update,
+  ]);
 
   useEffect(() => {
     const refreshDrawStatus = () =>
@@ -2161,7 +2196,7 @@ export function CareerHubScreen({
 
   useEffect(() => {
     let active = true;
-    setPlayers([]);
+    setDatabasePlayers([]);
     setPlayersLoading(true);
     setPlayersError(null);
     const getPlayersByClub = window.matchdayApi?.getPlayersByClub;
@@ -2177,7 +2212,7 @@ export function CareerHubScreen({
 
     getPlayersByClub(careerTeam.id)
       .then((rows) => {
-        if (active) setPlayers(rows as PlayerRow[]);
+        if (active) setDatabasePlayers(rows as PlayerRow[]);
       })
       .catch((error: unknown) => {
         if (!active) return;
@@ -2468,14 +2503,27 @@ export function CareerHubScreen({
           {activeTab === "squad" && (
             <SquadTab
               players={players}
+              saveId={saveId}
+              clubId={careerTeam.id}
+              currentDate={currentDate}
               defaultFormation={manager?.formation}
               clubName={careerTeam.club_name}
             />
           )}
-          {activeTab === "notification" && <NotificationTab />}
+          {activeTab === "notification" && (
+            <NotificationTab saveId={saveId} />
+          )}
           {activeTab === "scouting" && <ScoutingTab />}
           {activeTab === "academy" && <AcademyTab />}
-          {activeTab === "transfers" && <TransfersTab />}
+          {activeTab === "transfers" && (
+            <TransfersTab
+              saveId={saveId}
+              team={careerTeam}
+              clubs={allLeagueTeams}
+              players={players}
+              currentDate={currentDate}
+            />
+          )}
           {activeTab === "office" && (
             <OfficeTab
               saveId={saveId}
@@ -2531,6 +2579,7 @@ export function CareerHubScreen({
 
       {inMatch && todayFixture && (
         <MatchMenuScreen
+          saveId={saveId}
           team={careerTeam}
           players={players}
           fixture={todayFixture}

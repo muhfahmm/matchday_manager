@@ -6,8 +6,14 @@ import { buildLineup, normalizeClub, placeholderSquad } from "./matchLineup";
 import { PrematchStarting } from "./prematch_starting/PrematchStarting";
 import { StartingMatch } from "./starting_match/StartingMatch";
 import type { CompletedMatchResult } from "../4career-hub/office/player_stats/playerStatsLogic";
+import { useTranslation } from "../../i18n/useTranslation";
+import {
+  applyTransferRoster,
+  loadTransferStore,
+} from "../4career-hub/transfers/transferStore";
 
 interface MatchMenuScreenProps {
+  saveId: string;
   team: TeamOption;
   players: PlayerRow[];
   fixture: FixtureItem;
@@ -18,14 +24,17 @@ interface MatchMenuScreenProps {
 type MatchPhase = "prematch" | "match";
 
 export function MatchMenuScreen({
+  saveId,
   team,
   players,
   fixture,
   userFormation = "4-3-3",
   onExit,
 }: MatchMenuScreenProps) {
+  const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const [phase, setPhase] = useState<MatchPhase>("prematch");
   const [opponentPlayers, setOpponentPlayers] = useState<PlayerRow[] | null>(null);
+  const [opponentError, setOpponentError] = useState<string | null>(null);
   const [opponentShort, setOpponentShort] = useState(
     fixture.opponent.slice(0, 3).toUpperCase()
   );
@@ -35,6 +44,7 @@ export function MatchMenuScreen({
     const api = window.matchdayApi;
     if (!api) {
       setOpponentPlayers([]);
+      setOpponentError(t.transferPlayerApiUnavailable ?? "Player database is unavailable.");
       return;
     }
     api
@@ -50,16 +60,34 @@ export function MatchMenuScreen({
         }
         if (active) setOpponentShort(opp.shortname);
         return api.getPlayersByClub(opp.id).then((ps) => {
-          if (active) setOpponentPlayers(ps as PlayerRow[]);
+          if (!active) return;
+          const transferStore = loadTransferStore(window.localStorage, saveId);
+          setOpponentPlayers(
+            applyTransferRoster(
+              ps as PlayerRow[],
+              opp.id,
+              fixture.date,
+              transferStore
+            )
+          );
         });
       })
-      .catch(() => {
-        if (active) setOpponentPlayers([]);
+      .catch((cause: unknown) => {
+        if (!active) return;
+        const message =
+          cause instanceof Error ? cause.message : "Unknown player data error.";
+        setOpponentError(
+          (t.transferOpponentLoadError ??
+            "Opponent squad data could not be loaded: {error}")
+            .replace("{error}", message)
+        );
+        setOpponentPlayers([]);
+        console.error("Could not load opponent squad for this career match.", cause);
       });
     return () => {
       active = false;
     };
-  }, [fixture.opponent]);
+  }, [fixture.date, fixture.opponent, saveId, t]);
 
   const sides = useMemo(() => {
     if (opponentPlayers === null) return null;
@@ -86,6 +114,14 @@ export function MatchMenuScreen({
 
   return (
     <div className="fixed inset-0 z-50 bg-canvas text-ink">
+      {opponentError && (
+        <p
+          role="alert"
+          className="absolute left-1/2 top-4 z-20 w-[min(90%,40rem)] -translate-x-1/2 rounded-menu border border-red-500/30 bg-surface p-3 text-xs text-red-200"
+        >
+          {opponentError}
+        </p>
+      )}
       {!sides ? (
         <div className="flex h-full items-center justify-center text-sm text-ink-muted">
           ...

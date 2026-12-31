@@ -7,6 +7,9 @@ import { TeamSheetsView, type TeamSheetData } from "./team_sheets/TeamSheetsView
 
 interface SquadTabProps {
   players: PlayerRow[];
+  saveId: string;
+  clubId: string;
+  currentDate: string;
   defaultFormation?: string;
   clubName?: string;
 }
@@ -75,7 +78,14 @@ function HubCard({ title, subtitle, action, onClick, children }: {
   );
 }
 
-export function SquadTab({ players, defaultFormation = "4-3-3", clubName = "Club" }: SquadTabProps) {
+export function SquadTab({
+  players,
+  saveId,
+  clubId,
+  currentDate,
+  defaultFormation = "4-3-3",
+  clubName = "Club",
+}: SquadTabProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const [section, setSection] = useState<SquadSection>("hub");
   const [teamSheets, setTeamSheets] = useState<(TeamSheetData | null)[]>(() => Array(5).fill(null));
@@ -128,7 +138,15 @@ export function SquadTab({ players, defaultFormation = "4-3-3", clubName = "Club
           ← {t.backToSquad ?? "Back to Squad"}
         </button>
 
-        {section === "squad_hub" && <SquadHubView players={players} />}
+        {section === "squad_hub" && (
+          <SquadHubView
+            players={players}
+            saveId={saveId}
+            clubId={clubId}
+            clubName={clubName}
+            currentDate={currentDate}
+          />
+        )}
 
         {section === "team_management" && (
           <TeamManagementView

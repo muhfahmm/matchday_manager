@@ -38,7 +38,7 @@ export function FinancialTable({
           </tr>
         </thead>
         <tbody>
-          {players.map((p, idx) => {
+          {players.map((p) => {
             const isSelected = selectedPlayerId === p.id;
             const shirtNo = p.id.split("-")[1] ?? "—";
             const marketVal = Math.max(
@@ -46,7 +46,9 @@ export function FinancialTable({
               (p.ovr - 65) * 3.2 + (p.pot - p.ovr) * 2.5
             ).toFixed(1);
             const override = contractOverrides[p.id];
-            const contractYears = override ? override.years : (idx % 4) + 2;
+            const contractYears = override
+              ? `${override.years}y`
+              : t.transferExpiryNotTracked ?? "Not tracked";
             const currentWage = override ? override.wage : p.wage;
             const isTransferListed = Boolean(transferListedIds[p.id]);
             const isLoanListed = Boolean(loanListedIds[p.id]);
@@ -90,7 +92,7 @@ export function FinancialTable({
                   {formatWage(currentWage)}
                 </td>
                 <td className="tabular py-2.5 text-right text-ink-muted">
-                  {contractYears}y 0m
+                  {contractYears}
                 </td>
               </tr>
             );
