@@ -127,11 +127,15 @@ declare global {
           uecl: boolean;
         }[]
       >;
-      getPlayersByClub: (clubId: string) => Promise<unknown[]>;
+      getPlayersByClub: (
+        clubId: string,
+        careerStartDate?: string
+      ) => Promise<unknown[]>;
       searchPlayers: (filters: {
         query: string;
         clubId?: string;
         excludeClubId: string;
+        careerStartDate?: string;
         position?: string;
         role?: string;
         nationality?: string;

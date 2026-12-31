@@ -7,14 +7,20 @@ import tailwindcss from "@tailwindcss/vite";
 const require = createRequire(import.meta.url);
 
 function localPlayerSearchApi(): Plugin {
+  let contractSchemaReady: Promise<void> | undefined;
   return {
     name: "local-player-search-api",
     configureServer(server) {
-      const { searchPlayers: searchDatabasePlayers } = require(
+      const {
+        searchPlayers: searchDatabasePlayers,
+        ensurePlayerContractColumns,
+      } = require(
         "../electron/db.cjs"
       ) as {
+        ensurePlayerContractColumns: () => Promise<void>;
         searchPlayers: (filters: {
           query: string;
+          careerStartDate?: string;
           clubId?: string;
           excludeClubId: string;
           position?: string;
@@ -70,6 +76,15 @@ function localPlayerSearchApi(): Plugin {
 
           try {
             const filters = JSON.parse(body);
+            if (!contractSchemaReady) {
+              contractSchemaReady = ensurePlayerContractColumns().catch(
+                (cause: unknown) => {
+                  contractSchemaReady = undefined;
+                  throw cause;
+                }
+              );
+            }
+            await contractSchemaReady;
             const rows = await searchDatabasePlayers(filters);
             response.end(JSON.stringify(rows));
           } catch (cause) {

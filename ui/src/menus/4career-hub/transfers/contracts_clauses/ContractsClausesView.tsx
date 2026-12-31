@@ -1,16 +1,23 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
 import type { TeamOption } from "../../../2team-picker/TeamPickerScreen";
 import type { PlayerRow } from "../../home/HomeTab";
-import type {
-  ContractRecord,
-  ContractTerms,
-  TransferNegotiation,
+import { ContractSourceBadge } from "../ContractSourceBadge";
+import {
+  formatContractRemainingDuration,
+  getContractRemainingDuration,
+} from "../transferPlayerUtils";
+import {
+  isContractDueForRenewal,
+  type ContractRecord,
+  type ContractTerms,
+  type TransferNegotiation,
 } from "../transferStore";
 
 interface ContractsClausesViewProps {
   team: TeamOption;
   players: PlayerRow[];
+  currentDate: string;
   negotiations: TransferNegotiation[];
   contractOverrides: Record<string, ContractRecord>;
   onSaveTerms: (negotiationId: string, terms: ContractTerms) => boolean;
@@ -170,6 +177,7 @@ function ContractNegotiationCard({
 export function ContractsClausesView({
   team,
   players,
+  currentDate,
   negotiations,
   contractOverrides,
   onSaveTerms,
@@ -180,45 +188,70 @@ export function ContractsClausesView({
   const pendingContracts = negotiations.filter(
     (negotiation) => negotiation.status === "contract_pending"
   );
-  const [selectedPlayerId, setSelectedPlayerId] = useState(
-    players[0]?.id ?? ""
+  const renewalPlayers = useMemo(
+    () =>
+      players.filter((player) => {
+        const contract = contractOverrides[player.id];
+        const expiresAt =
+          contract?.contractSource === "renewed"
+            ? contract.expiresAt
+            : player.contract_expires_at ?? contract?.expiresAt;
+        return (
+          (!contract?.loanUntil || contract.loanUntil <= currentDate) &&
+          isContractDueForRenewal(expiresAt, currentDate)
+        );
+      }),
+    [contractOverrides, currentDate, players]
   );
+  const [selectedPlayerId, setSelectedPlayerId] = useState("");
   const selectedPlayer =
-    players.find((player) => player.id === selectedPlayerId) ?? players[0];
-  const [weeklyWage, setWeeklyWage] = useState(selectedPlayer?.wage ?? 0);
-  const [years, setYears] = useState(
-    selectedPlayer
-      ? contractOverrides[selectedPlayer.id]?.years ?? 2
-      : 2
-  );
-  const [releaseClause, setReleaseClause] = useState<number | null>(
-    selectedPlayer
-      ? contractOverrides[selectedPlayer.id]?.releaseClause ?? null
-      : null
-  );
-  const [sellOnPercent, setSellOnPercent] = useState(
-    selectedPlayer
-      ? contractOverrides[selectedPlayer.id]?.sellOnPercent ?? 0
-      : 0
-  );
-  const [appearanceBonus, setAppearanceBonus] = useState(
-    selectedPlayer
-      ? contractOverrides[selectedPlayer.id]?.appearanceBonus ?? 0
-      : 0
-  );
+    renewalPlayers.find((player) => player.id === selectedPlayerId) ??
+    renewalPlayers[0];
+  const [weeklyWage, setWeeklyWage] = useState(0);
+  const [years, setYears] = useState(2);
+  const [releaseClause, setReleaseClause] = useState<number | null>(null);
+  const [sellOnPercent, setSellOnPercent] = useState(0);
+  const [appearanceBonus, setAppearanceBonus] = useState(0);
+
+  useEffect(() => {
+    if (renewalPlayers.some((player) => player.id === selectedPlayerId)) return;
+    setSelectedPlayerId(renewalPlayers[0]?.id ?? "");
+  }, [renewalPlayers, selectedPlayerId]);
 
   useEffect(() => {
     if (!selectedPlayer) return;
     const saved = contractOverrides[selectedPlayer.id];
-    setWeeklyWage(saved?.weeklyWage ?? selectedPlayer.wage);
+    setWeeklyWage(
+      saved?.weeklyWage ??
+        selectedPlayer.weekly_wage_eur ??
+        selectedPlayer.wage
+    );
     setYears(saved?.years ?? 2);
-    setReleaseClause(saved?.releaseClause ?? null);
-    setSellOnPercent(saved?.sellOnPercent ?? 0);
-    setAppearanceBonus(saved?.appearanceBonus ?? 0);
+    setReleaseClause(
+      saved ? saved.releaseClause : selectedPlayer.release_clause_eur ?? null
+    );
+    setSellOnPercent(
+      saved?.sellOnPercent ?? selectedPlayer.sell_on_pct ?? 0
+    );
+    setAppearanceBonus(
+      saved?.appearanceBonus ?? selectedPlayer.appearance_bonus_eur ?? 0
+    );
   }, [selectedPlayerId, selectedPlayer, contractOverrides]);
 
   const fieldClass =
     "rounded-menu border border-hairline bg-elevated px-2.5 py-2 text-xs text-ink";
+  const selectedContract = selectedPlayer
+    ? contractOverrides[selectedPlayer.id]
+    : undefined;
+  const selectedExpiry =
+    selectedContract?.contractSource === "renewed"
+      ? selectedContract.expiresAt
+      : selectedPlayer?.contract_expires_at ?? selectedContract?.expiresAt;
+  const selectedSource =
+    selectedContract?.contractSource ??
+    selectedPlayer?.contract_source;
+  const remaining = getContractRemainingDuration(selectedExpiry, currentDate);
+  const remainingLabel = formatContractRemainingDuration(remaining, t);
   return (
     <section className="rounded-menu border border-hairline bg-surface p-5">
       <h2 className="mb-4 border-b border-hairline pb-3 text-sm font-bold text-accent-bright">
@@ -257,109 +290,153 @@ export function ContractsClausesView({
         <h3 className="mb-3 text-sm font-bold text-ink">
           {t.transferRenewContract ?? "Renew a squad contract"}
         </h3>
-        {players.length === 0 || !selectedPlayer ? (
+        {players.length === 0 ? (
           <p className="text-xs text-ink-muted">
             {t.transferNoSquadPlayers ?? "Squad data is not available."}
           </p>
+        ) : !selectedPlayer ? (
+          <p className="text-xs text-ink-muted">
+            {t.transferNoContractsDueRenewal ??
+              "No squad contracts are due for renewal within the next year."}
+          </p>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
-              {t.transferPlayer ?? "Player"}
-              <select
-                value={selectedPlayer.id}
-                onChange={(event) => setSelectedPlayerId(event.target.value)}
-                className={fieldClass}
-              >
-                {players.map((player) => (
-                  <option key={player.id} value={player.id}>
-                    {player.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
-              {t.transferWeeklyWage ?? "Weekly wage (€)"}
-              <input
-                type="number"
-                min="0"
-                value={weeklyWage}
-                onChange={(event) => setWeeklyWage(Number(event.target.value))}
-                className={fieldClass}
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
-              {t.transferContractYears ?? "Contract years"}
-              <input
-                type="number"
-                min="1"
-                max="5"
-                value={years}
-                onChange={(event) => setYears(Number(event.target.value))}
-                className={fieldClass}
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
-              {t.transferReleaseClause ?? "Release clause (€)"}
-              <input
-                type="number"
-                min="0"
-                value={releaseClause ?? ""}
-                onChange={(event) =>
-                  setReleaseClause(
-                    event.target.value === "" ? null : Number(event.target.value)
+          <div>
+            <p className="mb-3 text-xs text-ink-muted">
+              {t.transferContractRenewalHint ??
+                "Only players with one year or less remaining are listed."}
+            </p>
+            <dl className="mb-4 grid gap-3 rounded-menu border border-hairline bg-elevated p-3 text-xs sm:grid-cols-3">
+              <div>
+                <dt className="text-ink-muted">
+                  {t.transferPlayerContractExpiry ?? "Contract expiry"}
+                </dt>
+                <dd className="mt-1 font-semibold text-ink">
+                  {selectedExpiry ?? t.transferExpiryNotTracked ?? "Not tracked"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-ink-muted">
+                  {t.transferContractRemaining ?? "Time remaining"}
+                </dt>
+                <dd className="mt-1 font-semibold text-ink">
+                  {remainingLabel}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-ink-muted">
+                  {t.transferContractSource ?? "Data source"}
+                </dt>
+                <dd className="mt-1">
+                  <ContractSourceBadge
+                    source={selectedSource}
+                    translations={t}
+                  />
+                </dd>
+              </div>
+            </dl>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
+                {t.transferPlayer ?? "Player"}
+                <select
+                  value={selectedPlayer.id}
+                  onChange={(event) => setSelectedPlayerId(event.target.value)}
+                  className={fieldClass}
+                >
+                  {renewalPlayers.map((player) => (
+                    <option key={player.id} value={player.id}>
+                      {player.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
+                {t.transferWeeklyWage ?? "Weekly wage (€)"}
+                <input
+                  type="number"
+                  min="0"
+                  value={weeklyWage}
+                  onChange={(event) =>
+                    setWeeklyWage(Number(event.target.value))
+                  }
+                  className={fieldClass}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
+                {t.transferContractYears ?? "Contract years"}
+                <input
+                  type="number"
+                  min="1"
+                  max="5"
+                  value={years}
+                  onChange={(event) => setYears(Number(event.target.value))}
+                  className={fieldClass}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
+                {t.transferReleaseClause ?? "Release clause (€)"}
+                <input
+                  type="number"
+                  min="0"
+                  value={releaseClause ?? ""}
+                  onChange={(event) =>
+                    setReleaseClause(
+                      event.target.value === ""
+                        ? null
+                        : Number(event.target.value)
+                    )
+                  }
+                  className={fieldClass}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
+                {t.transferSellOnClause ?? "Sell-on clause (%)"}
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  value={sellOnPercent}
+                  onChange={(event) =>
+                    setSellOnPercent(Number(event.target.value))
+                  }
+                  className={fieldClass}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
+                {t.transferAppearanceBonus ?? "Appearance bonus (€)"}
+                <input
+                  type="number"
+                  min="0"
+                  value={appearanceBonus}
+                  onChange={(event) =>
+                    setAppearanceBonus(Number(event.target.value))
+                  }
+                  className={fieldClass}
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() =>
+                  onRenew(
+                    {
+                      player: selectedPlayer,
+                      clubId: team.id,
+                      clubName: team.club_name,
+                    },
+                    {
+                      weeklyWage,
+                      years,
+                      releaseClause,
+                      sellOnPercent,
+                      appearanceBonus,
+                      loanMonths: 0,
+                    }
                   )
                 }
-                className={fieldClass}
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
-              {t.transferSellOnClause ?? "Sell-on clause (%)"}
-              <input
-                type="number"
-                min="0"
-                max="100"
-                value={sellOnPercent}
-                onChange={(event) =>
-                  setSellOnPercent(Number(event.target.value))
-                }
-                className={fieldClass}
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
-              {t.transferAppearanceBonus ?? "Appearance bonus (€)"}
-              <input
-                type="number"
-                min="0"
-                value={appearanceBonus}
-                onChange={(event) =>
-                  setAppearanceBonus(Number(event.target.value))
-                }
-                className={fieldClass}
-              />
-            </label>
-            <button
-              type="button"
-              onClick={() =>
-                onRenew(
-                  {
-                    player: selectedPlayer,
-                    clubId: team.id,
-                    clubName: team.club_name,
-                  },
-                  {
-                    weeklyWage,
-                    years,
-                    releaseClause,
-                    sellOnPercent,
-                    appearanceBonus,
-                    loanMonths: 0,
-                  }
-                )
-              }
-              className="self-end rounded-menu bg-accent px-3 py-2 text-xs font-bold text-canvas hover:bg-accent-bright"
-            >
-              {t.transferSaveRenewal ?? "Save renewal"}
-            </button>
+                className="self-end rounded-menu bg-accent px-3 py-2 text-xs font-bold text-canvas hover:bg-accent-bright"
+              >
+                {t.transferSaveRenewal ?? "Save renewal"}
+              </button>
+            </div>
           </div>
         )}
       </div>

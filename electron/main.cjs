@@ -128,8 +128,8 @@ function registerDatabaseHandlers() {
   );
   ipcMain.handle("db:getTeams", () => getTeams());
   ipcMain.handle("db:getContinentalTeams", () => getContinentalTeams());
-  ipcMain.handle("db:getPlayersByClub", (_event, clubId) =>
-    getPlayersByClub(clubId)
+  ipcMain.handle("db:getPlayersByClub", (_event, clubId, careerStartDate) =>
+    getPlayersByClub(clubId, careerStartDate)
   );
   ipcMain.handle("db:searchPlayers", (_event, filters) =>
     searchPlayers(filters)

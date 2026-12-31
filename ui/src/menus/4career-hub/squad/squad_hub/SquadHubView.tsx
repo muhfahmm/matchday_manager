@@ -12,6 +12,7 @@ import { ShirtNumberModal } from "./menu/1oriview_menu/ShirtNumberModal";
 import { SquadRoleModal } from "./menu/1oriview_menu/SquadRoleModal";
 import { PlayerInteractionModal } from "./menu/1oriview_menu/PlayerInteractionModal";
 import {
+  getContractExpiryDate,
   renewPlayerContract,
   setListedPlayer,
   useTransferCareerStore,
@@ -55,12 +56,29 @@ export function SquadTab({
       .filter((item) => item.clubId === clubId && item.loanListed)
       .map((item) => [item.player.id, true])
   );
+  const signedPlayerIds = new Set(
+    transferCareerStore.store.history
+      .filter(
+        (record) => record.status === "completed" && record.toClubId === clubId
+      )
+      .map((record) => record.playerId)
+  );
   const contractOverrides = Object.fromEntries(
     Object.values(transferCareerStore.store.contracts)
-      .filter((contract) => contract.clubId === clubId)
+      .filter(
+        (contract) =>
+          contract.clubId === clubId && signedPlayerIds.has(contract.playerId)
+      )
       .map((contract) => [
         contract.playerId,
-        { years: contract.years, wage: contract.weeklyWage },
+        {
+          years: contract.years,
+          wage: contract.weeklyWage,
+          expiresAt:
+            contract.expiresAt ??
+            getContractExpiryDate(contract.updatedAt, contract.years),
+          contractSource: "renewed" as const,
+        },
       ])
   );
   const [releaseAlertPlayer, setReleaseAlertPlayer] = useState<PlayerRow | null>(null);
@@ -313,6 +331,20 @@ export function SquadTab({
             <ContractExtensionMenu
               player={extendContractPlayer}
               initialYears={contractOverrides[extendContractPlayer.id]?.years ?? 2}
+              currentWage={
+                contractOverrides[extendContractPlayer.id]?.wage ??
+                extendContractPlayer.weekly_wage_eur ??
+                extendContractPlayer.wage
+              }
+              currentDate={currentDate}
+              contractExpiresAt={
+                contractOverrides[extendContractPlayer.id]?.expiresAt ??
+                extendContractPlayer.contract_expires_at
+              }
+              contractSource={
+                contractOverrides[extendContractPlayer.id]?.contractSource ??
+                extendContractPlayer.contract_source
+              }
               formatWage={formatWage}
               onBack={() => setExtendContractPlayer(null)}
               onSave={(playerId, years, wage) => {
@@ -344,6 +376,7 @@ export function SquadTab({
               transferListedIds={transferListedIds}
               loanListedIds={loanListedIds}
               contractOverrides={contractOverrides}
+              currentDate={currentDate}
               onSelect={setSelectedPlayerId}
               onContextMenu={(e, p) =>
                 setContextMenu({ x: e.clientX, y: e.clientY, player: p, mode: "financial" })

@@ -1,6 +1,13 @@
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const test = require("node:test");
-const { searchPlayers, seedPlayers } = require("./db.cjs");
+const {
+  ensurePlayerContractColumns,
+  getPlayersByClub,
+  searchPlayers,
+  seedPlayers,
+} = require("./db.cjs");
 
 test("seeds bundled players idempotently without overwriting existing rows", async () => {
   const statements = [];
@@ -34,6 +41,164 @@ test("seeds bundled players idempotently without overwriting existing rows", asy
       /ON DUPLICATE KEY UPDATE id = id$/i.test(statement)
     )
   );
+  assert.ok(
+    inserts.every((statement) =>
+      /wage, contract_expires_at, contract_source, contract_years, weekly_wage_eur, release_clause_eur, sell_on_pct, appearance_bonus_eur, source_url, verified_at/i.test(
+        statement
+      )
+    )
+  );
+});
+
+test("writes three-year contract values into each SQL player seed row", () => {
+  const files = [
+    path.join(__dirname, "../databases/root.sql"),
+    path.join(__dirname, "../databases/player/eropa/inggris/1epl/epl.sql"),
+    path.join(
+      __dirname,
+      "../databases/player/eropa/inggris/2championship/championship.sql"
+    ),
+  ];
+  for (const file of files) {
+    const source = fs.readFileSync(file, "utf8");
+    const inserts = Array.from(
+      source.matchAll(
+        /INSERT INTO tb_players \(([^)]*)\) VALUES([\s\S]*?);/gi
+      )
+    );
+    assert.ok(inserts.length > 0, `${path.basename(file)} has player inserts`);
+    for (const [, columns, values] of inserts) {
+      assert.match(columns, /contract_expires_at.*contract_source.*contract_years.*weekly_wage_eur/);
+      const rowCount = (values.match(/^\s*\(/gm) ?? []).length;
+      const rowsWithContractValues = (
+        values.match(
+          /,\s*NULL,\s*NULL,\s*3,\s*\d+,\s*NULL,\s*NULL,\s*NULL,\s*NULL,\s*NULL\s*\)/g
+        ) ?? []
+      ).length;
+      assert.ok(rowCount > 0, `${path.basename(file)} has seed rows`);
+      assert.equal(rowsWithContractValues, rowCount, `${path.basename(file)} rows are explicit`);
+    }
+    assert.doesNotMatch(
+      source,
+      /UPDATE tb_players\s+SET\s+contract_years\s*=\s*3/i
+    );
+  }
+});
+
+test("moves legacy contract values onto tb_players and drops the extra table", async () => {
+  const statements = [];
+  const databasePool = {
+    async query(statement) {
+      statements.push(statement);
+      if (/INFORMATION_SCHEMA\.COLUMNS/.test(statement)) {
+        return [[{ COLUMN_NAME: "id" }, { COLUMN_NAME: "wage" }]];
+      }
+      if (/INFORMATION_SCHEMA\.TABLES/.test(statement)) {
+        return [[{ TABLE_NAME: "player_contracts" }]];
+      }
+      return [[]];
+    },
+  };
+
+  await ensurePlayerContractColumns(databasePool);
+
+  assert.ok(
+    statements.some((statement) =>
+      /ALTER TABLE tb_players ADD COLUMN contract_years TINYINT UNSIGNED NOT NULL DEFAULT 3/i.test(statement)
+    )
+  );
+  assert.ok(
+    statements.some((statement) =>
+      /UPDATE tb_players AS player\s+LEFT JOIN player_contracts AS contract/i.test(statement)
+    )
+  );
+  assert.ok(
+    statements.some((statement) =>
+      /^DROP TABLE player_contracts$/i.test(statement)
+    )
+  );
+  assert.equal(
+    statements.some((statement) =>
+      /UPDATE tb_players\s+SET\s+contract_years = 3/i.test(statement)
+    ),
+    false
+  );
+  assert.ok(statements.some((statement) => /DROP TABLE IF EXISTS seed_meta/i.test(statement)));
+});
+
+test("clears the legacy assumed source and makes contract source nullable", async () => {
+  const statements = [];
+  const columns = [
+    "id",
+    "contract_expires_at",
+    "contract_source",
+    "contract_years",
+    "weekly_wage_eur",
+    "release_clause_eur",
+    "sell_on_pct",
+    "appearance_bonus_eur",
+    "source_url",
+    "verified_at",
+  ].map((COLUMN_NAME) => ({
+    COLUMN_NAME,
+    COLUMN_TYPE:
+      COLUMN_NAME === "contract_source"
+        ? "enum('transfermarkt_2026_27','assumed','renewed')"
+        : "varchar(32)",
+    IS_NULLABLE: COLUMN_NAME === "contract_source" ? "NO" : "YES",
+  }));
+  const databasePool = {
+    async query(statement) {
+      statements.push(statement);
+      if (/INFORMATION_SCHEMA\.COLUMNS/.test(statement)) return [columns];
+      if (/INFORMATION_SCHEMA\.TABLES/.test(statement)) return [[]];
+      return [[]];
+    },
+  };
+
+  await ensurePlayerContractColumns(databasePool);
+
+  assert.ok(
+    statements.some((statement) =>
+      /UPDATE tb_players SET contract_source = NULL WHERE contract_source = 'assumed'/i.test(
+        statement
+      )
+    )
+  );
+  assert.ok(
+    statements.some((statement) =>
+      /MODIFY COLUMN contract_source ENUM\('transfermarkt_2026_27', 'renewed'\) NULL DEFAULT NULL/i.test(
+        statement
+      )
+    )
+  );
+});
+
+test("loads club contract data using the career-start fallback", async () => {
+  const calls = [];
+  const databasePool = {
+    async query(statement, parameters) {
+      calls.push({ statement, parameters });
+      return [[{ id: "player-1", contract_source: null }]];
+    },
+  };
+
+  const rows = await getPlayersByClub(
+    "club-a",
+    "2026-07-01",
+    databasePool
+  );
+
+  assert.equal(rows[0].contract_source, null);
+  assert.match(calls[0].statement, /DATE_ADD\(\?, INTERVAL p\.contract_years YEAR\)/);
+  assert.match(calls[0].statement, /p\.contract_source/);
+  assert.doesNotMatch(calls[0].statement, /assumed/);
+  assert.doesNotMatch(calls[0].statement, /player_contracts/);
+  assert.deepEqual(calls[0].parameters, ["2026-07-01", "club-a"]);
+  await assert.rejects(
+    getPlayersByClub("club-a", "2026-02-30", databasePool),
+    /Career start date is invalid/
+  );
 });
 
 test("searches the database globally when no club is selected", async () => {
@@ -58,9 +223,11 @@ test("searches the database globally when no club is selected", async () => {
 
   assert.equal(rows[0].id, "player-1");
   assert.match(calls[0].statement, /FROM tb_players p\s+LEFT JOIN tb_league l/);
+  assert.doesNotMatch(calls[0].statement, /player_contracts/);
   assert.doesNotMatch(calls[0].statement, /p\.club_id = \?/);
   assert.match(calls[0].statement, /p\.club_id <> \?/);
   assert.deepEqual(calls[0].parameters, [
+    null,
     "Ada",
     "Ada",
     "career-club",
@@ -89,6 +256,7 @@ test("search filters can be constrained to a selected club and reject empty sear
   assert.match(calls[0].statement, /p\.club_id = \?/);
   assert.match(calls[0].statement, /p\.club_id <> \?/);
   assert.deepEqual(calls[0].parameters, [
+    null,
     "Ada",
     "Ada",
     "club-a",
@@ -134,6 +302,7 @@ test("searches by player role, nationality, region, age, and OVR ranges", async 
   assert.match(calls[0].statement, /p\.ovr >= \?/);
   assert.match(calls[0].statement, /p\.ovr <= \?/);
   assert.deepEqual(calls[0].parameters, [
+    null,
     "Ada",
     "Ada",
     "career-club",
@@ -189,7 +358,22 @@ test("player search pages results with a parameterized offset", async () => {
 
   assert.match(calls[0].statement, /ORDER BY p\.ovr DESC, p\.name ASC, p\.id ASC/);
   assert.match(calls[0].statement, /LIMIT 500 OFFSET \?/);
-  assert.deepEqual(calls[0].parameters, ["a", "a", 200]);
+  assert.deepEqual(calls[0].parameters, [null, "a", "a", 200]);
+  await searchPlayers(
+    {
+      query: "a",
+      careerStartDate: "2026-07-01",
+    },
+    databasePool
+  );
+  assert.deepEqual(calls[1].parameters, ["2026-07-01", "a", "a", 0]);
+  await assert.rejects(
+    searchPlayers(
+      { query: "a", careerStartDate: "2026-02-30" },
+      databasePool
+    ),
+    /invalid values/
+  );
   await assert.rejects(
     searchPlayers({ query: "a", offset: -1 }, databasePool),
     /invalid values/

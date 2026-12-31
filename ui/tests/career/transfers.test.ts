@@ -9,9 +9,11 @@ import {
   createEmptyTransferStore,
   createNegotiation,
   expireTransferNegotiations,
+  getContractExpiryDate,
   getContractKey,
   getTransferStoreKey,
   getTransferWindow,
+  isContractDueForRenewal,
   loadTransferStore,
   proceedToContract,
   renewPlayerContract,
@@ -20,6 +22,7 @@ import {
 } from "../../src/menus/4career-hub/transfers/transferStore.ts";
 import {
   estimateTransferFee,
+  getContractRemainingDuration,
   parseTransferPlayer,
 } from "../../src/menus/4career-hub/transfers/transferPlayerUtils.ts";
 
@@ -56,11 +59,97 @@ test("player search parses database rows and skips invalid players", () => {
     ...player,
     id: 12,
     nationality: undefined,
+    contract_expires_at: "2027-06-30",
+    contract_source: "transfermarkt_2026_27",
+    weekly_wage_eur: "25000",
+    release_clause_eur: "80000000",
+    sell_on_pct: "10.5",
+    appearance_bonus_eur: "5000",
   });
   assert.equal(parsed?.id, "12");
   assert.equal(parsed?.nationality, "");
+  assert.equal(parsed?.contract_expires_at, "2027-06-30");
+  assert.equal(parsed?.contract_source, "transfermarkt_2026_27");
+  assert.equal(parsed?.weekly_wage_eur, 25_000);
+  assert.equal(parsed?.release_clause_eur, 80_000_000);
+  assert.equal(parsed?.sell_on_pct, 10.5);
+  assert.equal(parsed?.appearance_bonus_eur, 5_000);
   assert.equal(estimateTransferFee(player), 44_500_000);
   assert.equal(parseTransferPlayer({ id: "missing-name" }), null);
+});
+
+test("contract renewal dates are read from player data instead of synthetic defaults", () => {
+  const store = createEmptyTransferStore();
+  const databasePlayer = {
+    ...player,
+    contract_expires_at: "2028-07-01",
+    contract_source: undefined,
+  };
+  assert.equal(Object.keys(store.contracts).length, 0);
+  assert.equal(getContractExpiryDate("2026-07-01", 2), "2028-07-01");
+  assert.equal(
+    isContractDueForRenewal(databasePlayer.contract_expires_at, "2027-07-01"),
+    true
+  );
+  assert.equal(
+    isContractDueForRenewal(databasePlayer.contract_expires_at, "2027-06-30"),
+    false
+  );
+  assert.equal(
+    isContractDueForRenewal(databasePlayer.contract_expires_at, "2028-07-01"),
+    false
+  );
+
+  const staleLocalContract = createEmptyTransferStore();
+  staleLocalContract.contracts[getContractKey(player.id, userClub.id)] = {
+    ...contractTerms,
+    contractId: "legacy-contract",
+    playerId: player.id,
+    clubId: userClub.id,
+    clubName: userClub.club_name,
+    updatedAt: "2026-07-01",
+    expiresAt: "2028-07-01",
+  };
+  assert.equal(
+    applyTransferRoster(
+      [player],
+      userClub.id,
+      "2026-07-01",
+      staleLocalContract
+    )[0]?.wage,
+    player.wage
+  );
+});
+
+test("contract duration is calculated from the active game date", () => {
+  assert.deepEqual(
+    getContractRemainingDuration("2027-07-01", "2026-07-01"),
+    { years: 1, months: 0, days: 0, expired: false }
+  );
+  assert.deepEqual(
+    getContractRemainingDuration("2027-06-30", "2026-07-01"),
+    { years: 0, months: 11, days: 29, expired: false }
+  );
+  assert.deepEqual(
+    getContractRemainingDuration("2026-06-30", "2026-07-01"),
+    { years: 0, months: 0, days: 0, expired: true }
+  );
+  assert.equal(getContractRemainingDuration(null, "2026-07-01"), null);
+});
+
+test("contract countdown decreases day by day and across seasons", () => {
+  assert.deepEqual(
+    getContractRemainingDuration("2029-07-01", "2026-07-01"),
+    { years: 3, months: 0, days: 0, expired: false }
+  );
+  assert.deepEqual(
+    getContractRemainingDuration("2029-07-01", "2026-07-02"),
+    { years: 2, months: 11, days: 29, expired: false }
+  );
+  assert.deepEqual(
+    getContractRemainingDuration("2029-07-01", "2027-07-01"),
+    { years: 2, months: 0, days: 0, expired: false }
+  );
 });
 
 function createOutgoingOffer(kind: "permanent" | "loan" = "permanent") {
@@ -118,6 +207,14 @@ test("transfer windows are validated and negotiate through contract to roster co
   assert.equal(record.status, "completed");
   assert.equal(record.playerId, player.id);
   assert.equal(record.contractId, pending.negotiations[0]?.contractId);
+  assert.equal(
+    completed.contracts[getContractKey(player.id, userClub.id)]?.expiresAt,
+    "2029-07-20"
+  );
+  assert.equal(
+    completed.contracts[getContractKey(player.id, userClub.id)]?.contractSource,
+    "renewed"
+  );
   assert.equal(record.fromClubId, rivalClub.id);
   assert.equal(record.toClubId, userClub.id);
   assert.equal(completed.negotiations.length, 0);
@@ -221,6 +318,7 @@ test("contract renewals are tied to the club and update the career roster", () =
   );
   const key = getContractKey(player.id, userClub.id);
   assert.equal(renewed.contracts[key]?.playerId, player.id);
+  assert.equal(renewed.contracts[key]?.expiresAt, "2029-07-10");
   assert.equal(renewed.history[0]?.contractId, renewed.contracts[key]?.contractId);
   assert.equal(
     applyTransferRoster([player], userClub.id, "2026-07-10", renewed)[0]?.wage,

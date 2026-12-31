@@ -207,6 +207,125 @@ async function seedPlayers(
   }
 }
 
+function isValidContractDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const timestamp = Date.parse(`${value}T00:00:00Z`);
+  return (
+    Number.isFinite(timestamp) &&
+    new Date(timestamp).toISOString().slice(0, 10) === value
+  );
+}
+
+async function ensurePlayerContractColumns(databasePool = pool) {
+  const [columnRows] = await databasePool.query(
+    `SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'tb_players'`
+  );
+  const existingColumns = new Set(columnRows.map((row) => row.COLUMN_NAME));
+  const columns = [
+    ["contract_expires_at", "contract_expires_at DATE DEFAULT NULL"],
+    [
+      "contract_source",
+      "contract_source ENUM('transfermarkt_2026_27', 'renewed') NULL DEFAULT NULL",
+    ],
+    ["contract_years", "contract_years TINYINT UNSIGNED NOT NULL DEFAULT 3"],
+    ["weekly_wage_eur", "weekly_wage_eur BIGINT DEFAULT NULL"],
+    ["release_clause_eur", "release_clause_eur BIGINT DEFAULT NULL"],
+    ["sell_on_pct", "sell_on_pct DECIMAL(5,2) DEFAULT NULL"],
+    ["appearance_bonus_eur", "appearance_bonus_eur BIGINT DEFAULT NULL"],
+    ["source_url", "source_url VARCHAR(512) DEFAULT NULL"],
+    ["verified_at", "verified_at DATE DEFAULT NULL"],
+  ];
+  for (const [name, definition] of columns) {
+    if (existingColumns.has(name)) continue;
+    try {
+      await databasePool.query(`ALTER TABLE tb_players ADD COLUMN ${definition}`);
+    } catch (error) {
+      console.error(`Could not add ${name} to tb_players.`, error);
+      throw new Error(`Could not add player contract column ${name}.`);
+    }
+  }
+
+  const contractSourceColumn = columnRows.find(
+    (row) => row.COLUMN_NAME === "contract_source"
+  );
+  if (contractSourceColumn) {
+    const sourceType = String(contractSourceColumn.COLUMN_TYPE ?? "").toLowerCase();
+    const hasLegacyAssumedValue = sourceType.includes("assumed");
+    const needsNullableSource =
+      hasLegacyAssumedValue || contractSourceColumn.IS_NULLABLE === "NO";
+    if (needsNullableSource) {
+      try {
+        if (hasLegacyAssumedValue) {
+          await databasePool.query(
+            "ALTER TABLE tb_players MODIFY COLUMN contract_source ENUM('transfermarkt_2026_27', 'assumed', 'renewed') NULL DEFAULT NULL"
+          );
+          await databasePool.query(
+            "UPDATE tb_players SET contract_source = NULL WHERE contract_source = 'assumed'"
+          );
+        }
+        await databasePool.query(
+          "ALTER TABLE tb_players MODIFY COLUMN contract_source ENUM('transfermarkt_2026_27', 'renewed') NULL DEFAULT NULL"
+        );
+      } catch (error) {
+        console.error("Could not remove the legacy contract source value.", error);
+        throw new Error("Could not migrate player contract sources.");
+      }
+    }
+  }
+
+  const [legacyTables] = await databasePool.query(
+    `SELECT TABLE_NAME
+     FROM INFORMATION_SCHEMA.TABLES
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'player_contracts'`
+  );
+  if (legacyTables.length > 0) {
+    try {
+      await databasePool.query(
+        `UPDATE tb_players AS player
+         LEFT JOIN player_contracts AS contract
+           ON contract.player_id = player.id
+         SET player.contract_source = COALESCE(
+               player.contract_source,
+               CASE
+                 WHEN contract.contract_source IN ('transfermarkt_2026_27', 'renewed')
+                   THEN contract.contract_source
+                 ELSE NULL
+               END
+             ),
+             player.contract_expires_at =
+               COALESCE(player.contract_expires_at, contract.contract_expires_at),
+             player.weekly_wage_eur =
+               COALESCE(player.weekly_wage_eur, contract.weekly_wage_eur, player.wage),
+             player.release_clause_eur =
+               COALESCE(player.release_clause_eur, contract.release_clause_eur),
+             player.sell_on_pct =
+               COALESCE(player.sell_on_pct, contract.sell_on_pct),
+             player.appearance_bonus_eur =
+               COALESCE(player.appearance_bonus_eur, contract.appearance_bonus_eur),
+             player.source_url =
+               COALESCE(player.source_url, contract.source_url),
+             player.verified_at =
+               COALESCE(player.verified_at, contract.verified_at)`
+      );
+      await databasePool.query("DROP TABLE player_contracts");
+    } catch (error) {
+      console.error("Could not migrate existing player contract data.", error);
+      throw new Error("Could not migrate the old player_contracts table.");
+    }
+  }
+
+  try {
+    await databasePool.query("DROP TABLE IF EXISTS seed_meta");
+  } catch (error) {
+    console.error("Could not remove obsolete contract seed metadata.", error);
+    throw new Error("Could not remove obsolete contract seed metadata.");
+  }
+}
+
 async function getTeams() {
   const [rows] = await pool.query(
     "SELECT * FROM tb_league ORDER BY ovr DESC"
@@ -233,12 +352,52 @@ function normalizeCompetitionFlags(row) {
   };
 }
 
-async function getPlayersByClub(clubId) {
-  const [rows] = await pool.query(
-    "SELECT id, club_id, name, nationality, nationality_iso, primary_position AS position, primary_position, secondary_position, tertiary_position, age, ovr, pot, wage FROM tb_players WHERE club_id = ? ORDER BY ovr DESC",
-    [clubId]
+function normalizePlayerMoneyFields(rows) {
+  const fields = [
+    "wage",
+    "contract_years",
+    "weekly_wage_eur",
+    "release_clause_eur",
+    "sell_on_pct",
+    "appearance_bonus_eur",
+  ];
+  return rows.map((row) => {
+    const normalized = { ...row };
+    for (const field of fields) {
+      if (normalized[field] === null || normalized[field] === undefined) {
+        continue;
+      }
+      const value = Number(normalized[field]);
+      if (!Number.isFinite(value)) {
+        throw new Error(`Player contract field ${field} is not numeric.`);
+      }
+      normalized[field] = value;
+    }
+    return normalized;
+  });
+}
+
+async function getPlayersByClub(clubId, careerStartDate, databasePool = pool) {
+  if (careerStartDate !== undefined && !isValidContractDate(careerStartDate)) {
+    throw new Error("Career start date is invalid.");
+  }
+  const [rows] = await databasePool.query(
+    `SELECT p.id, p.club_id, p.name, p.nationality, p.nationality_iso,
+            p.primary_position AS position, p.primary_position,
+            p.secondary_position, p.tertiary_position, p.age, p.ovr, p.pot, p.wage,
+            DATE_FORMAT(
+              COALESCE(p.contract_expires_at, DATE_ADD(?, INTERVAL p.contract_years YEAR)),
+              '%Y-%m-%d'
+            ) AS contract_expires_at,
+            p.contract_source,
+            p.contract_years, COALESCE(p.weekly_wage_eur, p.wage) AS weekly_wage_eur,
+            p.release_clause_eur, p.sell_on_pct, p.appearance_bonus_eur
+     FROM tb_players p
+     WHERE p.club_id = ?
+     ORDER BY p.ovr DESC`,
+    [careerStartDate ?? null, clubId]
   );
-  return rows;
+  return normalizePlayerMoneyFields(rows);
 }
 
 const PLAYER_SEARCH_PAGE_SIZE = 500;
@@ -262,6 +421,8 @@ async function searchPlayers(filters, databasePool = pool) {
   const country = filters.country === undefined ? "" : filters.country;
   const league = filters.league === undefined ? "" : filters.league;
   const offset = filters.offset === undefined ? 0 : filters.offset;
+  const careerStartDate =
+    filters.careerStartDate === undefined ? null : filters.careerStartDate;
   const minimumAge =
     filters.minimumAge === undefined || filters.minimumAge === null
       ? null
@@ -292,6 +453,7 @@ async function searchPlayers(filters, databasePool = pool) {
     country.length > 64 ||
     typeof league !== "string" ||
     league.length > 100 ||
+    (careerStartDate !== null && !isValidContractDate(careerStartDate)) ||
     (!Number.isSafeInteger(offset) || offset < 0) ||
     (minimumAge !== null &&
       (!Number.isInteger(minimumAge) || minimumAge < 15 || minimumAge > 100)) ||
@@ -419,15 +581,22 @@ async function searchPlayers(filters, databasePool = pool) {
     `SELECT p.id, p.club_id, l.club_name, l.country, l.league,
             p.name, p.nationality, p.nationality_iso,
             p.primary_position AS position, p.primary_position, p.secondary_position,
-            p.tertiary_position, p.age, p.ovr, p.pot, p.wage
+            p.tertiary_position, p.age, p.ovr, p.pot, p.wage,
+            DATE_FORMAT(
+              COALESCE(p.contract_expires_at, DATE_ADD(?, INTERVAL p.contract_years YEAR)),
+              '%Y-%m-%d'
+            ) AS contract_expires_at,
+            p.contract_source,
+            p.contract_years, COALESCE(p.weekly_wage_eur, p.wage) AS weekly_wage_eur,
+            p.release_clause_eur, p.sell_on_pct, p.appearance_bonus_eur
      FROM tb_players p
      LEFT JOIN tb_league l ON l.id = p.club_id
      WHERE ${conditions.join(" AND ")}
      ORDER BY p.ovr DESC, p.name ASC, p.id ASC
      LIMIT ${PLAYER_SEARCH_PAGE_SIZE} OFFSET ?`,
-    [...parameters, offset]
+    [careerStartDate, ...parameters, offset]
   );
-  return rows;
+  return normalizePlayerMoneyFields(rows);
 }
 
 async function updateTeamImage(clubId, field, imageData) {
@@ -453,12 +622,14 @@ module.exports = {
   getContinentalTeams,
   getPlayersByClub,
   searchPlayers,
+  ensurePlayerContractColumns,
   updateTeamImage,
   seedLeagueTeams,
   seedPlayers,
   ensurePromotionRelegationSchema: async () => {
     await seedLeagueTeams();
     await seedPlayers();
+    await ensurePlayerContractColumns(pool);
     await ensurePromotionRelegationSchema(pool);
     await seedContinentalCompetitionFlags(pool);
   },

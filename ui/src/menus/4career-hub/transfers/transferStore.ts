@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import type { TeamOption } from "../../2team-picker/TeamPickerScreen";
-import type { PlayerRow } from "../home/HomeTab";
+import type {
+  PlayerContractSource,
+  PlayerRow,
+} from "../home/HomeTab";
 
 export const TRANSFER_STORE_UPDATED_EVENT = "matchday-transfer-store-updated";
 export const OBJECTIVES_TRANSFER_UPDATED_EVENT =
@@ -82,7 +85,9 @@ export interface ContractRecord extends ContractTerms {
   clubId: string;
   clubName: string;
   updatedAt: string;
+  expiresAt?: string;
   loanUntil?: string;
+  contractSource?: PlayerContractSource;
 }
 
 export interface TransferNotification {
@@ -465,6 +470,44 @@ function addMonths(date: string, months: number): string {
   return `${result.getUTCFullYear()}-${String(result.getUTCMonth() + 1).padStart(2, "0")}-${String(result.getUTCDate()).padStart(2, "0")}`;
 }
 
+function isValidIsoDate(date: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const timestamp = Date.parse(`${date}T00:00:00Z`);
+  return (
+    Number.isFinite(timestamp) &&
+    new Date(timestamp).toISOString().slice(0, 10) === date
+  );
+}
+
+export function getContractExpiryDate(startDate: string, years: number): string {
+  if (
+    !isValidIsoDate(startDate) ||
+    !Number.isInteger(years) ||
+    years < 1 ||
+    years > 5
+  ) {
+    throw new Error("Contract start date or duration is invalid.");
+  }
+  return addMonths(startDate, years * 12);
+}
+
+export function isContractDueForRenewal(
+  expiresAt: string | undefined,
+  currentDate: string
+): boolean {
+  if (
+    !expiresAt ||
+    !isValidIsoDate(expiresAt) ||
+    !isValidIsoDate(currentDate)
+  ) {
+    return false;
+  }
+  return (
+    expiresAt > currentDate &&
+    expiresAt <= getContractExpiryDate(currentDate, 1)
+  );
+}
+
 export function completeNegotiation(
   store: TransferCareerStore,
   negotiationId: string,
@@ -530,7 +573,9 @@ export function completeNegotiation(
     clubId: negotiation.toClubId,
     clubName: negotiation.toClubName,
     updatedAt: date,
+    expiresAt: getContractExpiryDate(date, negotiation.terms.years),
     loanUntil,
+    contractSource: "renewed" as const,
   };
   const next: TransferCareerStore = {
     ...store,
@@ -693,6 +738,8 @@ export function renewPlayerContract(
         clubId: entry.clubId,
         clubName: entry.clubName,
         updatedAt: date,
+        expiresAt: getContractExpiryDate(date, terms.years),
+        contractSource: "renewed" as const,
       },
     },
     history: [record, ...store.history],
@@ -727,19 +774,44 @@ export function applyTransferRoster(
       roster.set(record.player.id, {
         ...record.player,
         wage: record.terms.weeklyWage,
+        weekly_wage_eur: record.terms.weeklyWage,
+        contract_expires_at: getContractExpiryDate(
+          record.date,
+          record.terms.years
+        ),
+        contract_source: "renewed",
       });
     }
   }
 
+  const completedContractPlayerIds = new Set(
+    store.history
+      .filter(
+        (record) =>
+          record.status === "completed" && record.toClubId === clubId
+      )
+      .map((record) => record.playerId)
+  );
   for (const contract of Object.values(store.contracts)) {
     if (
       contract.clubId !== clubId ||
+      !completedContractPlayerIds.has(contract.playerId) ||
       (contract.loanUntil && currentDate >= contract.loanUntil)
     ) {
       continue;
     }
     const player = roster.get(contract.playerId);
-    if (player) roster.set(contract.playerId, { ...player, wage: contract.weeklyWage });
+    if (player) {
+      roster.set(contract.playerId, {
+        ...player,
+        wage: contract.weeklyWage,
+        weekly_wage_eur: contract.weeklyWage,
+        contract_expires_at:
+          contract.expiresAt ??
+          getContractExpiryDate(contract.updatedAt, contract.years),
+        contract_source: "renewed",
+      });
+    }
   }
   return Array.from(roster.values()).sort(
     (first, second) =>

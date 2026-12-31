@@ -14,6 +14,7 @@ import {
   createNegotiation,
   closeNegotiation,
   getTransferWindow,
+  getContractExpiryDate,
   proceedToContract,
   renewPlayerContract,
   saveNegotiationTerms,
@@ -38,6 +39,7 @@ interface TransfersTabProps {
   clubs: TeamOption[];
   players: PlayerRow[];
   currentDate: string;
+  careerStartDate: string;
 }
 
 export function TransfersTab({
@@ -46,6 +48,7 @@ export function TransfersTab({
   clubs,
   players,
   currentDate,
+  careerStartDate,
 }: TransfersTabProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const [section, setSection] = useState<TransferSection>("hub");
@@ -57,13 +60,35 @@ export function TransfersTab({
     ...clubs.filter((club) => club.id !== team.id),
   ];
   const currentContracts = useMemo(
-    () =>
-      Object.fromEntries(
+    () => {
+      const signedPlayerIds = new Set(
+        store.history
+          .filter(
+            (record) =>
+              record.status === "completed" && record.toClubId === team.id
+          )
+          .map((record) => record.playerId)
+      );
+      return Object.fromEntries(
         Object.values(store.contracts)
-          .filter((contract) => contract.clubId === team.id)
-          .map((contract) => [contract.playerId, contract])
-      ),
-    [store.contracts, team.id]
+          .filter(
+            (contract) =>
+              contract.clubId === team.id &&
+              signedPlayerIds.has(contract.playerId)
+          )
+          .map((contract) => [
+            contract.playerId,
+            {
+              ...contract,
+              expiresAt:
+                contract.expiresAt ??
+                getContractExpiryDate(contract.updatedAt, contract.years),
+              contractSource: "renewed" as const,
+            },
+          ])
+      );
+    },
+    [store.contracts, store.history, team.id]
   );
   const run = (
     mutation: (current: typeof store) => typeof store,
@@ -163,6 +188,8 @@ export function TransfersTab({
             team={team}
             clubs={availableClubs}
             listItems={store.lists}
+            careerStartDate={careerStartDate}
+            currentDate={currentDate}
             onShortlist={(entry, listed) =>
               listPlayer(entry, "shortlist", listed)
             }
@@ -172,6 +199,7 @@ export function TransfersTab({
           <ContractsClausesView
             team={team}
             players={players}
+            currentDate={currentDate}
             negotiations={store.negotiations}
             contractOverrides={currentContracts}
             onSaveTerms={(id, terms) =>

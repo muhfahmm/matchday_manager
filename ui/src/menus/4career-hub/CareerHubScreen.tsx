@@ -2232,13 +2232,13 @@ export function CareerHubScreen({
       const error = new Error("Player data API is unavailable.");
       setPlayersError(error.message);
       setPlayersLoading(false);
-      console.error("Could not load career squad wages.", error);
+      console.error("Could not load career squad contract data.", error);
       return () => {
         active = false;
       };
     }
 
-    getPlayersByClub(careerTeam.id)
+    getPlayersByClub(careerTeam.id, startDate || "2026-07-01")
       .then((rows) => {
         if (active) setDatabasePlayers(rows as PlayerRow[]);
       })
@@ -2247,7 +2247,7 @@ export function CareerHubScreen({
         const message =
           error instanceof Error ? error.message : "Unknown player data error.";
         setPlayersError(message);
-        console.error("Could not load career squad wages.", error);
+        console.error("Could not load career squad contract data.", error);
       })
       .finally(() => {
         if (active) setPlayersLoading(false);
@@ -2255,7 +2255,7 @@ export function CareerHubScreen({
     return () => {
       active = false;
     };
-  }, [careerTeam.id]);
+  }, [careerTeam.id, startDate]);
 
   useEffect(() => {
     if (playersLoading || players.length === 0) return;
@@ -2568,6 +2568,7 @@ export function CareerHubScreen({
               clubs={allLeagueTeams}
               players={players}
               currentDate={currentDate}
+              careerStartDate={startDate || "2026-07-01"}
             />
           )}
           {activeTab === "office" && (

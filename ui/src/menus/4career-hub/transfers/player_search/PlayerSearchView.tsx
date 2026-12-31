@@ -14,6 +14,7 @@ type PlayerSearchResult = PlayerSearchDetail;
 
 interface PlayerSearchFilters {
   query: string;
+  careerStartDate: string;
   clubId?: string;
   excludeClubId: string;
   position?: string;
@@ -41,6 +42,8 @@ interface PlayerSearchViewProps {
   team: TeamOption;
   clubs: TeamOption[];
   listItems: TransferListItem[];
+  careerStartDate: string;
+  currentDate: string;
   onShortlist: (
     entry: { player: PlayerRow; clubId: string; clubName: string },
     listed: boolean
@@ -202,6 +205,8 @@ export function PlayerSearchView({
   team,
   clubs,
   listItems,
+  careerStartDate,
+  currentDate,
   onShortlist,
 }: PlayerSearchViewProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
@@ -343,6 +348,7 @@ export function PlayerSearchView({
     try {
       const filters: PlayerSearchFilters = {
         query: search.trim(),
+        careerStartDate,
         ...(selectedClub ? { clubId: selectedClub.id } : {}),
         excludeClubId: team.id,
         ...(position ? { position } : {}),
@@ -441,6 +447,7 @@ export function PlayerSearchView({
       >
         <PlayerSearchDetailView
           result={viewingPlayer}
+          currentDate={currentDate}
           onBack={() => setViewingPlayer(null)}
         />
       </section>

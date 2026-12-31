@@ -7,6 +7,10 @@ import {
 } from "../office/fixtures/fixturesData";
 import { getLeagueStandings, getTeamForm } from "../office/standings/standingsData";
 
+export type PlayerContractSource =
+  | "transfermarkt_2026_27"
+  | "renewed";
+
 export interface PlayerRow {
   id: string;
   name: string;
@@ -20,6 +24,13 @@ export interface PlayerRow {
   ovr: number;
   pot: number;
   wage: number;
+  contract_expires_at?: string | null;
+  contract_source?: PlayerContractSource;
+  contract_years?: number;
+  weekly_wage_eur?: number | null;
+  release_clause_eur?: number | null;
+  sell_on_pct?: number | null;
+  appearance_bonus_eur?: number | null;
 }
 
 interface HomeTabProps {

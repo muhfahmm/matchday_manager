@@ -34,6 +34,15 @@
   --menu-radius: 10px;
 }
 
+button:not(:disabled):not([aria-disabled="true"]) {
+  cursor: pointer;
+}
+
+button:disabled,
+button[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
 .team-picker-scroll {
   overscroll-behavior: contain;
   scrollbar-color: #394557 transparent;

@@ -1,9 +1,13 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
 import type { PlayerRow } from "../../home/HomeTab";
+import { ContractSourceBadge } from "../ContractSourceBadge";
 import {
   estimateTransferFee,
+  formatContractRemainingDuration,
   formatTransferCurrency,
+  getContractRemainingDuration,
 } from "../transferPlayerUtils";
 
 export interface PlayerSearchDetail {
@@ -18,11 +22,13 @@ type DetailTab = "profile" | "attributes" | "stats" | "contract";
 
 interface PlayerSearchDetailViewProps {
   result: PlayerSearchDetail;
+  currentDate: string;
   onBack: () => void;
 }
 
 export function PlayerSearchDetailView({
   result,
+  currentDate,
   onBack,
 }: PlayerSearchDetailViewProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
@@ -42,8 +48,13 @@ export function PlayerSearchDetailView({
     { id: "stats", label: t.transferPlayerStatsTab ?? "Stats" },
     { id: "contract", label: t.transferPlayerContractTab ?? "Contract" },
   ];
+  const expiry = result.player.contract_expires_at;
+  const remaining = getContractRemainingDuration(expiry, currentDate);
+  const source = result.player.contract_source;
+  const remainingLabel = formatContractRemainingDuration(remaining, t);
+  const unavailable = t.transferExpiryNotTracked ?? "Not tracked";
 
-  const detailValue = (label: string, value: string | number) => (
+  const detailValue = (label: string, value: ReactNode) => (
     <div className="rounded-menu border border-hairline bg-elevated p-3">
       <dt className="text-[11px] text-ink-muted">{label}</dt>
       <dd className="mt-1 break-words text-sm font-semibold text-ink">
@@ -166,7 +177,9 @@ export function PlayerSearchDetailView({
             <div className="grid gap-3 sm:grid-cols-2">
               {detailValue(
                 t.transferWeeklyWage ?? "Weekly wage (€)",
-                formatTransferCurrency(result.player.wage)
+                formatTransferCurrency(
+                  result.player.weekly_wage_eur ?? result.player.wage
+                )
               )}
               {detailValue(
                 t.transferPlayerEstimatedFee ?? "Estimated transfer fee",
@@ -174,12 +187,41 @@ export function PlayerSearchDetailView({
               )}
               {detailValue(
                 t.transferPlayerContractExpiry ?? "Contract expiry",
-                t.transferExpiryNotTracked ?? "Not tracked"
+                expiry ?? unavailable
+              )}
+              {detailValue(
+                t.transferContractRemaining ?? "Time remaining",
+                remainingLabel
+              )}
+              {detailValue(
+                t.transferContractSource ?? "Data source",
+                <ContractSourceBadge source={source} translations={t} />
+              )}
+              {detailValue(
+                t.transferReleaseClause ?? "Release clause (€)",
+                result.player.release_clause_eur === null ||
+                  result.player.release_clause_eur === undefined
+                  ? unavailable
+                  : formatTransferCurrency(result.player.release_clause_eur)
+              )}
+              {detailValue(
+                t.transferSellOnClause ?? "Sell-on clause (%)",
+                result.player.sell_on_pct === null ||
+                  result.player.sell_on_pct === undefined
+                  ? unavailable
+                  : `${result.player.sell_on_pct}%`
+              )}
+              {detailValue(
+                t.transferAppearanceBonus ?? "Appearance bonus (€)",
+                result.player.appearance_bonus_eur === null ||
+                  result.player.appearance_bonus_eur === undefined
+                  ? unavailable
+                  : formatTransferCurrency(result.player.appearance_bonus_eur)
               )}
             </div>
             <p className="rounded-menu border border-hairline bg-surface p-3 text-xs text-ink-muted">
               {t.transferPlayerContractUnavailable ??
-                "Contract length, clauses, and expiry are not provided by the player database."}
+                "Some contract terms may not be available in the player database."}
             </p>
           </div>
         )}
