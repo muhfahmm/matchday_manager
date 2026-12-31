@@ -1,5 +1,5 @@
 -- ============================================================
--- Matchday Manager - Players Table
+-- Matchday Manager - EPL Players Table
 -- ============================================================
 
 SET NAMES utf8mb4;
@@ -48,12 +48,11 @@ INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary
 ('ars-36', 'eng-epl-ars', 'Martín Zubimendi', 'Spain', 'ESP', 'CDM', 'CM', NULL, 27, 85, 87, 170000),
 ('ars-39', 'eng-epl-ars', 'Bruno Guimarães', 'Brazil', 'BRA', 'CM', 'CDM', NULL, 28, 87, 88, 210000),
 ('ars-41', 'eng-epl-ars', 'Declan Rice', 'England', 'ENG', 'CDM', 'CM', 'CB', 27, 88, 90, 250000),
-('ars-49', 'eng-epl-ars', 'Myles Lewis-Skelly', 'England', 'ENG', 'LB', 'CM', 'CDM', 20, 79, 88, 65000);
+('ars-49', 'eng-epl-ars', 'Myles Lewis-Skelly', 'England', 'ENG', 'LB', 'CM', 'CDM', 20, 79, 88, 65000),
 
 -- ============================================================
 -- Seed Data: Aston Villa (eng-epl-avl)
 -- ============================================================
-INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary_position, secondary_position, tertiary_position, age, ovr, pot, wage) VALUES
 ('avl-01', 'eng-epl-avl', 'Zion Suzuki', 'Japan', 'JPN', 'GK', NULL, NULL, 24, 79, 85, 65000),
 ('avl-02', 'eng-epl-avl', 'Matty Cash', 'Poland', 'POL', 'CB', 'LCB', 'RCB', 29, 80, 81, 95000),
 ('avl-03', 'eng-epl-avl', 'Victor Lindelöf', 'Sweden', 'SWE', 'LB', 'LWB', NULL, 32, 79, 79, 100000),
@@ -82,12 +81,11 @@ INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary
 ('avl-44', 'eng-epl-avl', 'Johan Manzambi', 'Switzerland', 'SUI', 'CM', 'CAM', 'LM', 20, 73, 83, 28000),
 ('avl-47', 'eng-epl-avl', 'Alysson', 'Brazil', 'BRA', 'ST', 'LW', 'RW', 20, 74, 84, 32000),
 ('avl-48', 'eng-epl-avl', 'Modou Kéba Cissé', 'Senegal', 'SEN', 'CB', 'RB', NULL, 20, 72, 82, 22000),
-('avl-53', 'eng-epl-avl', 'George Hemmings', 'England', 'ENG', 'CM', 'CDM', NULL, 19, 70, 80, 18000);
+('avl-53', 'eng-epl-avl', 'George Hemmings', 'England', 'ENG', 'CM', 'CDM', NULL, 19, 70, 80, 18000),
 
 -- ============================================================
 -- Seed Data: Bournemouth (eng-epl-bou)
 -- ============================================================
-INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary_position, secondary_position, tertiary_position, age, ovr, pot, wage) VALUES
 ('bou-01', 'eng-epl-bou', 'Đorđe Petrović', 'Serbia', 'SRB', 'GK', NULL, NULL, 26, 80, 84, 75000),
 ('bou-02', 'eng-epl-bou', 'Julián Araujo', 'Mexico', 'MEX', 'LB', 'LWB', NULL, 25, 76, 81, 50000),
 ('bou-03', 'eng-epl-bou', 'Adrien Truffert', 'France', 'FRA', 'RB', 'RWB', NULL, 24, 79, 83, 70000),
@@ -115,12 +113,11 @@ INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary
 ('bou-29', 'eng-epl-bou', 'Daniel Jebbison', 'Canada', 'CAN', 'ST', NULL, NULL, 23, 73, 80, 32000),
 ('bou-30', 'eng-epl-bou', 'Álvaro Rodríguez', 'Uruguay', 'URU', 'LW', 'RW', NULL, 22, 74, 82, 38000),
 ('bou-37', 'eng-epl-bou', 'Rayan', 'Brazil', 'BRA', 'ST', 'LW', 'RW', 20, 75, 85, 40000),
-('bou-44', 'eng-epl-bou', 'Veljko Milosavljević', 'Serbia', 'SRB', 'LB', 'LWB', NULL, 19, 72, 82, 24000);
+('bou-44', 'eng-epl-bou', 'Veljko Milosavljević', 'Serbia', 'SRB', 'LB', 'LWB', NULL, 19, 72, 82, 24000),
 
 -- ============================================================
 -- Seed Data: Brentford (eng-epl-bre)
 -- ============================================================
-INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary_position, secondary_position, tertiary_position, age, ovr, pot, wage) VALUES
 ('bre-01', 'eng-epl-bre', 'Caoimhín Kelleher', 'Republic of Ireland', 'IRL', 'GK', NULL, NULL, 27, 81, 84, 85000),
 ('bre-02', 'eng-epl-bre', 'Aaron Hickey', 'Scotland', 'SCO', 'CB', 'LCB', 'RCB', 23, 78, 81, 65000),
 ('bre-03', 'eng-epl-bre', 'Rico Henry', 'Jamaica', 'JAM', 'LB', 'LWB', NULL, 29, 78, 79, 70000),
@@ -149,12 +146,11 @@ INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary
 ('bre-39', 'eng-epl-bre', 'Gustavo Nunes', 'Brazil', 'BRA', 'ST', 'LW', 'RW', 20, 74, 83, 35000),
 ('bre-44', 'eng-epl-bre', 'Jannik Schuster', 'Austria', 'AUT', 'CB', 'RB', NULL, 20, 71, 80, 22000),
 ('bre-47', 'eng-epl-bre', 'Kaye Furo', 'Belgium', 'BEL', 'LW', 'RW', NULL, 19, 70, 80, 18000),
-('bre-48', 'eng-epl-bre', 'Benjamin Fredrick', 'Nigeria', 'NGA', 'CB', 'RB', NULL, 21, 71, 79, 20000);
+('bre-48', 'eng-epl-bre', 'Benjamin Fredrick', 'Nigeria', 'NGA', 'CB', 'RB', NULL, 21, 71, 79, 20000),
 
 -- ============================================================
 -- Seed Data: Brighton & Hove Albion (eng-epl-bha)
 -- ============================================================
-INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary_position, secondary_position, tertiary_position, age, ovr, pot, wage) VALUES
 ('bha-01', 'eng-epl-bha', 'Bart Verbruggen', 'Netherlands', 'NED', 'GK', NULL, NULL, 24, 81, 86, 85000),
 ('bha-03', 'eng-epl-bha', 'Jaouen Hadjam', 'Algeria', 'ALG', 'LB', 'LWB', NULL, 23, 76, 81, 48000),
 ('bha-04', 'eng-epl-bha', 'Pascal Struijk', 'Netherlands', 'NED', 'CB', 'LCB', 'RCB', 27, 79, 81, 75000),
@@ -184,12 +180,11 @@ INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary
 ('bha-36', 'eng-epl-bha', 'Zadok Yohanna', 'Nigeria', 'NGA', 'CDM', 'CM', NULL, 20, 71, 80, 22000),
 ('bha-38', 'eng-epl-bha', 'Tom McGill', 'Canada', 'CAN', 'GK', NULL, NULL, 26, 70, 74, 20000),
 ('bha-39', 'eng-epl-bha', 'Femi Azeez', 'Nigeria', 'NGA', 'CM', 'CDM', NULL, 25, 74, 77, 38000),
-('bha-44', 'eng-epl-bha', 'Luka Vušković', 'Croatia', 'CRO', 'CB', 'LCB', 'RCB', 19, 76, 87, 45000);
+('bha-44', 'eng-epl-bha', 'Luka Vušković', 'Croatia', 'CRO', 'CB', 'LCB', 'RCB', 19, 76, 87, 45000),
 
 -- ============================================================
 -- Seed Data: Chelsea (eng-epl-che)
 -- ============================================================
-INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary_position, secondary_position, tertiary_position, age, ovr, pot, wage) VALUES
 ('che-01', 'eng-epl-che', 'Emiliano Martínez', 'Argentina', 'ARG', 'GK', NULL, NULL, 34, 86, 86, 170000),
 ('che-02', 'eng-epl-che', 'Marco Palestra', 'Italy', 'ITA', 'CB', 'RB', NULL, 21, 76, 84, 50000),
 ('che-03', 'eng-epl-che', 'Wesley Fofana', 'France', 'FRA', 'CB', 'LCB', 'RCB', 25, 82, 86, 150000),
@@ -219,12 +214,11 @@ INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary
 ('che-39', 'eng-epl-che', 'Mike Penders', 'Belgium', 'BEL', 'GK', NULL, NULL, 21, 75, 85, 40000),
 ('che-41', 'eng-epl-che', 'Estêvão', 'Brazil', 'BRA', 'LW', 'RW', NULL, 19, 80, 90, 95000),
 ('che-44', 'eng-epl-che', 'Gabriel Slonina', 'United States', 'USA', 'GK', NULL, NULL, 22, 74, 82, 35000),
-('che-45', 'eng-epl-che', 'Roméo Lavia', 'Belgium', 'BEL', 'CAM', 'CM', NULL, 22, 80, 87, 110000);
+('che-45', 'eng-epl-che', 'Roméo Lavia', 'Belgium', 'BEL', 'CAM', 'CM', NULL, 22, 80, 87, 110000),
 
 -- ============================================================
 -- Seed Data: Coventry City (eng-epl-cov)
 -- ============================================================
-INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary_position, secondary_position, tertiary_position, age, ovr, pot, wage) VALUES
 ('cov-02', 'eng-epl-cov', 'Ethan Pinnock', 'Jamaica', 'JAM', 'CB', 'LCB', 'RCB', 33, 76, 76, 55000),
 ('cov-03', 'eng-epl-cov', 'Jay Dasilva', 'Wales', 'WAL', 'CB', 'LCB', 'RCB', 28, 73, 74, 35000),
 ('cov-04', 'eng-epl-cov', 'Bobby Thomas', 'England', 'ENG', 'RB', 'RWB', NULL, 25, 75, 79, 42000),
@@ -253,12 +247,11 @@ INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary
 ('cov-30', 'eng-epl-cov', 'Stephen Mfuni', 'England', 'ENG', 'CB', 'RB', NULL, 18, 69, 80, 16000),
 ('cov-38', 'eng-epl-cov', 'Gustavo Hamer', 'Netherlands', 'NED', 'CM', 'CAM', 'LM', 29, 78, 78, 68000),
 ('cov-49', 'eng-epl-cov', 'Sidiki Cherif', 'Guinea', 'GUI', 'RW', 'ST', NULL, 19, 71, 80, 20000),
-('cov-99', 'eng-epl-cov', 'Yann Gboho', 'France', 'FRA', 'RW', 'ST', NULL, 25, 75, 79, 45000);
+('cov-99', 'eng-epl-cov', 'Yann Gboho', 'France', 'FRA', 'RW', 'ST', NULL, 25, 75, 79, 45000),
 
 -- ============================================================
 -- Seed Data: Crystal Palace (eng-epl-cry)
 -- ============================================================
-INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary_position, secondary_position, tertiary_position, age, ovr, pot, wage) VALUES
 ('cry-01', 'eng-epl-cry', 'Dean Henderson', 'England', 'ENG', 'GK', NULL, NULL, 22, 82, 85, 97000),
 ('cry-03', 'eng-epl-cry', 'Tyrick Mitchell', 'England', 'ENG', 'LB', 'LWB', NULL, 31, 80, 81, 81000),
 ('cry-04', 'eng-epl-cry', 'Chadi Riad', 'England', 'ENG', 'RB', 'RWB', NULL, 19, 76, 79, 49000),
@@ -286,12 +279,11 @@ INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary
 ('cry-30', 'eng-epl-cry', 'Óscar Mingueza', 'England', 'ENG', 'CB', 'LCB', 'RCB', 31, 74, 75, 33000),
 ('cry-31', 'eng-epl-cry', 'Remi Matthews', 'England', 'ENG', 'GK', NULL, NULL, 23, 82, 85, 97000),
 ('cry-33', 'eng-epl-cry', 'Ben Chilwell', 'England', 'ENG', 'LB', 'LWB', NULL, 31, 79, 80, 73000),
-('cry-44', 'eng-epl-cry', 'Walter Benítez', 'England', 'ENG', 'GK', NULL, NULL, 21, 82, 85, 97000);
+('cry-44', 'eng-epl-cry', 'Walter Benítez', 'England', 'ENG', 'GK', NULL, NULL, 21, 82, 85, 97000),
 
 -- ============================================================
 -- Seed Data: Everton (eng-epl-eve)
 -- ============================================================
-INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary_position, secondary_position, tertiary_position, age, ovr, pot, wage) VALUES
 ('eve-01', 'eng-epl-eve', 'Jordan Pickford', 'England', 'ENG', 'GK', NULL, NULL, 30, 75, 76, 41000),
 ('eve-02', 'eng-epl-eve', 'Ainsley Maitland-Niles', 'England', 'ENG', 'RB', 'RWB', NULL, 33, 80, 81, 81000),
 ('eve-04', 'eng-epl-eve', 'Jarrad Branthwaite', 'England', 'ENG', 'LB', 'LWB', NULL, 33, 82, 83, 97000),
@@ -312,12 +304,11 @@ INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary
 ('eve-31', 'eng-epl-eve', 'Tom King', 'England', 'ENG', 'GK', NULL, NULL, 24, 82, 83, 97000),
 ('eve-34', 'eng-epl-eve', 'Merlin Röhl', 'England', 'ENG', 'CM', 'CDM', NULL, 23, 77, 80, 57000),
 ('eve-37', 'eng-epl-eve', 'James Garner', 'England', 'ENG', 'CAM', 'CM', NULL, 32, 74, 75, 33000),
-('eve-45', 'eng-epl-eve', 'Harrison Armstrong', 'England', 'ENG', 'CM', 'CDM', NULL, 23, 78, 81, 65000);
+('eve-45', 'eng-epl-eve', 'Harrison Armstrong', 'England', 'ENG', 'CM', 'CDM', NULL, 23, 78, 81, 65000),
 
 -- ============================================================
 -- Seed Data: Fulham (eng-epl-ful)
 -- ============================================================
-INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary_position, secondary_position, tertiary_position, age, ovr, pot, wage) VALUES
 ('ful-01', 'eng-epl-ful', 'Bernd Leno', 'England', 'ENG', 'GK', NULL, NULL, 21, 78, 81, 65000),
 ('ful-02', 'eng-epl-ful', 'Kenny Tete', 'England', 'ENG', 'CB', 'RB', NULL, 21, 76, 79, 49000),
 ('ful-03', 'eng-epl-ful', 'Calvin Bassey', 'England', 'ENG', 'CB', 'RB', NULL, 31, 75, 76, 41000),
@@ -344,12 +335,11 @@ INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary
 ('ful-32', 'eng-epl-ful', 'Emile Smith Rowe', 'England', 'ENG', 'CDM', 'CM', NULL, 26, 79, 80, 73000),
 ('ful-33', 'eng-epl-ful', 'Antonee Robinson', 'England', 'ENG', 'CB', 'LCB', 'RCB', 31, 77, 78, 57000),
 ('ful-36', 'eng-epl-ful', 'Alex Borto', 'England', 'ENG', 'GK', NULL, NULL, 23, 80, 83, 81000),
-('ful-44', 'eng-epl-ful', 'Luc de Fougerolles', 'England', 'ENG', 'CB', 'RB', NULL, 25, 74, 75, 33000);
+('ful-44', 'eng-epl-ful', 'Luc de Fougerolles', 'England', 'ENG', 'CB', 'RB', NULL, 25, 74, 75, 33000),
 
 -- ============================================================
 -- Seed Data: Hull City (eng-epl-hul)
 -- ============================================================
-INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary_position, secondary_position, tertiary_position, age, ovr, pot, wage) VALUES
 ('hul-01', 'eng-epl-hul', 'Jack Butland', 'England', 'ENG', 'GK', NULL, NULL, 30, 76, 77, 49000),
 ('hul-02', 'eng-epl-hul', 'Lewie Coyle', 'England', 'ENG', 'CB', 'RB', NULL, 27, 76, 77, 49000),
 ('hul-03', 'eng-epl-hul', 'Ryan Giles', 'England', 'ENG', 'CB', 'LCB', 'RCB', 33, 80, 81, 81000),
@@ -383,12 +373,11 @@ INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary
 ('hul-42', 'eng-epl-hul', 'Tim Iroegbunam', 'England', 'ENG', 'CM', 'CAM', 'LM', 27, 76, 77, 49000),
 ('hul-47', 'eng-epl-hul', 'Robinio Vaz', 'England', 'ENG', 'LW', 'RW', NULL, 30, 78, 79, 65000),
 ('hul-50', 'eng-epl-hul', 'Mohamed-Ali Cho', 'England', 'ENG', 'RW', 'ST', NULL, 19, 82, 85, 97000),
-('hul-99', 'eng-epl-hul', 'Ilyas Ansah', 'England', 'ENG', 'ST', NULL, NULL, 23, 82, 85, 97000);
+('hul-99', 'eng-epl-hul', 'Ilyas Ansah', 'England', 'ENG', 'ST', NULL, NULL, 23, 82, 85, 97000),
 
 -- ============================================================
 -- Seed Data: Ipswich Town (eng-epl-ips)
 -- ============================================================
-INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary_position, secondary_position, tertiary_position, age, ovr, pot, wage) VALUES
 ('ips-01', 'eng-epl-ips', 'Alex Palmer', 'England', 'ENG', 'GK', NULL, NULL, 32, 79, 80, 73000),
 ('ips-02', 'eng-epl-ips', 'Darnell Furlong', 'England', 'ENG', 'CB', 'RB', NULL, 32, 75, 76, 41000),
 ('ips-03', 'eng-epl-ips', 'Leif Davis', 'England', 'ENG', 'LB', 'LWB', NULL, 33, 78, 79, 65000),
@@ -416,12 +405,11 @@ INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary
 ('ips-37', 'eng-epl-ips', 'Kjell Scherpen', 'England', 'ENG', 'GK', NULL, NULL, 26, 78, 79, 65000),
 ('ips-38', 'eng-epl-ips', 'Daizen Maeda', 'England', 'ENG', 'ST', 'LW', 'RW', 27, 79, 80, 73000),
 ('ips-42', 'eng-epl-ips', 'Abdoul Ouattara', 'England', 'ENG', 'CB', 'LCB', 'RCB', 19, 80, 83, 81000),
-('ips-47', 'eng-epl-ips', 'Jack Clarke', 'England', 'ENG', 'RW', 'ST', NULL, 31, 81, 82, 89000);
+('ips-47', 'eng-epl-ips', 'Jack Clarke', 'England', 'ENG', 'RW', 'ST', NULL, 31, 81, 82, 89000),
 
 -- ============================================================
 -- Seed Data: Leeds United (eng-epl-lee)
 -- ============================================================
-INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary_position, secondary_position, tertiary_position, age, ovr, pot, wage) VALUES
 ('lee-01', 'eng-epl-lee', 'James Trafford', 'England', 'ENG', 'GK', NULL, NULL, 31, 78, 79, 65000),
 ('lee-02', 'eng-epl-lee', 'Jayden Bogle', 'England', 'ENG', 'CB', 'RB', NULL, 26, 82, 83, 97000),
 ('lee-03', 'eng-epl-lee', 'Gabriel Gudmundsson', 'England', 'ENG', 'CB', 'LCB', 'RCB', 23, 81, 84, 89000),
@@ -445,12 +433,11 @@ INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary
 ('lee-26', 'eng-epl-lee', 'Melvin Bard', 'England', 'ENG', 'CB', 'RB', NULL, 22, 81, 84, 89000),
 ('lee-30', 'eng-epl-lee', 'Nico Elvedi', 'England', 'ENG', 'CB', 'RB', NULL, 31, 77, 78, 57000),
 ('lee-44', 'eng-epl-lee', 'Ilia Gruev', 'England', 'ENG', 'CM', 'CAM', 'LM', 20, 79, 82, 73000),
-('lee-99', 'eng-epl-lee', 'Mateo Joseph', 'England', 'ENG', 'LW', 'RW', NULL, 21, 79, 82, 73000);
+('lee-99', 'eng-epl-lee', 'Mateo Joseph', 'England', 'ENG', 'LW', 'RW', NULL, 21, 79, 82, 73000),
 
 -- ============================================================
 -- Seed Data: Liverpool (eng-epl-liv)
 -- ============================================================
-INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary_position, secondary_position, tertiary_position, age, ovr, pot, wage) VALUES
 ('liv-01', 'eng-epl-liv', 'Alisson Becker', 'Brazil', 'BRA', 'GK', NULL, NULL, 29, 80, 81, 81000),
 ('liv-02', 'eng-epl-liv', 'Joe Gomez', 'England', 'ENG', 'RB', 'RWB', NULL, 23, 79, 82, 73000),
 ('liv-03', 'eng-epl-liv', 'Wataru Endo', 'England', 'ENG', 'CAM', 'CM', NULL, 27, 82, 83, 97000),
@@ -478,12 +465,11 @@ INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary
 ('liv-53', 'eng-epl-liv', 'James McConnell', 'England', 'ENG', 'CM', 'CAM', 'LM', 19, 79, 82, 73000),
 ('liv-56', 'eng-epl-liv', 'Vítězslav Jaroš', 'England', 'ENG', 'GK', NULL, NULL, 33, 74, 75, 33000),
 ('liv-73', 'eng-epl-liv', 'Rio Ngumoha', 'England', 'ENG', 'LW', 'RW', NULL, 26, 80, 81, 81000),
-('liv-95', 'eng-epl-liv', 'Harvey Davies', 'England', 'ENG', 'GK', NULL, NULL, 27, 79, 80, 73000);
+('liv-95', 'eng-epl-liv', 'Harvey Davies', 'England', 'ENG', 'GK', NULL, NULL, 27, 79, 80, 73000),
 
 -- ============================================================
 -- Seed Data: Manchester City (eng-epl-mci)
 -- ============================================================
-INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary_position, secondary_position, tertiary_position, age, ovr, pot, wage) VALUES
 ('mci-01', 'eng-epl-mci', 'Gianluigi Donnarumma', 'Italy', 'ITA', 'GK', NULL, NULL, 25, 75, 76, 41000),
 ('mci-03', 'eng-epl-mci', 'Rúben Dias', 'Portugal', 'POR', 'CB', 'LCB', 'RCB', 24, 75, 76, 41000),
 ('mci-05', 'eng-epl-mci', 'Elliot Anderson', 'England', 'ENG', 'CM', 'CDM', NULL, 32, 78, 79, 65000),
@@ -510,12 +496,11 @@ INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary
 ('mci-59', 'eng-epl-mci', 'Josh Wilson-Esbrand', 'England', 'ENG', 'RB', 'RWB', NULL, 28, 78, 79, 65000),
 ('mci-61', 'eng-epl-mci', 'Kaden Braithwaite', 'England', 'ENG', 'LB', 'LWB', NULL, 33, 81, 82, 89000),
 ('mci-75', 'eng-epl-mci', 'Floyd Samba', 'England', 'ENG', 'CDM', 'CM', NULL, 33, 74, 75, 33000),
-('mci-82', 'eng-epl-mci', 'Rico Lewis', 'England', 'ENG', 'CB', 'LCB', 'RCB', 29, 77, 78, 57000);
+('mci-82', 'eng-epl-mci', 'Rico Lewis', 'England', 'ENG', 'CB', 'LCB', 'RCB', 29, 77, 78, 57000),
 
 -- ============================================================
 -- Seed Data: Manchester United (eng-epl-mun)
 -- ============================================================
-INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary_position, secondary_position, tertiary_position, age, ovr, pot, wage) VALUES
 ('mun-01', 'eng-epl-mun', 'Senne Lammens', 'England', 'ENG', 'GK', NULL, NULL, 26, 78, 79, 65000),
 ('mun-02', 'eng-epl-mun', 'Diogo Dalot', 'Portugal', 'POR', 'CB', 'LCB', 'RCB', 26, 79, 80, 73000),
 ('mun-03', 'eng-epl-mun', 'Noussair Mazraoui', 'Morocco', 'MAR', 'CB', 'LCB', 'RCB', 21, 76, 79, 49000),
@@ -545,12 +530,11 @@ INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary
 ('mun-38', 'eng-epl-mun', 'Jack Fletcher', 'England', 'ENG', 'CM', 'CAM', 'LM', 19, 77, 80, 57000),
 ('mun-39', 'eng-epl-mun', 'Tyler Fletcher', 'England', 'ENG', 'CM', 'CAM', 'LM', 30, 79, 80, 73000),
 ('mun-41', 'eng-epl-mun', 'Harry Amass', 'England', 'ENG', 'CB', 'RB', NULL, 21, 76, 79, 49000),
-('mun-45', 'eng-epl-mun', 'Dermot Mee', 'England', 'ENG', 'GK', NULL, NULL, 26, 78, 79, 65000);
+('mun-45', 'eng-epl-mun', 'Dermot Mee', 'England', 'ENG', 'GK', NULL, NULL, 26, 78, 79, 65000),
 
 -- ============================================================
 -- Seed Data: Newcastle United (eng-epl-new)
 -- ============================================================
-INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary_position, secondary_position, tertiary_position, age, ovr, pot, wage) VALUES
 ('new-01', 'eng-epl-new', 'Nick Pope', 'England', 'ENG', 'GK', NULL, NULL, 31, 79, 80, 73000),
 ('new-02', 'eng-epl-new', 'Tino Livramento', 'England', 'ENG', 'LB', 'LWB', NULL, 28, 77, 78, 57000),
 ('new-03', 'eng-epl-new', 'Lewis Hall', 'England', 'ENG', 'LB', 'LWB', NULL, 24, 76, 77, 49000),
@@ -575,12 +559,11 @@ INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary
 ('new-33', 'eng-epl-new', 'Dan Burn', 'England', 'ENG', 'RB', 'RWB', NULL, 27, 77, 78, 57000),
 ('new-37', 'eng-epl-new', 'Amar Dedić', 'England', 'ENG', 'CB', 'RB', NULL, 24, 79, 80, 73000),
 ('new-41', 'eng-epl-new', 'Jacob Ramsey', 'England', 'ENG', 'CDM', 'CM', NULL, 31, 80, 81, 81000),
-('new-67', 'eng-epl-new', 'Lewis Miley', 'England', 'ENG', 'CM', 'CAM', 'LM', 28, 77, 78, 57000);
+('new-67', 'eng-epl-new', 'Lewis Miley', 'England', 'ENG', 'CM', 'CAM', 'LM', 28, 77, 78, 57000),
 
 -- ============================================================
 -- Seed Data: Nottingham Forest (eng-epl-nfo)
 -- ============================================================
-INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary_position, secondary_position, tertiary_position, age, ovr, pot, wage) VALUES
 ('nfo-02', 'eng-epl-nfo', 'Ousmane Diomande', 'England', 'ENG', 'RB', 'RWB', NULL, 19, 75, 78, 41000),
 ('nfo-03', 'eng-epl-nfo', 'Neco Williams', 'England', 'ENG', 'LB', 'LWB', NULL, 20, 75, 78, 41000),
 ('nfo-05', 'eng-epl-nfo', 'Murillo', 'England', 'ENG', 'CB', 'LCB', 'RCB', 33, 75, 76, 41000),
@@ -604,12 +587,11 @@ INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary
 ('nfo-31', 'eng-epl-nfo', 'Nikola Milenković', 'England', 'ENG', 'CB', 'LCB', 'RCB', 25, 76, 77, 49000),
 ('nfo-33', 'eng-epl-nfo', 'Steven Benda', 'England', 'ENG', 'GK', NULL, NULL, 23, 80, 83, 81000),
 ('nfo-34', 'eng-epl-nfo', 'Ola Aina', 'England', 'ENG', 'LB', 'LWB', NULL, 31, 79, 80, 73000),
-('nfo-37', 'eng-epl-nfo', 'Nicolò Savona', 'England', 'ENG', 'CB', 'LCB', 'RCB', 30, 76, 77, 49000);
+('nfo-37', 'eng-epl-nfo', 'Nicolò Savona', 'England', 'ENG', 'CB', 'LCB', 'RCB', 30, 76, 77, 49000),
 
 -- ============================================================
 -- Seed Data: Sunderland (eng-epl-sun)
 -- ============================================================
-INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary_position, secondary_position, tertiary_position, age, ovr, pot, wage) VALUES
 ('sun-04', 'eng-epl-sun', 'Kevin Danso', 'England', 'ENG', 'RB', 'RWB', NULL, 19, 78, 81, 65000),
 ('sun-05', 'eng-epl-sun', 'Daniel Ballard', 'England', 'ENG', 'CB', 'LCB', 'RCB', 26, 78, 79, 65000),
 ('sun-06', 'eng-epl-sun', 'Dayann Methalie', 'England', 'ENG', 'RB', 'RWB', NULL, 24, 82, 83, 97000),
@@ -638,12 +620,11 @@ INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary
 ('sun-39', 'eng-epl-sun', 'Malick Fofana', 'England', 'ENG', 'ST', NULL, NULL, 32, 81, 82, 89000),
 ('sun-42', 'eng-epl-sun', 'Aji Alese', 'England', 'ENG', 'LB', 'LWB', NULL, 19, 78, 81, 65000),
 ('sun-46', 'eng-epl-sun', 'Abdoullah Ba', 'England', 'ENG', 'CM', 'CAM', 'LM', 26, 81, 82, 89000),
-('sun-99', 'eng-epl-sun', 'Juan Riquelme Angulo', 'England', 'ENG', 'ST', 'LW', 'RW', 24, 82, 83, 97000);
+('sun-99', 'eng-epl-sun', 'Juan Riquelme Angulo', 'England', 'ENG', 'ST', 'LW', 'RW', 24, 82, 83, 97000),
 
 -- ============================================================
 -- Seed Data: Tottenham Hotspur (eng-epl-tot)
 -- ============================================================
-INSERT INTO tb_players (id, club_id, name, nationality, nationality_iso, primary_position, secondary_position, tertiary_position, age, ovr, pot, wage) VALUES
 ('tot-03', 'eng-epl-tot', 'Andy Robertson', 'England', 'ENG', 'LB', 'LWB', NULL, 28, 76, 77, 53000),
 ('tot-04', 'eng-epl-tot', 'Tosin Adarabioyo', 'England', 'ENG', 'CB', 'RB', NULL, 29, 77, 78, 61000),
 ('tot-05', 'eng-epl-tot', 'Marcos Senesi', 'England', 'ENG', 'CB', 'LCB', 'RCB', 23, 79, 82, 77000),

@@ -21,7 +21,14 @@ test("seeds bundled players idempotently without overwriting existing rows", asy
   const inserts = statements.filter((statement) =>
     /^INSERT INTO tb_players\b/i.test(statement)
   );
-  assert.ok(inserts.length > 0);
+  assert.equal(
+    inserts.filter((statement) => statement.includes("'eng-epl-")).length,
+    1
+  );
+  assert.equal(
+    inserts.filter((statement) => statement.includes("'eng-chp-")).length,
+    1
+  );
   assert.ok(
     inserts.every((statement) =>
       /ON DUPLICATE KEY UPDATE id = id$/i.test(statement)

@@ -161,7 +161,7 @@ async function seedLeagueTeams(
 
 async function seedPlayers(
   databasePool = pool,
-  playerDataDirectory = path.join(__dirname, "../databases/players")
+  playerDataDirectory = path.join(__dirname, "../databases/player")
 ) {
   if (!fs.existsSync(playerDataDirectory)) {
     throw new Error(`Player data directory is missing: ${playerDataDirectory}`);
