@@ -106,6 +106,8 @@
   "skipCupDrawingSaveError": "Could not save skip-draw preferences.",
   "skipCupDrawingAutoError": "Automatic draw failed. Please conduct the draw manually.",
   "skipCupDrawingParticipants": "participating teams",
+  "skipCupDrawingUcl": "UCL knockout draws",
+  "skipCupDrawingUclScope": "Applies to the play-off, Round of 16, quarter-final, and semi-final draws.",
   "skipCupDrawingNoRounds": "No draw competitions are available.",
   "skipCupDrawingWaiting": "The next round becomes available after the previous round's results are recorded.",
   "cupDrawParticipants": "Participants ({count})",

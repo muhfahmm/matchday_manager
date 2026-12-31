@@ -26,6 +26,7 @@ interface SquadTabProps {
   clubCountry?: string;
   clubLeague?: string;
   currentDate: string;
+  careerStartDate: string;
   onProfileViewChange?: (isViewing: boolean) => void;
 }
 
@@ -39,6 +40,7 @@ export function SquadTab({
   clubCountry,
   clubLeague,
   currentDate,
+  careerStartDate,
   onProfileViewChange,
 }: SquadTabProps) {
   const t = useTranslation("career-hub");
@@ -159,6 +161,9 @@ export function SquadTab({
     return (
       <PlayerProfileScreen
         player={profilePlayer}
+        saveId={saveId}
+        clubId={clubId}
+        careerStartDate={careerStartDate}
         currentDate={currentDate}
         clubName={clubName}
         clubCountry={clubCountry}

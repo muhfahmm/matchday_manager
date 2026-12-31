@@ -198,7 +198,7 @@ export function SkipCupDrawingModal({
                     <span className="block text-sm font-bold text-ink">
                       {isUclPlayoff
                         ? dictionary.skipCupDrawingUcl ??
-                          "UCL"
+                          "UCL knockout draws"
                         : competitionName(competitionId)}
                     </span>
                     <span className="mt-1 block text-xs text-ink-muted">
@@ -217,6 +217,12 @@ export function SkipCupDrawingModal({
                         : dictionary.skipCupDrawingWaiting ??
                           "The next round is not available yet."}
                     </span>
+                    {isUclPlayoff && (
+                      <span className="mt-1 block text-[11px] text-ink-muted">
+                        {dictionary.skipCupDrawingUclScope ??
+                          "Applies to the play-off, Round of 16, quarter-final, and semi-final draws."}
+                      </span>
+                    )}
                   </span>
                 </label>
               );

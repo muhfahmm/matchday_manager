@@ -1,7 +1,14 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { PlayerRow } from "../../../home/HomeTab";
 import { useTranslation } from "../../../../../i18n/useTranslation";
 import { ContractSourceBadge } from "../../../transfers/ContractSourceBadge";
+import { getSeasonStartYear } from "../../../office/fixtures/fixturesData";
+import {
+  getPlayerCareerSeasonStats,
+  parsePlayerMatchRecords,
+  PLAYER_STATS_UPDATED_EVENT,
+  type PlayerMatchRecord,
+} from "../../../office/player_stats/playerStatsLogic";
 import {
   estimateTransferFee,
   formatContractRemainingDuration,
@@ -11,6 +18,9 @@ import {
 
 interface PlayerProfileScreenProps {
   player: PlayerRow;
+  saveId: string;
+  clubId: string;
+  careerStartDate: string;
   currentDate?: string;
   clubName?: string;
   clubCountry?: string;
@@ -22,6 +32,9 @@ type DetailTab = "profile" | "attributes" | "stats" | "contract";
 
 export function PlayerProfileScreen({
   player,
+  saveId,
+  clubId,
+  careerStartDate,
   currentDate,
   clubName = "",
   clubCountry = "",
@@ -30,6 +43,51 @@ export function PlayerProfileScreen({
 }: PlayerProfileScreenProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const [activeTab, setActiveTab] = useState<DetailTab>("profile");
+  const [matchRecords, setMatchRecords] = useState<PlayerMatchRecord[] | null>(
+    null
+  );
+  const [matchStatsLoadError, setMatchStatsLoadError] = useState<string | null>(
+    null
+  );
+  useEffect(() => {
+    const loadRecords = () => {
+      try {
+        setMatchRecords(
+          parsePlayerMatchRecords(
+            window.localStorage.getItem(`matchday_player_stats_v1:${saveId}`)
+          )
+        );
+        setMatchStatsLoadError(null);
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Unknown player stats error.";
+        setMatchRecords(null);
+        setMatchStatsLoadError(message);
+        console.error("Could not load player profile statistics.", error);
+      }
+    };
+
+    loadRecords();
+    window.addEventListener(PLAYER_STATS_UPDATED_EVENT, loadRecords);
+    window.addEventListener("storage", loadRecords);
+    return () => {
+      window.removeEventListener(PLAYER_STATS_UPDATED_EVENT, loadRecords);
+      window.removeEventListener("storage", loadRecords);
+    };
+  }, [saveId]);
+  const seasonStats = useMemo(
+    () =>
+      matchRecords === null
+        ? null
+        : getPlayerCareerSeasonStats(
+            matchRecords,
+            player,
+            clubId,
+            getSeasonStartYear(careerStartDate),
+            getSeasonStartYear(currentDate ?? careerStartDate)
+          ),
+    [careerStartDate, clubId, currentDate, matchRecords, player]
+  );
   const positions = Array.from(
     new Set(
       [
@@ -155,11 +213,83 @@ export function PlayerProfileScreen({
         )}
 
         {activeTab === "stats" && (
-          <div className="flex min-h-48 items-center justify-center">
-            <p className="max-w-lg rounded-menu border border-dashed border-hairline p-5 text-center text-sm text-ink-muted">
-              {t.transferPlayerStatsUnavailable ??
-                "Match statistics for players at other clubs are not tracked in this career yet."}
-            </p>
+          <div className="space-y-4 py-3">
+            {matchStatsLoadError && (
+              <p
+                role="alert"
+                className="rounded-menu border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-200"
+              >
+                {t.playerStatsLoadError ??
+                  "Player statistics could not be loaded. Check the error details."}{" "}
+                {matchStatsLoadError}
+              </p>
+            )}
+            {!matchStatsLoadError && matchRecords === null && (
+              <p className="rounded-menu border border-hairline bg-elevated p-3 text-center text-sm text-ink-muted">
+                {t.playerMatchStatsLoading ??
+                  "Loading player match statistics..."}
+              </p>
+            )}
+            {seasonStats && !matchStatsLoadError && (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-hairline text-[11px] text-ink-muted">
+                      <th className="py-2 pr-3">
+                        {t.playerStatsSeason ?? "Season"}
+                      </th>
+                      <th className="py-2 pr-3 text-center">
+                        {t.colApp ?? "App"}
+                      </th>
+                      <th className="py-2 pr-3 text-center">
+                        {t.colMinutes ?? "Minutes"}
+                      </th>
+                      <th className="py-2 pr-3 text-center">
+                        {t.colGoals ?? "Goals"}
+                      </th>
+                      <th className="py-2 pr-3 text-center">
+                        {t.colAssists ?? "Assists"}
+                      </th>
+                      <th className="py-2 pr-3 text-center">
+                        {t.colAvg ?? "Avg"}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {seasonStats.map(({ seasonNumber, stats }) => (
+                      <tr
+                        key={seasonNumber}
+                        className="border-b border-hairline/50"
+                      >
+                        <td className="py-2.5 pr-3 font-semibold text-ink">
+                          {(t.playerStatsSeasonNumber ?? "Season {season}").replace(
+                            "{season}",
+                            String(seasonNumber)
+                          )}
+                        </td>
+                        <td className="tabular py-2.5 pr-3 text-center text-ink">
+                          {stats.appearances}
+                        </td>
+                        <td className="tabular py-2.5 pr-3 text-center text-ink">
+                          {stats.minutes.toLocaleString()}
+                        </td>
+                        <td className="tabular py-2.5 pr-3 text-center text-ink">
+                          {stats.goals}
+                        </td>
+                        <td className="tabular py-2.5 pr-3 text-center text-ink">
+                          {stats.assists}
+                        </td>
+                        <td className="tabular py-2.5 pr-3 text-center font-bold text-accent-bright">
+                          {stats.appearances > 0
+                            ? stats.averageRating.toFixed(2)
+                            : "0.00"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         )}
 

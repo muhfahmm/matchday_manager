@@ -239,17 +239,21 @@ async function seedPlayers(
     throw new Error(`Player data directory is missing: ${playerDataDirectory}`);
   }
 
-  let insertedRows = 0;
-  for (const filePath of listSqlFiles(playerDataDirectory)) {
+  const seedFiles = listSqlFiles(playerDataDirectory).map((filePath) => {
     const source = fs.readFileSync(filePath, "utf8").replace(/^\uFEFF/, "");
     const statements = splitSqlStatements(source);
-    const tableSchemas = statements.filter((statement) =>
-      /^CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+tb_players\b/i.test(statement)
-    );
-    const inserts = statements.filter((statement) =>
-      /^INSERT\s+(?:IGNORE\s+)?INTO\s+tb_players\b/i.test(statement)
-    );
+    return {
+      filePath,
+      tableSchemas: statements.filter((statement) =>
+        /^CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+tb_players\b/i.test(statement)
+      ),
+      inserts: statements.filter((statement) =>
+        /^INSERT\s+(?:IGNORE\s+)?INTO\s+tb_players\b/i.test(statement)
+      ),
+    };
+  });
 
+  for (const { filePath, tableSchemas } of seedFiles) {
     for (const statement of tableSchemas) {
       try {
         await databasePool.query(statement);
@@ -258,7 +262,12 @@ async function seedPlayers(
         throw new Error(`Could not create player schema from ${path.basename(filePath)}.`);
       }
     }
+  }
 
+  await ensurePlayerContractColumns(databasePool);
+
+  let insertedRows = 0;
+  for (const { filePath, inserts } of seedFiles) {
     for (const statement of inserts) {
       const idempotentInsert = statement.replace(
         /^INSERT\s+(?:IGNORE\s+)?INTO\s+tb_players\b/i,
@@ -697,11 +706,11 @@ module.exports = {
   ensurePlayerContractColumns,
   updateTeamImage,
   seedLeagueTeams,
+  seedMissingLeagueTeams,
   seedPlayers,
   ensurePromotionRelegationSchema: async () => {
     await seedLeagueTeams();
     await seedPlayers();
-    await ensurePlayerContractColumns(pool);
     await ensurePromotionRelegationSchema(pool);
     await seedMissingLeagueTeams(pool);
     await seedContinentalCompetitionFlags(pool);

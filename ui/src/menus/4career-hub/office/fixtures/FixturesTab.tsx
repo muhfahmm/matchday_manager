@@ -6,6 +6,8 @@ import {
   getSeasonStartYear,
   normalizeFixtureClubName,
   recordFixtureResult,
+  getContinentalKnockoutRoundWinners,
+  getContinentalPlayoffRoundWinners,
   syncEuropeanMatchesThroughDate,
   simulateBackgroundLeagueMatchesForDate,
   simulateBackgroundLeaguePlayoffMatchesForDate,
@@ -24,6 +26,7 @@ import {
   getEuropeanKnockoutDrawDate,
   getEuropeanCompetitionId,
   getEuropeanPlayoffDrawDate,
+  type EuropeanCompetitionId,
   type EuropeanKnockoutDrawRound,
 } from "../../../../competitionLogic/europe/europeanScheduleLogic";
 import {
@@ -33,7 +36,10 @@ import {
 } from "../standings/continentalPlayoffBracketLogic";
 import {
   CONTINENTAL_KNOCKOUT_DRAW_UPDATED_EVENT,
+  getContinentalRoundOf16DrawTeams,
   getStoredContinentalKnockoutDraw,
+  performContinentalKnockoutDraw,
+  performContinentalRoundOf16Draw,
 } from "../standings/continentalKnockoutDrawLogic";
 import { getContinentalStandings } from "../standings/standingsData";
 import { processCalendar } from "../../../../backend/rustBackend";
@@ -53,6 +59,7 @@ import {
   getCupDrawCalendarEvents,
   getEuropeanQualificationDrawCalendarEvents,
   getCupDrawAutoSkipCompetitions,
+  isEuropeanDrawAutoEnabled,
   getCupRoundParticipants,
   isCupDrawCompleted,
   performCupDraw,
@@ -90,6 +97,62 @@ interface FixturesTabProps {
   debugSkipInProgress: boolean;
   debugSkipError: string | null;
   cupScheduleTarget?: CupScheduleSelection | null;
+}
+
+function conductEuropeanKnockoutDraw(
+  event: {
+    competition: EuropeanCompetitionId;
+    round: EuropeanKnockoutDrawRound;
+  },
+  currentDate: string,
+  europeanTeamRoster: CupDrawTeamRosterEntry[]
+): void {
+  const seasonYear = getSeasonStartYear(currentDate);
+  const teams = europeanTeamRoster.map((club) => ({
+    club_name: club.club_name,
+    ucl: club.ucl === true,
+    uel: club.uel === true,
+    uecl: club.uecl === true,
+  }));
+  const rows = getContinentalStandings(event.competition, teams);
+
+  if (event.round === "round_of_16") {
+    const playoffWinnerRows = getContinentalPlayoffRoundWinners(
+      event.competition,
+      seasonYear
+    ).flatMap((winner) => {
+      const row = rows.find(
+        (standing) =>
+          normalizeFixtureClubName(standing.club) ===
+          normalizeFixtureClubName(winner.club)
+      );
+      return row ? [row] : [];
+    });
+    const { seededTeams, unseededTeams } =
+      getContinentalRoundOf16DrawTeams(rows, playoffWinnerRows);
+    performContinentalRoundOf16Draw(
+      event.competition,
+      seasonYear,
+      currentDate,
+      seededTeams,
+      unseededTeams
+    );
+    return;
+  }
+
+  const previousRound =
+    event.round === "quarter_final" ? "round_of_16" : "quarter_final";
+  performContinentalKnockoutDraw(
+    event.competition,
+    seasonYear,
+    event.round,
+    currentDate,
+    getContinentalKnockoutRoundWinners(
+      event.competition,
+      seasonYear,
+      previousRound
+    )
+  );
 }
 
 export function FixturesTab({
@@ -532,8 +595,10 @@ export function FixturesTab({
     );
     if (pendingEuropeanDraw) {
       if (
-        pendingEuropeanDraw.competition === "ucl" &&
-        autoSkipCompetitions.has("ucl_playoff")
+        isEuropeanDrawAutoEnabled(
+          pendingEuropeanDraw.competition,
+          autoSkipCompetitions
+        )
       ) {
         try {
           performContinentalPlayoffDraw(
@@ -579,20 +644,45 @@ export function FixturesTab({
           event.competition,
           getSeasonStartYear(currentDate),
           event.round
-        ) &&
-        !(
-          event.competition === "ucl" &&
-          autoSkipCompetitions.has("ucl_playoff")
         )
     );
     if (pendingEuropeanKnockoutDraw) {
-      setSkippingTo(null);
-      showToast(
-        (t as unknown as Record<string, string>)
-          .europeanKnockoutDrawReached ??
-          `${pendingEuropeanKnockoutDraw.competition.toUpperCase()} draw day reached. Complete the draw before skipping ahead.`
-      );
-      return;
+      if (
+        isEuropeanDrawAutoEnabled(
+          pendingEuropeanKnockoutDraw.competition,
+          autoSkipCompetitions
+        )
+      ) {
+        try {
+          conductEuropeanKnockoutDraw(
+            pendingEuropeanKnockoutDraw,
+            currentDate,
+            europeanTeamRoster
+          );
+        } catch (error: unknown) {
+          console.error(
+            `Could not automatically conduct the ${pendingEuropeanKnockoutDraw.round} draw.`,
+            error
+          );
+          setSkippingTo(null);
+          showToast(
+            `${(t as unknown as Record<string, string>)
+              .europeanKnockoutDrawError ??
+              "The European knockout draw could not be completed automatically."} ${
+              error instanceof Error ? error.message : String(error)
+            }`
+          );
+          return;
+        }
+      } else {
+        setSkippingTo(null);
+        showToast(
+          (t as unknown as Record<string, string>)
+            .europeanKnockoutDrawReached ??
+            `${pendingEuropeanKnockoutDraw.competition.toUpperCase()} draw day reached. Complete the draw before skipping ahead.`
+        );
+        return;
+      }
     }
     const currentDrawEvents = cupDrawEvents.filter(
       (event) => event.date === currentDate && !isCupDrawCompleted(event)
@@ -1081,9 +1171,9 @@ export function FixturesTab({
             (event) =>
               event.date > currentDate &&
               event.date <= effectiveTargetDate &&
-              !(
-                event.competition === "ucl" &&
-                autoSkipCompetitions.has("ucl_playoff")
+              !isEuropeanDrawAutoEnabled(
+                event.competition,
+                autoSkipCompetitions
               ) &&
               !getStoredContinentalPlayoffDraw(
                 event.competition,
@@ -1096,9 +1186,9 @@ export function FixturesTab({
             (event) =>
               event.date > currentDate &&
               event.date <= effectiveTargetDate &&
-              !(
-                event.competition === "ucl" &&
-                autoSkipCompetitions.has("ucl_playoff")
+              !isEuropeanDrawAutoEnabled(
+                event.competition,
+                autoSkipCompetitions
               ) &&
               !getStoredContinentalKnockoutDraw(
                 event.competition,

@@ -3,7 +3,10 @@ import type { PlayerRow } from "../../home/HomeTab";
 
 interface TeamManagementViewProps {
   players: PlayerRow[];
+  saveId: string;
+  clubId: string;
   currentDate: string;
+  careerStartDate: string;
   clubName: string;
   clubCountry?: string;
   clubLeague?: string;
@@ -14,7 +17,10 @@ interface TeamManagementViewProps {
 
 export function TeamManagementView({
   players,
+  saveId,
+  clubId,
   currentDate,
+  careerStartDate,
   clubName,
   clubCountry,
   clubLeague,
@@ -25,7 +31,10 @@ export function TeamManagementView({
   return (
     <TacticsTab
       players={players}
+      saveId={saveId}
+      clubId={clubId}
       currentDate={currentDate}
+      careerStartDate={careerStartDate}
       clubName={clubName}
       clubCountry={clubCountry}
       clubLeague={clubLeague}

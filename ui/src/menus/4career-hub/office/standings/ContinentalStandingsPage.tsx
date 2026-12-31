@@ -50,9 +50,6 @@ import {
   CONTINENTAL_KNOCKOUT_DRAW_UPDATED_EVENT,
   getEuropeanFinalFixtureId,
   getEuropeanKnockoutFixtureId,
-  performContinentalKnockoutDraw,
-  performContinentalRoundOf16Draw,
-  getContinentalRoundOf16DrawTeams,
   getStoredContinentalKnockoutDraw,
 } from "./continentalKnockoutDrawLogic";
 
@@ -84,10 +81,7 @@ export function ContinentalStandingsPage({
 }: ContinentalStandingsPageProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const [view, setView] = useState<StandingsView>("league");
-  const [knockoutDrawRevision, setKnockoutDrawRevision] = useState(0);
-  const [knockoutDrawError, setKnockoutDrawError] = useState<string | null>(
-    null
-  );
+  const [, setKnockoutDrawRevision] = useState(0);
   useEffect(() => {
     const refreshPlayoffResults = () =>
       setKnockoutDrawRevision((revision) => revision + 1);
@@ -280,10 +274,6 @@ export function ContinentalStandingsPage({
     );
   });
   const roundOf16Rows = [...directRoundOf16Rows, ...playoffWinnerRows];
-  const { seededTeams, unseededTeams } = getContinentalRoundOf16DrawTeams(
-    rows,
-    playoffWinnerRows
-  );
   const roundOf16DrawDate =
     roundOf16Rows.length === rules.directRoundOf16Positions * 2
       ? getEuropeanKnockoutDrawDate(
@@ -398,85 +388,6 @@ export function ContinentalStandingsPage({
     season,
     "round_of_16"
   );
-  useEffect(() => {
-    if (view !== "round-of-16" || !phaseComplete) return;
-    try {
-      const roundOf16Date = getEuropeanKnockoutDrawDate(
-        competition,
-        season,
-        "round_of_16"
-      );
-      if (
-        roundOf16Date &&
-        currentDate >= roundOf16Date &&
-        !getStoredContinentalKnockoutDraw(
-          competition,
-          season,
-          "round_of_16"
-        ) &&
-        seededTeams.length === 8 &&
-        unseededTeams.length === 8
-      ) {
-        performContinentalRoundOf16Draw(
-          competition,
-          season,
-          currentDate,
-          seededTeams,
-          unseededTeams
-        );
-      }
-
-      for (const [round, previousRound, requiredTeamCount] of [
-        ["quarter_final", "round_of_16", 8],
-        ["semi_final", "quarter_final", 4],
-      ] as const) {
-        const drawDate = getEuropeanKnockoutDrawDate(
-          competition,
-          season,
-          round
-        );
-        const advancingTeams = getContinentalKnockoutRoundWinners(
-          competition,
-          season,
-          previousRound
-        );
-        if (
-          drawDate &&
-          currentDate >= drawDate &&
-          advancingTeams.length === requiredTeamCount &&
-          !getStoredContinentalKnockoutDraw(competition, season, round)
-        ) {
-          performContinentalKnockoutDraw(
-            competition,
-            season,
-            round,
-            currentDate,
-            advancingTeams
-          );
-        }
-      }
-      setKnockoutDrawError(null);
-    } catch (error: unknown) {
-      console.error(
-        `Could not advance the ${competition.toUpperCase()} knockout bracket.`,
-        error
-      );
-      setKnockoutDrawError(
-        error instanceof Error
-          ? error.message
-          : "The knockout bracket could not be updated."
-      );
-    }
-  }, [
-    competition,
-    currentDate,
-    knockoutDrawRevision,
-    phaseComplete,
-    seededTeams,
-    season,
-    unseededTeams,
-    view,
-  ]);
   const finalists = getContinentalKnockoutRoundWinners(
     competition,
     season,

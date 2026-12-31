@@ -6,6 +6,7 @@ const {
   ensurePlayerContractColumns,
   getPlayersByClub,
   searchPlayers,
+  seedMissingLeagueTeams,
   seedPlayers,
 } = require("./db.cjs");
 
@@ -14,6 +15,42 @@ test("seeds bundled players idempotently without overwriting existing rows", asy
   const databasePool = {
     async query(statement) {
       statements.push(statement);
+      if (/INFORMATION_SCHEMA\.COLUMNS/.test(statement)) {
+        return [[
+          "id",
+          "club_id",
+          "name",
+          "nationality",
+          "nationality_iso",
+          "primary_position",
+          "secondary_position",
+          "tertiary_position",
+          "age",
+          "ovr",
+          "pot",
+          "wage",
+          "contract_expires_at",
+          "contract_source",
+          "contract_years",
+          "weekly_wage_eur",
+          "release_clause_eur",
+          "sell_on_pct",
+          "appearance_bonus_eur",
+          "source_url",
+          "verified_at",
+        ].map((COLUMN_NAME) => ({
+          COLUMN_NAME,
+          COLUMN_TYPE:
+            COLUMN_NAME === "contract_source"
+              ? "enum('transfermarkt_2026_27','renewed')"
+              : "",
+          IS_NULLABLE:
+            COLUMN_NAME === "contract_source" ? "NO" : "YES",
+        }))];
+      }
+      if (/INFORMATION_SCHEMA\.TABLES/.test(statement)) {
+        return [[]];
+      }
       return [{ affectedRows: 1 }];
     },
   };
@@ -48,6 +85,16 @@ test("seeds bundled players idempotently without overwriting existing rows", asy
       )
     )
   );
+  const nullableContractSourceIndex = statements.findIndex((statement) =>
+    /ALTER TABLE tb_players MODIFY COLUMN contract_source ENUM\('transfermarkt_2026_27', 'renewed'\) NULL DEFAULT NULL/i.test(
+      statement
+    )
+  );
+  const firstInsertIndex = statements.findIndex((statement) =>
+    /^INSERT INTO tb_players\b/i.test(statement)
+  );
+  assert.ok(nullableContractSourceIndex >= 0);
+  assert.ok(nullableContractSourceIndex < firstInsertIndex);
 });
 
 test("writes three-year contract values into each SQL player seed row", () => {
@@ -83,6 +130,38 @@ test("writes three-year contract values into each SQL player seed row", () => {
       /UPDATE tb_players\s+SET\s+contract_years\s*=\s*3/i
     );
   }
+});
+
+test("root league seeding does not combine player inserts into league SQL", async () => {
+  const statements = [];
+  const connection = {
+    async beginTransaction() {},
+    async query(statement) {
+      statements.push(statement);
+      return [[]];
+    },
+    async commit() {},
+    async rollback() {},
+    release() {},
+  };
+
+  await seedMissingLeagueTeams({
+    async getConnection() {
+      return connection;
+    },
+  });
+
+  assert.ok(statements.length > 0);
+  assert.ok(
+    statements.every((statement) =>
+      /^INSERT IGNORE INTO tb_league\b/i.test(statement)
+    )
+  );
+  assert.ok(
+    statements.every(
+      (statement) => !/INSERT INTO tb_players\b/i.test(statement)
+    )
+  );
 });
 
 test("moves legacy contract values onto tb_players and drops the extra table", async () => {

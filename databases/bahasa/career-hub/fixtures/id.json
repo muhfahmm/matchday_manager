@@ -106,6 +106,8 @@
   "skipCupDrawingSaveError": "Preferensi lewati undian gagal disimpan.",
   "skipCupDrawingAutoError": "Undian otomatis gagal dibuat. Silakan lakukan undian secara manual.",
   "skipCupDrawingParticipants": "tim peserta",
+  "skipCupDrawingUcl": "Undian fase gugur UCL",
+  "skipCupDrawingUclScope": "Berlaku untuk undian play-off, 16 besar, perempat final, dan semifinal.",
   "skipCupDrawingNoRounds": "Tidak ada kompetisi undian yang tersedia.",
   "skipCupDrawingWaiting": "Putaran berikutnya tersedia setelah hasil putaran sebelumnya tercatat.",
   "cupDrawParticipants": "Peserta ({count})",

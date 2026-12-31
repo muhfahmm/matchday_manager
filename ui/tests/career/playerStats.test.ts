@@ -4,6 +4,8 @@ import {
   aggregatePlayerStats,
   buildPlayerMatchLines,
   createScoreBasedPlayerMatchRecord,
+  getPlayerCareerSeasonStats,
+  getPlayerSeasonStats,
   parsePlayerMatchRecords,
   upsertPlayerMatchRecord,
   type PlayerMatchRecord,
@@ -112,6 +114,78 @@ test("aggregates season totals and replaces duplicate fixture records", () => {
   assert.equal(totals[0].minutes, 180);
   assert.equal(totals[0].averageRating, 8);
   assert.equal(totals[0].cleanSheets, 2);
+});
+
+test("player profile season stats match only the selected club and season", () => {
+  const player = {
+    id: "ars-01",
+    name: "Player One",
+    position: "ST",
+    primary_position: "ST",
+    nationality: "England",
+    nationality_iso: "ENG",
+    age: 25,
+    ovr: 80,
+    pot: 85,
+    wage: 1_000,
+  };
+  const stats = getPlayerSeasonStats(
+    [
+      sampleRecord("current-season", 2),
+      {
+        ...sampleRecord("other-club", 10),
+        teamId: "other-club",
+      },
+      {
+        ...sampleRecord("previous-season", 10),
+        seasonYear: 2025,
+      },
+    ],
+    player,
+    "eng-epl-ars",
+    2026
+  );
+
+  assert.equal(stats.appearances, 1);
+  assert.equal(stats.goals, 2);
+  assert.equal(stats.minutes, 90);
+});
+
+test("player profile table includes every career season even when one has no stats", () => {
+  const player = {
+    id: "ars-01",
+    name: "Player One",
+    position: "ST",
+    primary_position: "ST",
+    nationality: "England",
+    nationality_iso: "ENG",
+    age: 25,
+    ovr: 80,
+    pot: 85,
+    wage: 1_000,
+  };
+  const seasons = getPlayerCareerSeasonStats(
+    [
+      sampleRecord("season-one", 2),
+      {
+        ...sampleRecord("season-three", 3),
+        seasonYear: 2028,
+      },
+    ],
+    player,
+    "eng-epl-ars",
+    2026,
+    2028
+  );
+
+  assert.deepEqual(
+    seasons.map((season) => season.seasonNumber),
+    [1, 2, 3]
+  );
+  assert.deepEqual(
+    seasons.map((season) => season.stats.appearances),
+    [1, 0, 1]
+  );
 });
 
 test("includes the database roster when no player match stats have been recorded", () => {

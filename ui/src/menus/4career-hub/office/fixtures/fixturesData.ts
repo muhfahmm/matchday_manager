@@ -1729,7 +1729,7 @@ function simulateEuropeanFixture(
   );
 }
 
-function getContinentalPlayoffRoundWinners(
+export function getContinentalPlayoffRoundWinners(
   competition: EuropeanLeaguePhaseCompetition,
   seasonYear: number
 ): ContinentalKnockoutDrawTeam[] {
@@ -2111,6 +2111,7 @@ function advanceUnfollowedEuropeanCompetitionsThroughDate(
     ) > 0 || updatedAny;
 
   for (const competition of competitions) {
+    if (isUserParticipant(competition) && !includeUserCompetitions) continue;
     const rows = rowsByCompetition.get(competition) ?? [];
     const leaguePhaseComplete = isEuropeanLeaguePhaseComplete(rows);
     const playoffWinners = getContinentalPlayoffRoundWinners(
@@ -2167,6 +2168,7 @@ function advanceUnfollowedEuropeanCompetitionsThroughDate(
     ["semi_final", "quarter_final"],
   ] as const) {
     for (const competition of competitions) {
+      if (isUserParticipant(competition) && !includeUserCompetitions) continue;
       const drawDate = getEuropeanKnockoutDrawDate(
         competition,
         seasonYear,

@@ -364,6 +364,48 @@ export function aggregatePlayerStats(
     );
 }
 
+export function getPlayerSeasonStats(
+  records: PlayerMatchRecord[],
+  player: PlayerRow,
+  teamId: string,
+  seasonYear: number
+): AggregatedPlayerStats {
+  const [stats] = aggregatePlayerStats(
+    records.filter(
+      (record) => record.teamId === teamId && record.seasonYear === seasonYear
+    ),
+    [player]
+  );
+  if (!stats) {
+    throw new Error(`Could not aggregate season stats for player ${player.id}.`);
+  }
+  return stats;
+}
+
+export interface PlayerCareerSeasonStats {
+  seasonNumber: number;
+  seasonYear: number;
+  stats: AggregatedPlayerStats;
+}
+
+export function getPlayerCareerSeasonStats(
+  records: PlayerMatchRecord[],
+  player: PlayerRow,
+  teamId: string,
+  firstSeasonYear: number,
+  currentSeasonYear: number
+): PlayerCareerSeasonStats[] {
+  const seasonCount = Math.max(0, currentSeasonYear - firstSeasonYear + 1);
+  return Array.from({ length: seasonCount }, (_, index) => {
+    const seasonYear = firstSeasonYear + index;
+    return {
+      seasonNumber: index + 1,
+      seasonYear,
+      stats: getPlayerSeasonStats(records, player, teamId, seasonYear),
+    };
+  });
+}
+
 function isPlayerMatchRecord(value: unknown): value is PlayerMatchRecord {
   if (typeof value !== "object" || value === null) return false;
   const record = value as Record<string, unknown>;

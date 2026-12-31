@@ -31,6 +31,7 @@ import {
   isEuropeanLeaguePhaseComplete,
 } from "../../src/competitionLogic/europe/europeanScheduleLogic.ts";
 import { getCupDrawSeed } from "../../src/competitionLogic/england/cupDrawSeed.ts";
+import { isEuropeanDrawAutoEnabled } from "../../src/menus/4career-hub/office/cup_draw/skipDrawPreferences.ts";
 import { simulateDomesticCupBracket } from "../../src/menus/4career-hub/office/cup_draw/domesticCupBracketSimulation.ts";
 import {
   loadCareerDate,
@@ -60,6 +61,14 @@ import {
   isEuropeanQualificationLegDateReached,
   matchesEuropeanQualificationDraw,
 } from "../../src/menus/4career-hub/office/fixtures/europeanQualificationSchedule.ts";
+
+test("UCL skip-draw preference controls every European knockout draw", () => {
+  const preferences = new Set(["ucl_playoff"]);
+
+  assert.equal(isEuropeanDrawAutoEnabled("ucl", preferences), true);
+  assert.equal(isEuropeanDrawAutoEnabled("uel", preferences), false);
+  assert.equal(isEuropeanDrawAutoEnabled("ucl", new Set()), false);
+});
 
 test("qualification summary reserves TBA slots until entrants qualify", () => {
   const entries: EuropeanQualificationEntries = {

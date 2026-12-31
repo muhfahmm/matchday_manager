@@ -10,6 +10,9 @@ import { PlayerProfileScreen } from "../squad/squad_hub/menu/PlayerProfileScreen
 
 interface TacticsTabProps {
   players: PlayerRow[];
+  saveId?: string;
+  clubId?: string;
+  careerStartDate?: string;
   currentDate?: string;
   clubName?: string;
   clubCountry?: string;
@@ -329,6 +332,9 @@ const FORMATIONS: Record<
 
 export function TacticsTab({
   players,
+  saveId,
+  clubId,
+  careerStartDate,
   currentDate,
   clubName,
   clubCountry,
@@ -561,9 +567,15 @@ export function TacticsTab({
   ];
 
   if (profilePlayer) {
+    if (!saveId || !clubId || !careerStartDate) {
+      throw new Error("Player profile statistics require an active career.");
+    }
     return (
       <PlayerProfileScreen
         player={profilePlayer}
+        saveId={saveId}
+        clubId={clubId}
+        careerStartDate={careerStartDate}
         currentDate={currentDate}
         clubName={clubName}
         clubCountry={clubCountry}

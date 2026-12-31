@@ -111,8 +111,9 @@ export function SkipToDateModal({
               {drawPauseNotice}
             </p>
           )}
-          {europeanDrawEvent && (
+          {(europeanDrawEvent || knockoutDrawPauseNotice) && (
             <div className="mt-2 space-y-2">
+              {europeanDrawEvent && (
                 <p className="rounded-menu border border-violet-500/30 bg-violet-500/10 p-2 text-xs font-semibold text-violet-200">
                   {(dictionary.europeanPlayoffDrawSkipNotice ??
                     "Skipping will stop on {date} for the {competition} play-off draw.")
@@ -122,11 +123,12 @@ export function SkipToDateModal({
                       europeanDrawEvent.competition.toUpperCase()
                     )}
                 </p>
-                {knockoutDrawPauseNotice && (
-                  <p className="rounded-menu border border-violet-500/30 bg-violet-500/10 p-2 text-xs font-semibold text-violet-200">
-                    {knockoutDrawPauseNotice}
-                  </p>
-                )}
+              )}
+              {knockoutDrawPauseNotice && (
+                <p className="rounded-menu border border-violet-500/30 bg-violet-500/10 p-2 text-xs font-semibold text-violet-200">
+                  {knockoutDrawPauseNotice}
+                </p>
+              )}
             </div>
           )}
 
@@ -182,8 +184,9 @@ export function SkipToDateModal({
             {drawPauseNotice}
           </p>
         )}
-        {europeanDrawEvent && (
+        {(europeanDrawEvent || knockoutDrawPauseNotice) && (
           <div className="mt-3 space-y-2">
+            {europeanDrawEvent && (
               <p className="rounded-menu border border-violet-500/30 bg-violet-500/10 p-2 text-xs font-semibold text-violet-200">
                 {(dictionary.europeanPlayoffDrawSkipNotice ??
                   "Skipping will stop on {date} for the {competition} play-off draw.")
@@ -193,11 +196,12 @@ export function SkipToDateModal({
                     europeanDrawEvent.competition.toUpperCase()
                   )}
               </p>
-              {knockoutDrawPauseNotice && (
-                <p className="rounded-menu border border-violet-500/30 bg-violet-500/10 p-2 text-xs font-semibold text-violet-200">
-                  {knockoutDrawPauseNotice}
-                </p>
-              )}
+            )}
+            {knockoutDrawPauseNotice && (
+              <p className="rounded-menu border border-violet-500/30 bg-violet-500/10 p-2 text-xs font-semibold text-violet-200">
+                {knockoutDrawPauseNotice}
+              </p>
+            )}
           </div>
         )}
 

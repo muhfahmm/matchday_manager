@@ -10,6 +10,7 @@ interface SquadTabProps {
   saveId: string;
   clubId: string;
   currentDate: string;
+  careerStartDate: string;
   defaultFormation?: string;
   clubName?: string;
   clubCountry?: string;
@@ -85,6 +86,7 @@ export function SquadTab({
   saveId,
   clubId,
   currentDate,
+  careerStartDate,
   defaultFormation = "4-3-3",
   clubName = "Club",
   clubCountry,
@@ -154,6 +156,7 @@ export function SquadTab({
             clubCountry={clubCountry}
             clubLeague={clubLeague}
             currentDate={currentDate}
+            careerStartDate={careerStartDate}
             onProfileViewChange={setIsViewingPlayerProfile}
           />
         )}
@@ -161,7 +164,10 @@ export function SquadTab({
         {section === "team_management" && (
           <TeamManagementView
             players={players}
+            saveId={saveId}
+            clubId={clubId}
             currentDate={currentDate}
+            careerStartDate={careerStartDate}
             clubName={clubName}
             clubCountry={clubCountry}
             clubLeague={clubLeague}

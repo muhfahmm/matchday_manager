@@ -1600,6 +1600,8 @@ INSERT INTO tb_league (id, country, league, tier, club_name, shortname, ovr, tra
 ('wal-cp-trefelin', 'Wales', 'Cymru Premier', 1, 'Trefelin', 'TRE', 60, 12000000, 'Not listed', '#1D4ED8', '#F8FAFC', '#DC2626', 'Avoid Relegation', 'Domestic league participant', 'Trefelin', 'National', 0, 'Trefelin', 'low', 'med', 'Professional', 'Ambitious', 'Okay', 'Not listed', 3, 2, 'Welsh Cup', 'Not listed', 'Estimated gameplay profile; official values unavailable.'),
 ('wal-cp-holywell', 'Wales', 'Cymru Premier', 1, 'Holywell Town', 'HOL', 60, 12000000, 'Not listed', '#1D4ED8', '#F8FAFC', '#DC2626', 'Avoid Relegation', 'Domestic league participant', 'Holywell', 'National', 0, 'Holywell Town', 'low', 'med', 'Professional', 'Ambitious', 'Okay', 'Not listed', 3, 2, 'Welsh Cup', 'Not listed', 'Estimated gameplay profile; official values unavailable.')
 
+;
+
 -- Seed Data: Arsenal Players (eng-epl-ars)
 -- Source: databases/player/eropa/inggris/1epl/epl.sql
 -- ============================================================

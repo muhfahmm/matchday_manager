@@ -2552,6 +2552,7 @@ export function CareerHubScreen({
               saveId={saveId}
               clubId={careerTeam.id}
               currentDate={currentDate}
+              careerStartDate={startDate || "2026-07-01"}
               defaultFormation={manager?.formation}
               clubName={careerTeam.club_name}
               clubCountry={careerTeam.country}

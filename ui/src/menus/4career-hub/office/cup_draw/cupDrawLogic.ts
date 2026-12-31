@@ -25,6 +25,9 @@ import {
   type EuropeanCompetitionId,
 } from "../../../../competitionLogic/europe/europeanScheduleLogic";
 import type { EuropeanQualificationPath } from "../../../../competitionLogic/europe/europeanSlotsLogic";
+import type { AutoSkipDrawCompetitionId } from "./skipDrawPreferences";
+export { isEuropeanDrawAutoEnabled } from "./skipDrawPreferences";
+export type { AutoSkipDrawCompetitionId } from "./skipDrawPreferences";
 export {
   getEuropeanQualificationDrawCalendarEvents,
 } from "../fixtures/europeanQualificationSchedule";
@@ -115,8 +118,6 @@ export interface CupScheduleSelection {
   roundNumber: number;
   matchId: string;
 }
-
-export type AutoSkipDrawCompetitionId = CupCompetitionId | "ucl_playoff";
 
 const SINGLE_DIVISION_COUNTRIES = new Set([
   "Albania",
