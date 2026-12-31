@@ -31,6 +31,7 @@ import { BudgetOverviewView } from "./budget_overview/BudgetOverviewView";
 import { MyCareerView } from "./my_career/MyCareerView";
 import { ManagerMarketView } from "./manager_market/ManagerMarketView";
 import { PlayerStatsView } from "./player_stats/PlayerStatsView";
+import { LeagueCoefficientsView } from "./league_coefficients/LeagueCoefficientsView";
 
 type OfficeSection =
   | "hub"
@@ -41,6 +42,7 @@ type OfficeSection =
   | "career"
   | "market"
   | "stats"
+  | "coefficients"
   | "cup-draw"
   | "continental-draw"
   | "continental-knockout-draw"
@@ -284,6 +286,20 @@ export function OfficeTab({
             saveError={playerStatsSaveError}
           />
         )}
+        {section === "coefficients" && (
+          <LeagueCoefficientsView
+            saveId={saveId}
+            seasonYear={seasonYear}
+            isSeasonComplete={Boolean(
+              currentDate &&
+                endOfSeasonDate &&
+                currentDate >= endOfSeasonDate
+            )}
+            teams={allLeagueTeams}
+            europeanRoster={europeanTeamRoster}
+            qualificationEntries={europeanQualificationEntries}
+          />
+        )}
         {section === "cup-draw" && cupDrawTarget && (
           <CupDrawPage
             key={`${cupDrawTarget.seasonYear}-${cupDrawTarget.competitionId}-${cupDrawTarget.roundNumber}`}
@@ -431,6 +447,15 @@ export function OfficeTab({
             t.statsUnavailableShort ??
             "Statistics aren't available yet as no tournament has started.",
           action: t.openPlayerStats ?? "Open Player Stats",
+        },
+        {
+          id: "coefficients",
+          title: t.offCoefficients ?? "League Coefficients",
+          tag: t.europeanRankings ?? "European Rankings",
+          desc:
+            t.coefficientsCardDesc ??
+            "Track the rolling five-season association coefficients.",
+          action: t.openCoefficients ?? "Open Coefficients",
         },
       ]}
     />

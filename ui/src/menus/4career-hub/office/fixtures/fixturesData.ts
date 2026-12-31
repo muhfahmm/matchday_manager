@@ -49,6 +49,7 @@ import {
 } from "../standings/continentalKnockoutDrawLogic";
 import {
   clearEuropeanLeaguePhaseDraws,
+  ensureEuropeanLeaguePhaseSchedule,
   getEuropeanLeaguePhaseFixtureId,
   getEuropeanLeaguePhaseOpponents,
   getEuropeanLeaguePhaseScore,
@@ -1527,7 +1528,7 @@ export function generateLeagueFixtures(
 
 const STORAGE_KEY = "matchday_played_results";
 
-interface RecordedFixtureResult {
+export interface RecordedFixtureResult {
   score: string;
   result: "W" | "D" | "L";
   comp?: FixtureComp;
@@ -1540,6 +1541,11 @@ interface RecordedFixtureResult {
   homeScore?: number;
   awayScore?: number;
   winnerClub?: string;
+}
+
+export interface RecordedEuropeanFixtureResult {
+  fixtureId: string;
+  result: RecordedFixtureResult;
 }
 
 function loadPlayedResults(): Map<string, RecordedFixtureResult> {
@@ -1575,6 +1581,27 @@ export function getRecordedFixtureResult(
   fixtureId: string
 ): RecordedFixtureResult | undefined {
   return playedResults.get(fixtureId);
+}
+
+export function getRecordedEuropeanFixtureResults(): RecordedEuropeanFixtureResult[] {
+  return Array.from(playedResults.entries()).flatMap(([fixtureId, result]) => {
+    const match =
+      /^fix-euro-(?:(?:qualification|playoff|knockout|final)-)?(ucl|uel|uecl)-(\d+)/.exec(
+        fixtureId
+      );
+    if (!match || (result.comp && result.comp !== "continental")) {
+      return [];
+    }
+    return [{
+      fixtureId,
+      result: {
+        ...result,
+        continentalCompetition:
+          result.continentalCompetition ??
+          (match[1] as EuropeanLeaguePhaseCompetition),
+      },
+    }];
+  });
 }
 
 export function getRecordedEuropeanCompetitionChampion(
@@ -2523,12 +2550,18 @@ export async function syncEuropeanMatchesThroughDate(
     }
     if (eligibleMatchdays.length === 0) continue;
 
-    const schedule = getStoredEuropeanLeaguePhaseSchedule(
+    let schedule = getStoredEuropeanLeaguePhaseSchedule(
       competition,
       europeanTeams,
       seasonYear
     );
-    if (!schedule) continue;
+    if (!schedule) {
+      schedule = await ensureEuropeanLeaguePhaseSchedule(
+        competition,
+        europeanTeams,
+        seasonYear
+      );
+    }
     for (const matchday of eligibleMatchdays) {
       const matches = schedule[matchday - 1] ?? [];
       for (const match of matches) {

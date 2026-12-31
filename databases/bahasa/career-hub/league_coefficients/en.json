@@ -1,0 +1,14 @@
+{
+  "offCoefficients": "League Coefficients",
+  "europeanRankings": "European Rankings",
+  "coefficientsCardDesc": "Track the rolling five-season association coefficients.",
+  "openCoefficients": "Open Coefficients",
+  "coefficientsTitle": "UEFA Association Coefficients",
+  "coefficientsSubtitle": "Five-season rolling ranking. The active {season} season starts at 0.000 and grows as European match results are recorded.",
+  "coefficientsScoring": "Match points: win 2, draw 1 (qualifying: 1 and 0.5). League Phase entry and knockout progression add game-model bonuses.",
+  "coefficientsRank": "Rank",
+  "coefficientsNation": "Association",
+  "coefficientsTotal": "5-season total",
+  "coefficientsClubs": "Clubs",
+  "coefficientsFooter": "Completed seasons use saved career coefficients; where unavailable, the supplied reference figures are used. A new season starts at 0.000 and updates from recorded results."
+}

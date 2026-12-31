@@ -32,6 +32,8 @@ import chAcademyEn from "../../../databases/bahasa/career-hub/academy/en.json";
 import chAcademyId from "../../../databases/bahasa/career-hub/academy/id.json";
 import chOfficeEn from "../../../databases/bahasa/career-hub/office/en.json";
 import chOfficeId from "../../../databases/bahasa/career-hub/office/id.json";
+import chLeagueCoefficientsEn from "../../../databases/bahasa/career-hub/league_coefficients/en.json";
+import chLeagueCoefficientsId from "../../../databases/bahasa/career-hub/league_coefficients/id.json";
 
 import mmPrematchEn from "../../../databases/bahasa/match_menu/prematch_starting/en.json";
 import mmPrematchId from "../../../databases/bahasa/match_menu/prematch_starting/id.json";
@@ -66,6 +68,7 @@ const careerHubEn = {
   ...chScoutingEn,
   ...chAcademyEn,
   ...chOfficeEn,
+  ...chLeagueCoefficientsEn,
   tacticsTab: chTacticsEn,
   profileTab: chProfileEn,
 };
@@ -95,6 +98,7 @@ const careerHubId = {
   ...chScoutingId,
   ...chAcademyId,
   ...chOfficeId,
+  ...chLeagueCoefficientsId,
   tacticsTab: chTacticsId,
   profileTab: chProfileId,
 };

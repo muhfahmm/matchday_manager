@@ -18,13 +18,17 @@ import {
   type EuropeanQualificationEntries,
 } from "../../src/competitionLogic/europe/europeanSlotsLogic.ts";
 import {
+  ensureEuropeanLeaguePhaseSchedule,
   getEuropeanLeaguePhaseOpponents,
   getEuropeanLeaguePhaseFixtureId,
   getEuropeanLeaguePhaseRoundMatches,
   getEuropeanLeaguePhaseScore,
+  getStoredEuropeanLeaguePhaseSchedule,
   saveEuropeanLeaguePhaseSchedule,
 } from "../../src/competitionLogic/europe/europeanLeaguePhaseLogic.ts";
-import { isEuropeanLeaguePhaseComplete } from "../../src/competitionLogic/europe/europeanScheduleLogic.ts";
+import {
+  isEuropeanLeaguePhaseComplete,
+} from "../../src/competitionLogic/europe/europeanScheduleLogic.ts";
 import { getCupDrawSeed } from "../../src/competitionLogic/england/cupDrawSeed.ts";
 import { simulateDomesticCupBracket } from "../../src/menus/4career-hub/office/cup_draw/domesticCupBracketSimulation.ts";
 import {
@@ -1960,4 +1964,95 @@ test("slot allocation capacity rejects duplicates even when unique count is 36",
     clubCount: 37,
     uniqueClubCount: 36,
   });
+});
+
+test("missing European league-phase schedule is generated and persisted on demand", async () => {
+  const seasonYear = 2037;
+  const roster = Array.from({ length: 36 }, (_, index) => ({
+    club_name: `Schedule Recovery Club ${index + 1}`,
+    country: `Association ${index + 1}`,
+    league: `League ${index + 1}`,
+    ovr: 90 - index,
+    ucl: true,
+  }));
+  const previousStorage = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "sessionStorage"
+  );
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const previousWorker = Object.getOwnPropertyDescriptor(globalThis, "Worker");
+  const values = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+    removeItem: (key: string) => values.delete(key),
+    key: (index: number) => [...values.keys()][index] ?? null,
+    get length() {
+      return values.size;
+    },
+  };
+  class ScheduleWorker {
+    onmessage?: (event: MessageEvent) => void;
+    onerror?: (event: ErrorEvent) => void;
+
+    postMessage(data: {
+      competition: "ucl" | "uel" | "uecl";
+      teamRoster: typeof roster;
+      seasonYear: number;
+    }) {
+      queueMicrotask(() => {
+        const schedule = Array.from({ length: 8 }, (_, index) =>
+          getEuropeanLeaguePhaseRoundMatches(
+            data.competition,
+            index + 1,
+            data.teamRoster,
+            data.seasonYear
+          )
+        );
+        this.onmessage?.({ data: schedule } as MessageEvent);
+      });
+    }
+
+    terminate() {}
+  }
+  Object.defineProperty(globalThis, "sessionStorage", {
+    configurable: true,
+    value: storage,
+  });
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { dispatchEvent: () => true },
+  });
+  Object.defineProperty(globalThis, "Worker", {
+    configurable: true,
+    value: ScheduleWorker,
+  });
+  try {
+    assert.equal(
+      getStoredEuropeanLeaguePhaseSchedule("ucl", roster, seasonYear),
+      undefined
+    );
+    const schedule = await ensureEuropeanLeaguePhaseSchedule(
+      "ucl",
+      roster,
+      seasonYear
+    );
+    assert.equal(schedule.length, 8);
+    assert.equal(
+      getStoredEuropeanLeaguePhaseSchedule("ucl", roster, seasonYear)?.length,
+      8
+    );
+  } finally {
+    for (const [key, descriptor] of [
+      ["sessionStorage", previousStorage],
+      ["window", previousWindow],
+      ["Worker", previousWorker],
+    ] as const) {
+      if (descriptor) {
+        Object.defineProperty(globalThis, key, descriptor);
+      } else {
+        delete (globalThis as Record<string, unknown>)[key];
+      }
+    }
+  }
 });

@@ -291,6 +291,39 @@ export function getEuropeanLeaguePhaseScheduleAsync(
   return schedulePromise;
 }
 
+export async function ensureEuropeanLeaguePhaseSchedule(
+  competition: EuropeanLeaguePhaseCompetition,
+  teamRoster: CupDrawTeamRosterEntry[],
+  seasonYear: number
+): Promise<EuropeanLeaguePhaseMatch[][]> {
+  const storedSchedule = getStoredEuropeanLeaguePhaseSchedule(
+    competition,
+    teamRoster,
+    seasonYear
+  );
+  if (storedSchedule) return storedSchedule;
+
+  const generatedSchedule = await getEuropeanLeaguePhaseScheduleAsync(
+    competition,
+    teamRoster,
+    seasonYear
+  );
+  const concurrentlyStoredSchedule = getStoredEuropeanLeaguePhaseSchedule(
+    competition,
+    teamRoster,
+    seasonYear
+  );
+  if (concurrentlyStoredSchedule) return concurrentlyStoredSchedule;
+
+  saveEuropeanLeaguePhaseSchedule(
+    competition,
+    teamRoster,
+    seasonYear,
+    generatedSchedule
+  );
+  return generatedSchedule;
+}
+
 export function getEuropeanLeaguePhaseOpponents(
   competition: EuropeanLeaguePhaseCompetition,
   clubName: string,

@@ -37,8 +37,13 @@ import {
   simulateOtherMatchesForDate,
   normalizeFixtureClubName,
   PLAYOFF_FIXTURES_UPDATED_EVENT,
+  getRecordedEuropeanFixtureResults,
   type BackgroundLeagueRoster,
 } from "./office/fixtures/fixturesData";
+import {
+  archiveAssociationCoefficientSeason,
+  getEuropeanCoefficientStandings,
+} from "./office/league_coefficients/associationCoefficients";
 import { getLeagueStandings } from "./office/standings/standingsData";
 import { simulateSkippedMatch } from "./office/fixtures/skipMatchSim";
 import { measureSync } from "./office/fixtures/perfMetrics";
@@ -1809,6 +1814,24 @@ export function CareerHubScreen({
           careerTeam.country
         );
       });
+      await syncEuropeanMatchesThroughDate(
+        currentDate,
+        careerTeam.club_name,
+        europeanTeamRoster,
+        seasonFixtures,
+        true,
+        true
+      );
+      archiveAssociationCoefficientSeason(
+        window.localStorage,
+        saveId,
+        seasonYear,
+        allLeagueTeams,
+        europeanTeamRoster,
+        europeanQualificationEntries,
+        getRecordedEuropeanFixtureResults(),
+        getEuropeanCoefficientStandings(europeanTeamRoster)
+      );
       const finalTables = {} as Record<EnglandLeagueId, FinalLeagueStanding[]>;
       const ratingsByTeamId = new Map<string, number>();
       const metadataByTeamId = new Map<string, ClubMovementMetadata>();
