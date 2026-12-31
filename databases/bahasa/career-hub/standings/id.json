@@ -60,5 +60,15 @@
   "europeanRoundOf16DrawWait": "Pasangan lawan tersedia setelah seluruh pemenang play-off dikonfirmasi.",
   "europeanKnockoutDrawScheduled": "Jadwal undian",
   "europeanKnockoutStagesWaitingForLeaguePhase": "Peserta babak knockout dikonfirmasi setelah seluruh 8 matchday Fase Liga selesai.",
-  "europeanR16Badge": "16B"
+  "europeanR16Badge": "16B",
+  "uclQualificationWaitingTitle": "Fase liga UCL · menunggu kualifikasi",
+  "uclQualificationWaitingDescription": "{count} tim lolos langsung telah dipastikan. Slot tersisa ditampilkan sebagai TBA sampai kualifikasi selesai.",
+  "uclQualificationPotTitle": "Undian fase liga UCL",
+  "uclQualificationPotDescription": "36 tim yang lolos dibagi ke dalam empat pot. Undian fase liga dijadwalkan pada {date}.",
+  "uclQualificationTba": "TBA · Play-off",
+  "europeanSeasonQualificationDirectCount": "Lolos langsung: {count}",
+  "europeanSeasonQualificationQualifiersCount": "Peserta kualifikasi: {count}",
+  "europeanSeasonQualificationSlotsCount": "Peserta fase liga: {count}",
+  "europeanSeasonQualificationPendingCount": "Belum ditentukan: {count}",
+  "europeanSeasonQualificationEntering": "Tim yang masuk kualifikasi"
 }

@@ -17,6 +17,7 @@ import {
   simulateEuropeanQualificationEntries,
   type EuropeanQualificationEntries,
 } from "../../src/competitionLogic/europe/europeanSlotsLogic.ts";
+import { getEuropeanCompetitionQualification } from "../../src/competitionLogic/europe/europeanSeasonQualification.ts";
 import {
   ensureEuropeanLeaguePhaseSchedule,
   getEuropeanLeaguePhaseOpponents,
@@ -59,6 +60,71 @@ import {
   isEuropeanQualificationLegDateReached,
   matchesEuropeanQualificationDraw,
 } from "../../src/menus/4career-hub/office/fixtures/europeanQualificationSchedule.ts";
+
+test("qualification summary reserves TBA slots until entrants qualify", () => {
+  const entries: EuropeanQualificationEntries = {
+    ucl: [
+      {
+        country: "England",
+        club: "Direct FC",
+        position: 1,
+        stage: "league_phase",
+        qualificationStatus: "direct",
+      },
+      {
+        country: "Wales",
+        club: "Qualifier FC",
+        position: 1,
+        stage: "qualifying",
+      },
+    ],
+    uel: [],
+    uecl: [],
+  };
+  const summary = getEuropeanCompetitionQualification({
+    competition: "ucl",
+    entries,
+    teamRoster: [],
+    seasonYear: 2027,
+  });
+
+  assert.deepEqual(summary.directTeams, ["Direct FC"]);
+  assert.deepEqual(summary.qualificationTeams, ["Qualifier FC"]);
+  assert.deepEqual(summary.participants, ["Direct FC"]);
+  assert.equal(summary.pendingPlayoffSlots, 35);
+});
+
+test("qualification summary restores four pots after all 36 teams qualify", () => {
+  const clubs = Array.from({ length: 36 }, (_, index) => ({
+    country: "England",
+    club: `Club ${index + 1}`,
+    position: index + 1,
+    stage: "league_phase" as const,
+    qualificationStatus: "direct" as const,
+  }));
+  const entries: EuropeanQualificationEntries = {
+    ucl: clubs,
+    uel: [],
+    uecl: [],
+  };
+  const teamRoster = clubs.map((entry, index) => ({
+    country: entry.country,
+    league: "Premier League",
+    club_name: entry.club,
+    ovr: 100 - index,
+    ucl: true,
+  }));
+  const summary = getEuropeanCompetitionQualification({
+    competition: "ucl",
+    entries,
+    teamRoster,
+    seasonYear: 2027,
+  });
+
+  assert.equal(summary.pendingPlayoffSlots, 0);
+  assert.equal(summary.pots.length, 4);
+  assert.deepEqual(summary.pots.map((pot) => pot.length), [9, 9, 9, 9]);
+});
 import {
   applyEuropeanCupWinnerZones,
   getDomesticCupNamesForLeague,

@@ -7,6 +7,7 @@ import type {
   EuropeanCompetitionStage,
   EuropeanQualificationEntries,
 } from "../../../../competitionLogic/europe/europeanSlotsLogic";
+import type { CupDrawTeamRosterEntry } from "../cup_draw/cupDrawLogic";
 import {
   getEuropeanFinalDate,
   getEuropeanMatchdayDateWindow,
@@ -31,6 +32,7 @@ import { StandingsTable } from "./StandingsTable";
 import { ContinentalPlayoffBracket } from "./ContinentalPlayoffBracket";
 import { CupBracketView } from "./CupBracketView";
 import { EuropeanQualificationBracket } from "./EuropeanQualificationBracket";
+import { UclSeasonQualificationPanel } from "./UclSeasonQualificationPanel";
 import type { BracketRound } from "./standingsData";
 import {
   EUROPEAN_PLAYOFF_RESULT_UPDATED_EVENT,
@@ -64,6 +66,7 @@ interface ContinentalStandingsPageProps {
   competition: EuropeanCompetitionId;
   rows: StandingRow[];
   europeanQualificationEntries: EuropeanQualificationEntries | null;
+  teamRoster: CupDrawTeamRosterEntry[];
   showQualificationGrid: boolean;
   userClubName?: string;
   currentDate: string;
@@ -73,6 +76,7 @@ export function ContinentalStandingsPage({
   competition,
   rows,
   europeanQualificationEntries,
+  teamRoster,
   showQualificationGrid,
   userClubName,
   currentDate,
@@ -803,13 +807,21 @@ export function ContinentalStandingsPage({
           )}
         </section>
       ) : view === "qualification-bracket" ? (
-        <EuropeanQualificationBracket
-          competition={competition}
-          entries={europeanQualificationEntries}
-          seasonYear={getSeasonStartYear(currentDate)}
-          currentDate={currentDate}
-          userClubName={userClubName}
-        />
+        <>
+          <UclSeasonQualificationPanel
+            competition={competition}
+            entries={europeanQualificationEntries}
+            seasonYear={getSeasonStartYear(currentDate)}
+            teamRoster={teamRoster}
+          />
+          <EuropeanQualificationBracket
+            competition={competition}
+            entries={europeanQualificationEntries}
+            seasonYear={getSeasonStartYear(currentDate)}
+            currentDate={currentDate}
+            userClubName={userClubName}
+          />
+        </>
       ) : view === "playoff-bracket" ? (
         !phaseComplete ? (
           <p className="text-xs text-ink-muted" role="status">

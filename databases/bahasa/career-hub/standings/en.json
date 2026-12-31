@@ -60,5 +60,15 @@
   "europeanRoundOf16DrawWait": "Opponent pairings will be available after all play-off winners are confirmed.",
   "europeanKnockoutDrawScheduled": "Draw scheduled for",
   "europeanKnockoutStagesWaitingForLeaguePhase": "Knockout participants will be confirmed after all 8 League Phase matchdays.",
-  "europeanR16Badge": "R16"
+  "europeanR16Badge": "R16",
+  "uclQualificationWaitingTitle": "UCL league phase · awaiting qualification",
+  "uclQualificationWaitingDescription": "{count} teams are confirmed directly. Remaining places stay TBA until qualification is complete.",
+  "uclQualificationPotTitle": "UCL league phase draw",
+  "uclQualificationPotDescription": "The 36 qualified teams are sorted into four pots. The league-phase draw is scheduled for {date}.",
+  "uclQualificationTba": "TBA · Play-off",
+  "europeanSeasonQualificationDirectCount": "Direct: {count}",
+  "europeanSeasonQualificationQualifiersCount": "Qualifiers: {count}",
+  "europeanSeasonQualificationSlotsCount": "League-phase participants: {count}",
+  "europeanSeasonQualificationPendingCount": "TBA: {count}",
+  "europeanSeasonQualificationEntering": "Teams entering qualification"
 }

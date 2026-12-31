@@ -914,6 +914,7 @@ export function StandingsTab({
               competition="ucl"
               rows={uclRows}
               europeanQualificationEntries={europeanQualificationEntries}
+              teamRoster={europeanTeamRoster}
               showQualificationGrid={isSecondSeason}
               userClubName={userClubName}
               currentDate={currentDate}
@@ -931,6 +932,7 @@ export function StandingsTab({
               competition="uel"
               rows={uelRows}
               europeanQualificationEntries={europeanQualificationEntries}
+              teamRoster={europeanTeamRoster}
               showQualificationGrid={isSecondSeason}
               userClubName={userClubName}
               currentDate={currentDate}
@@ -948,6 +950,7 @@ export function StandingsTab({
               competition="uecl"
               rows={ueclRows}
               europeanQualificationEntries={europeanQualificationEntries}
+              teamRoster={europeanTeamRoster}
               showQualificationGrid={isSecondSeason}
               userClubName={userClubName}
               currentDate={currentDate}
