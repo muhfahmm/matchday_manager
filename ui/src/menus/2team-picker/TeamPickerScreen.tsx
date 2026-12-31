@@ -127,7 +127,26 @@ declare global {
           uecl: boolean;
         }[]
       >;
-      getPlayersByClub: (clubId: string) => Promise<unknown[]>;
+      getPlayersByClub: (
+        clubId: string,
+        careerStartDate?: string
+      ) => Promise<unknown[]>;
+      searchPlayers: (filters: {
+        query: string;
+        clubId?: string;
+        excludeClubId: string;
+        careerStartDate?: string;
+        position?: string;
+        role?: string;
+        nationality?: string;
+        country?: string;
+        league?: string;
+        minimumAge?: number;
+        minimumOvr?: number;
+        maximumAge?: number;
+        maximumOvr?: number;
+        offset?: number;
+      }) => Promise<unknown[]>;
       updateTeamImage: (
         clubId: string,
         field: "logo_image" | "kit_home_image" | "kit_away_image" | "kit_third_image",
@@ -296,6 +315,7 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
   const [selectedCountry, setSelectedCountry] = useState("");
   const [selectedLeague, setSelectedLeague] = useState("");
   const [isCountryPickerOpen, setIsCountryPickerOpen] = useState(false);
+  const [countryListRefreshing, setCountryListRefreshing] = useState(false);
   const [search, setSearch] = useState("");
   const [showBudgetInList, setShowBudgetInList] = useState(false);
   const [selectedId, setSelectedId] = useState<string>("");
@@ -389,6 +409,49 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
     setSelectedLeague(firstLeague);
     setSelectedId(firstTeam?.id ?? "");
     setSearch("");
+  };
+
+  const openCountryPicker = async () => {
+    const getTeams = window.matchdayApi?.getTeams;
+    if (!getTeams) {
+      setError("Database bridge unavailable. Run the app via Electron (npm run electron:dev).");
+      return;
+    }
+
+    setCountryListRefreshing(true);
+    setError(null);
+    try {
+      const rows = await getTeams();
+      const nextCountry = rows.some((team) => team.country === selectedCountry)
+        ? selectedCountry
+        : getCountries(rows)[0]?.name ?? "";
+      const leagues = getCountryLeagues(rows, nextCountry);
+      const nextLeague = leagues.some((league) => league.name === selectedLeague)
+        ? selectedLeague
+        : leagues[0]?.name ?? "";
+      const firstTeam = sortTeams(
+        rows.filter(
+          (team) =>
+            team.country === nextCountry && team.league === nextLeague
+        )
+      )[0];
+      const selectedTeamStillExists = rows.some(
+        (team) =>
+          team.id === selectedId &&
+          team.country === nextCountry &&
+          team.league === nextLeague
+      );
+
+      setTeams(rows);
+      setSelectedCountry(nextCountry);
+      setSelectedLeague(nextLeague);
+      if (!selectedTeamStillExists) setSelectedId(firstTeam?.id ?? "");
+      setIsCountryPickerOpen(true);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to load teams from MySQL.");
+    } finally {
+      setCountryListRefreshing(false);
+    }
   };
 
   const moveLeague = (direction: -1 | 1) => {
@@ -523,8 +586,9 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
           type="button"
           aria-label={isId ? "Pilih negara" : "Choose country"}
           aria-haspopup="dialog"
-          disabled={countries.length === 0}
-          onClick={() => setIsCountryPickerOpen(true)}
+          aria-busy={countryListRefreshing}
+          disabled={countries.length === 0 || countryListRefreshing}
+          onClick={() => void openCountryPicker()}
           className={`flex h-10 min-w-0 cursor-pointer items-center gap-2 self-start rounded-menu border border-hairline bg-elevated pl-1.5 pr-3.5 text-xs font-semibold text-ink transition hover:border-accent disabled:cursor-not-allowed disabled:opacity-50 sm:self-auto ${FOCUS}`}
         >
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-menu bg-canvas text-[10px] font-bold text-accent-bright">
@@ -534,7 +598,12 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
             {selectedCountry ? tr(selectedCountry) : t.countries}
           </span>
           <span className="tabular shrink-0 text-[10px] text-ink-muted">
-            {countries.find((country) => country.name === selectedCountry)?.count ?? 0}
+            {countryListRefreshing
+              ? isId
+                ? "Memuat..."
+                : "Loading..."
+              : countries.find((country) => country.name === selectedCountry)
+                  ?.count ?? 0}
           </span>
           <span aria-hidden="true" className="text-ink-muted">⌄</span>
         </button>

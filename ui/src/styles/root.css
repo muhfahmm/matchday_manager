@@ -1,6 +1,9 @@
 @import "tailwindcss";
 @import "./tokens.css";
 @import "./laptop-responsive.css";
+@import "../menus/4career-hub/facility/hub.css";
+
+@source "../menus/4career-hub/facility";
 
 @theme {
   --color-canvas: var(--bg-canvas);
@@ -11,6 +14,9 @@
   --color-ink-muted: var(--text-secondary);
   --color-accent: var(--accent-primary);
   --color-accent-bright: var(--accent-bright);
+  --color-navy: #14182b;
+  --color-teal: #2fd3ac;
+  --color-paper: #eef3f4;
   --radius-menu: 10px;
   --animate-hub-fade: hub-fade 160ms ease-out;
   --animate-hub-rise: hub-rise 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -26,6 +32,15 @@
 
 :root {
   --menu-radius: 10px;
+}
+
+button:not(:disabled):not([aria-disabled="true"]) {
+  cursor: pointer;
+}
+
+button:disabled,
+button[aria-disabled="true"] {
+  cursor: not-allowed;
 }
 
 .team-picker-scroll {

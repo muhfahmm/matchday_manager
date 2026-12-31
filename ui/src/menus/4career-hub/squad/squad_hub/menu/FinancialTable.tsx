@@ -1,5 +1,13 @@
 import { useTranslation } from "../../../../../i18n/useTranslation";
-import type { PlayerRow } from "../../../home/HomeTab";
+import type {
+  PlayerContractSource,
+  PlayerRow,
+} from "../../../home/HomeTab";
+import { ContractSourceBadge } from "../../../transfers/ContractSourceBadge";
+import {
+  formatContractRemainingDuration,
+  getContractRemainingDuration,
+} from "../../../transfers/transferPlayerUtils";
 
 interface FinancialTableProps {
   players: PlayerRow[];
@@ -7,7 +15,16 @@ interface FinancialTableProps {
   formatWage: (w: number) => string;
   transferListedIds?: Record<string, boolean>;
   loanListedIds?: Record<string, boolean>;
-  contractOverrides?: Record<string, { years: number; wage: number }>;
+  contractOverrides?: Record<
+    string,
+    {
+      years: number;
+      wage: number;
+      expiresAt?: string;
+      contractSource?: PlayerContractSource;
+    }
+  >;
+  currentDate: string;
   onSelect: (id: string) => void;
   onContextMenu: (e: React.MouseEvent, player: PlayerRow) => void;
 }
@@ -19,6 +36,7 @@ export function FinancialTable({
   transferListedIds = {},
   loanListedIds = {},
   contractOverrides = {},
+  currentDate,
   onSelect,
   onContextMenu,
 }: FinancialTableProps) {
@@ -38,7 +56,7 @@ export function FinancialTable({
           </tr>
         </thead>
         <tbody>
-          {players.map((p, idx) => {
+          {players.map((p) => {
             const isSelected = selectedPlayerId === p.id;
             const shirtNo = p.id.split("-")[1] ?? "—";
             const marketVal = Math.max(
@@ -46,8 +64,12 @@ export function FinancialTable({
               (p.ovr - 65) * 3.2 + (p.pot - p.ovr) * 2.5
             ).toFixed(1);
             const override = contractOverrides[p.id];
-            const contractYears = override ? override.years : (idx % 4) + 2;
-            const currentWage = override ? override.wage : p.wage;
+            const expiresAt = override?.expiresAt ?? p.contract_expires_at;
+            const source = override?.contractSource ?? p.contract_source;
+            const remaining = getContractRemainingDuration(expiresAt, currentDate);
+            const contractYears = formatContractRemainingDuration(remaining, t);
+            const currentWage =
+              override?.wage ?? p.weekly_wage_eur ?? p.wage;
             const isTransferListed = Boolean(transferListedIds[p.id]);
             const isLoanListed = Boolean(loanListedIds[p.id]);
             return (
@@ -90,7 +112,10 @@ export function FinancialTable({
                   {formatWage(currentWage)}
                 </td>
                 <td className="tabular py-2.5 text-right text-ink-muted">
-                  {contractYears}y 0m
+                  <div>{contractYears}</div>
+                  <div className="mt-1">
+                    <ContractSourceBadge source={source} translations={t} />
+                  </div>
                 </td>
               </tr>
             );

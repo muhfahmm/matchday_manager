@@ -1,0 +1,14 @@
+{
+  "offCoefficients": "Koefisien Liga",
+  "europeanRankings": "Peringkat Eropa",
+  "coefficientsCardDesc": "Pantau koefisien asosiasi dalam jendela bergulir lima musim.",
+  "openCoefficients": "Buka Koefisien",
+  "coefficientsTitle": "Koefisien Asosiasi UEFA",
+  "coefficientsSubtitle": "Peringkat bergulir lima musim. Musim aktif {season} dimulai dari 0,000 dan bertambah saat hasil pertandingan Eropa tercatat.",
+  "coefficientsScoring": "Poin laga: menang 2, seri 1 (kualifikasi: 1 dan 0,5). Kelolosan ke League Phase dan kemajuan fase gugur mendapat bonus sesuai model game.",
+  "coefficientsRank": "Peringkat",
+  "coefficientsNation": "Asosiasi",
+  "coefficientsTotal": "Total 5 musim",
+  "coefficientsClubs": "Klub",
+  "coefficientsFooter": "Musim yang selesai menggunakan koefisien tersimpan; jika tidak tersedia, angka referensi yang diberikan digunakan. Musim baru dimulai dari 0,000 dan diperbarui dari hasil pertandingan yang tercatat."
+}

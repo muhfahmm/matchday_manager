@@ -1,21 +1,37 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "../../../i18n/useTranslation";
+import type { TeamOption } from "../../../menus/2team-picker/TeamPickerScreen";
+import type { PlayerRow } from "../home/HomeTab";
 import type { CupCompetitionId } from "../../../competitionLogic/england/rulesLogic";
-import type { EuropeanCompetitionId } from "../../../competitionLogic/europe/europeanScheduleLogic";
 import type {
+  EuropeanCompetitionId,
+  EuropeanKnockoutDrawRound,
+} from "../../../competitionLogic/europe/europeanScheduleLogic";
+import type {
+  CupDrawMatch,
   CupDrawTeamRosterEntry,
   CupScheduleSelection,
 } from "./cup_draw/cupDrawLogic";
-import type { BackgroundLeagueRoster } from "./fixtures/fixturesData";
+import type {
+  BackgroundLeagueRoster,
+  FixtureItem,
+} from "./fixtures/fixturesData";
+import type { EuropeanQualificationEntries } from "../../../competitionLogic/europe/europeanSlotsLogic";
 import { BackButton, HubGrid } from "../shared/HubCards";
 import { ObjectivesView } from "./objectives/ObjectivesView";
+import { calculateObjectivesOverview } from "./objectives/objectivesLogic";
+import { getLeagueStandings } from "./standings/standingsData";
 import { StandingsTab } from "./standings/StandingsTab";
 import { FixturesTab } from "./fixtures/FixturesTab";
 import { CupDrawPage } from "./cup_draw/CupDrawPage";
+import { ContinentalPlayoffDrawPage } from "./standings/ContinentalPlayoffDrawPage";
+import { ContinentalKnockoutDrawPage } from "./standings/ContinentalKnockoutDrawPage";
+import { EuropeanLeaguePhaseDrawPage } from "./standings/EuropeanLeaguePhaseDrawPage";
 import { BudgetOverviewView } from "./budget_overview/BudgetOverviewView";
 import { MyCareerView } from "./my_career/MyCareerView";
 import { ManagerMarketView } from "./manager_market/ManagerMarketView";
 import { PlayerStatsView } from "./player_stats/PlayerStatsView";
+import { LeagueCoefficientsView } from "./league_coefficients/LeagueCoefficientsView";
 
 type OfficeSection =
   | "hub"
@@ -26,56 +42,79 @@ type OfficeSection =
   | "career"
   | "market"
   | "stats"
-  | "cup-draw";
+  | "coefficients"
+  | "cup-draw"
+  | "continental-draw"
+  | "continental-knockout-draw"
+  | "european-league-phase-draw";
 
 interface OfficeTabProps {
   saveId: string;
-  careerTeams: {
-    country: string;
-    league: string;
-    tier: number;
-    club_name: string;
-  }[];
+  careerTeams: TeamOption[];
+  allLeagueTeams: TeamOption[];
+  allLeagueTeamsLoading: boolean;
+  allLeagueTeamsError: string | null;
   careerTeamsLoading: boolean;
   careerTeamsError: string | null;
-  team?: {
-    country?: string;
-    club_name?: string;
-    league?: string;
-    cup_competitions?: string;
-    stadium_name?: string;
-    ucl?: boolean;
-    uel?: boolean;
-    uecl?: boolean;
-  } | null;
+  team?: TeamOption | null;
   leagueTeams?: string[];
   backgroundLeagueRosters: BackgroundLeagueRoster[];
   cupTeamRoster: CupDrawTeamRosterEntry[];
   europeanTeamRoster: CupDrawTeamRosterEntry[];
+  europeanQualificationEntries: EuropeanQualificationEntries | null;
+  europeanTeamRosterLoading: boolean;
+  europeanTeamRosterError: string | null;
+  seasonFixtures: FixtureItem[];
+  players: PlayerRow[];
+  playersLoading: boolean;
+  playersError: string | null;
+  playerStatsSaveError: string | null;
   isSecondSeason: boolean;
+  seasonYear: number;
   currentDate?: string;
   endOfSeasonDate?: string;
   onDateChange?: (date: string) => void;
+  onDebugSkipToEndSeason: () => void;
+  debugSkipInProgress: boolean;
+  debugSkipError: string | null;
   cupDrawTarget?: {
     competitionId: CupCompetitionId;
+    seasonYear: number;
     roundNumber: number;
     cupName?: string;
+    precomputedMatches?: CupDrawMatch[];
+    additionalQualificationDraws?: {
+      competitionId: CupCompetitionId;
+      matches: CupDrawMatch[];
+    }[];
   } | null;
-  europeanDrawTarget?: EuropeanCompetitionId | null;
-  europeanDrawTargetStage?:
-    | "playoff"
-    | "round_of_16"
-    | "quarter_final"
-    | "semi_final";
+  continentalPlayoffDrawTarget?: {
+    competition: EuropeanCompetitionId;
+    seasonYear: number;
+  } | null;
+  continentalKnockoutDrawTarget?: {
+    competition: EuropeanCompetitionId;
+    seasonYear: number;
+    round: Exclude<EuropeanKnockoutDrawRound, "final">;
+  } | null;
+  europeanLeaguePhaseDrawTarget?: {
+    seasonYear: number;
+    drawDate: string;
+  } | null;
   cupScheduleTarget?: CupScheduleSelection | null;
   onOpenCupSchedule?: (selection: CupScheduleSelection) => void;
   onCloseCupDraw?: () => void;
-  onCloseEuropeanDraw?: () => void;
+  onCloseContinentalPlayoffDraw?: () => void;
+  onCloseContinentalKnockoutDraw?: () => void;
+  onCloseEuropeanLeaguePhaseDraw?: () => void;
 }
 
 export function OfficeTab({
   saveId,
   careerTeams,
+  allLeagueTeams,
+  allLeagueTeamsLoading,
+  allLeagueTeamsError,
   careerTeamsLoading,
   careerTeamsError,
   team,
@@ -83,128 +122,275 @@ export function OfficeTab({
   backgroundLeagueRosters,
   cupTeamRoster,
   europeanTeamRoster,
+  europeanQualificationEntries,
+  europeanTeamRosterLoading,
+  europeanTeamRosterError,
+  seasonFixtures,
+  players,
+  playersLoading,
+  playersError,
+  playerStatsSaveError,
   isSecondSeason,
+  seasonYear,
   currentDate,
   endOfSeasonDate,
   onDateChange,
+  onDebugSkipToEndSeason,
+  debugSkipInProgress,
+  debugSkipError,
   cupDrawTarget,
-  europeanDrawTarget,
-  europeanDrawTargetStage = "playoff",
+  continentalPlayoffDrawTarget,
+  continentalKnockoutDrawTarget,
+  europeanLeaguePhaseDrawTarget,
   cupScheduleTarget,
   onOpenCupSchedule,
   onCloseCupDraw,
-  onCloseEuropeanDraw,
+  onCloseContinentalPlayoffDraw,
+  onCloseContinentalKnockoutDraw,
+  onCloseEuropeanLeaguePhaseDraw,
 }: OfficeTabProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
+  const objectiveLeagueTeams = leagueTeams ?? [];
+  const objectivesOverview = calculateObjectivesOverview(
+    team,
+    getLeagueStandings(objectiveLeagueTeams, team?.league ?? ""),
+    seasonFixtures,
+    currentDate ?? `${seasonYear}-07-01`,
+    endOfSeasonDate ?? `${seasonYear + 1}-06-30`
+  );
   const [section, setSection] = useState<OfficeSection>(
     cupDrawTarget
       ? "cup-draw"
-      : europeanDrawTarget
-        ? "standings"
+      : continentalPlayoffDrawTarget
+        ? "continental-draw"
+        : continentalKnockoutDrawTarget
+          ? "continental-knockout-draw"
+        : europeanLeaguePhaseDrawTarget
+          ? "european-league-phase-draw"
         : "hub"
   );
 
   useEffect(() => {
     if (cupDrawTarget) setSection("cup-draw");
-    else if (europeanDrawTarget) setSection("standings");
+    else if (continentalPlayoffDrawTarget) setSection("continental-draw");
+    else if (continentalKnockoutDrawTarget) {
+      setSection("continental-knockout-draw");
+    }
+    else if (europeanLeaguePhaseDrawTarget) {
+      setSection("european-league-phase-draw");
+    }
     else if (cupScheduleTarget) setSection("calendar");
-  }, [cupDrawTarget, cupScheduleTarget, europeanDrawTarget]);
+  }, [
+    cupDrawTarget,
+    continentalPlayoffDrawTarget,
+    continentalKnockoutDrawTarget,
+    europeanLeaguePhaseDrawTarget,
+    cupScheduleTarget,
+  ]);
 
   if (section !== "hub") {
     return (
-      <div className="laptop-compact-stack flex h-full min-h-0 flex-col gap-3">
+      <div
+        className={`laptop-compact-stack flex flex-col gap-3 ${
+          section === "cup-draw" ||
+          section === "continental-draw" ||
+          section === "continental-knockout-draw" ||
+          section === "european-league-phase-draw" ||
+          section === "calendar"
+            ? "h-full min-h-0"
+            : ""
+        }`}
+      >
         <BackButton
           label={t.office ?? "Office"}
           onClick={() => {
             setSection("hub");
             if (section === "cup-draw") onCloseCupDraw?.();
-            if (section === "standings" && europeanDrawTarget) {
-              onCloseEuropeanDraw?.();
+            if (section === "continental-draw") {
+              onCloseContinentalPlayoffDraw?.();
+            }
+            if (section === "continental-knockout-draw") {
+              onCloseContinentalKnockoutDraw?.();
+            }
+            if (section === "european-league-phase-draw") {
+              onCloseEuropeanLeaguePhaseDraw?.();
             }
           }}
         />
-        <div
-          className={`flex min-h-0 flex-1 flex-col ${
-            section === "cup-draw" || section === "calendar"
-              ? "overflow-hidden"
-              : "overflow-y-auto"
-          }`}
-        >
-          {section === "objectives" && <ObjectivesView />}
-          {section === "standings" && (
-            <StandingsTab
-              careerTeams={careerTeams}
-              careerTeamsLoading={careerTeamsLoading}
-              careerTeamsError={careerTeamsError}
-              team={team}
-              currentDate={currentDate}
-              isSecondSeason={isSecondSeason}
-              europeanTeamRoster={europeanTeamRoster}
-              saveId={saveId}
-              europeanDrawTarget={europeanDrawTarget}
-              europeanDrawTargetStage={europeanDrawTargetStage}
-            />
-          )}
-          {section === "budget" && <BudgetOverviewView />}
-          {section === "career" && (
-            <MyCareerView
-              saveId={saveId}
-              currentClub={team?.club_name ?? "Club"}
-              currentLeague={team?.league ?? "League"}
+        {section === "objectives" && (
+          <ObjectivesView
+            hasTeam={Boolean(team)}
+            overview={objectivesOverview}
+          />
+        )}
+        {section === "standings" && (
+          <StandingsTab
+            careerTeams={careerTeams}
+            allLeagueTeams={allLeagueTeams}
+            allLeagueTeamsLoading={allLeagueTeamsLoading}
+            allLeagueTeamsError={allLeagueTeamsError}
+            careerTeamsLoading={careerTeamsLoading}
+            careerTeamsError={careerTeamsError}
+            europeanTeamRoster={europeanTeamRoster}
+            europeanQualificationEntries={europeanQualificationEntries}
+            europeanTeamRosterLoading={europeanTeamRosterLoading}
+            europeanTeamRosterError={europeanTeamRosterError}
+            userFixtures={seasonFixtures}
+            team={team}
+            currentDate={currentDate}
+            isSecondSeason={isSecondSeason}
+            saveId={saveId}
+          />
+        )}
+        {section === "budget" && (
+          <BudgetOverviewView
+            saveId={saveId}
+            team={team}
+            players={players}
+            playersLoading={playersLoading}
+            playersError={playersError}
+            currentDate={currentDate ?? `${seasonYear}-07-01`}
+            seasonYear={seasonYear}
+          />
+        )}
+        {section === "career" && (
+          <MyCareerView
+            saveId={saveId}
+            seasonYear={seasonYear}
+            currentDate={currentDate ?? `${seasonYear}-07-01`}
+            endOfSeasonDate={endOfSeasonDate ?? `${seasonYear + 1}-06-30`}
+            team={team}
+            leagueTeams={leagueTeams ?? []}
+            fixtures={seasonFixtures}
+          />
+        )}
+        {section === "market" && (
+          <ManagerMarketView
+            saveId={saveId}
+            seasonYear={seasonYear}
+            currentDate={currentDate ?? `${seasonYear}-07-01`}
+            careerTeams={careerTeams}
+            allLeagueTeams={allLeagueTeams}
+            currentTeam={team}
+            fixtures={seasonFixtures}
+          />
+        )}
+        {section === "stats" && (
+          <PlayerStatsView
+            saveId={saveId}
+            seasonYear={seasonYear}
+            team={team}
+            players={players}
+            playersLoading={playersLoading}
+            playersError={playersError}
+            saveError={playerStatsSaveError}
+          />
+        )}
+        {section === "coefficients" && (
+          <LeagueCoefficientsView
+            saveId={saveId}
+            seasonYear={seasonYear}
+            isSeasonComplete={Boolean(
+              currentDate &&
+                endOfSeasonDate &&
+                currentDate >= endOfSeasonDate
+            )}
+            teams={allLeagueTeams}
+            europeanRoster={europeanTeamRoster}
+            qualificationEntries={europeanQualificationEntries}
+          />
+        )}
+        {section === "cup-draw" && cupDrawTarget && (
+          <CupDrawPage
+            key={`${cupDrawTarget.seasonYear}-${cupDrawTarget.competitionId}-${cupDrawTarget.roundNumber}`}
+            initialCupId={cupDrawTarget.competitionId}
+            seasonYear={cupDrawTarget.seasonYear}
+            initialRoundNumber={cupDrawTarget.roundNumber}
+            cupName={
+              cupDrawTarget.cupName ??
+              team?.cup_competitions
+                ?.split(/[|,]/)
+                .find(
+                  (cup) =>
+                    !/champions|europa|conference|continental|ucl|uel/i.test(
+                      cup
+                    )
+                )
+                ?.trim()
+            }
+            userClubName={team?.club_name}
+            precomputedMatches={cupDrawTarget.precomputedMatches}
+            additionalQualificationDraws={
+              cupDrawTarget.additionalQualificationDraws
+            }
+            teamRoster={
+              cupDrawTarget.competitionId === "ucl_qualifying" ||
+              cupDrawTarget.competitionId === "uel_qualifying" ||
+              cupDrawTarget.competitionId === "uecl_qualifying"
+                ? europeanTeamRoster
+                : cupTeamRoster
+            }
+            onSelectMatch={onOpenCupSchedule}
+          />
+        )}
+        {section === "continental-draw" &&
+          continentalPlayoffDrawTarget && (
+            <ContinentalPlayoffDrawPage
+              key={`${continentalPlayoffDrawTarget.competition}-${continentalPlayoffDrawTarget.seasonYear}`}
+              competition={continentalPlayoffDrawTarget.competition}
+              seasonYear={continentalPlayoffDrawTarget.seasonYear}
               currentDate={currentDate ?? "2026-07-01"}
-            />
-          )}
-          {section === "market" && <ManagerMarketView />}
-          {section === "stats" && <PlayerStatsView />}
-          {section === "cup-draw" && cupDrawTarget && (
-            <CupDrawPage
-              key={`${cupDrawTarget.competitionId}-${cupDrawTarget.roundNumber}`}
-              initialCupId={cupDrawTarget.competitionId}
-              initialRoundNumber={cupDrawTarget.roundNumber}
-              cupName={
-                cupDrawTarget.cupName ??
-                team?.cup_competitions
-                  ?.split(/[|,]/)
-                  .find(
-                    (cup) =>
-                      !/champions|europa|conference|continental|ucl|uel/i.test(
-                        cup
-                      )
-                  )
-                  ?.trim()
-              }
               userClubName={team?.club_name}
-              teamRoster={
-                cupDrawTarget.competitionId.endsWith("_qualifying")
-                  ? europeanTeamRoster
-                  : cupTeamRoster
-              }
-              onSelectMatch={onOpenCupSchedule}
+              teamRoster={europeanTeamRoster}
             />
           )}
-          {section === "calendar" && (
-            <FixturesTab
-              saveId={saveId}
-              key={cupScheduleTarget?.matchId ?? "calendar"}
-              team={team}
-              leagueTeams={leagueTeams}
-              backgroundLeagueRosters={backgroundLeagueRosters}
-              cupTeamRoster={cupTeamRoster}
-              europeanTeamRoster={europeanTeamRoster}
-              isSecondSeason={isSecondSeason}
-              currentDate={currentDate}
-              endOfSeasonDate={endOfSeasonDate}
-              onDateChange={onDateChange}
-              cupScheduleTarget={cupScheduleTarget}
+        {section === "continental-knockout-draw" &&
+          continentalKnockoutDrawTarget && (
+            <ContinentalKnockoutDrawPage
+              key={`${continentalKnockoutDrawTarget.competition}-${continentalKnockoutDrawTarget.seasonYear}-${continentalKnockoutDrawTarget.round}`}
+              competition={continentalKnockoutDrawTarget.competition}
+              seasonYear={continentalKnockoutDrawTarget.seasonYear}
+              round={continentalKnockoutDrawTarget.round}
+              currentDate={currentDate ?? "2026-07-01"}
+              userClubName={team?.club_name}
+              teamRoster={europeanTeamRoster}
             />
           )}
-        </div>
+        {section === "calendar" && (
+          <FixturesTab
+            key={cupScheduleTarget?.matchId ?? "calendar"}
+            team={team}
+            leagueTeams={leagueTeams}
+            backgroundLeagueRosters={backgroundLeagueRosters}
+            cupTeamRoster={cupTeamRoster}
+            europeanTeamRoster={europeanTeamRoster}
+            europeanQualificationEntries={europeanQualificationEntries}
+            isSecondSeason={isSecondSeason}
+            currentDate={currentDate}
+            endOfSeasonDate={endOfSeasonDate}
+            onDateChange={onDateChange}
+            onDebugSkipToEndSeason={onDebugSkipToEndSeason}
+            debugSkipInProgress={debugSkipInProgress}
+            debugSkipError={debugSkipError}
+            cupScheduleTarget={cupScheduleTarget}
+          />
+        )}
+        {section === "european-league-phase-draw" &&
+          europeanLeaguePhaseDrawTarget && (
+            <EuropeanLeaguePhaseDrawPage
+              seasonYear={europeanLeaguePhaseDrawTarget.seasonYear}
+              drawDate={europeanLeaguePhaseDrawTarget.drawDate}
+              teamRoster={europeanTeamRoster}
+            />
+          )}
       </div>
     );
   }
 
   return (
-    <HubGrid<Exclude<OfficeSection, "hub" | "cup-draw">>
+    <HubGrid<
+      Exclude<OfficeSection, "hub" | "cup-draw" | "continental-draw">
+    >
       onOpen={setSection}
       cards={[
         {
@@ -213,7 +399,9 @@ export function OfficeTab({
           tag: team?.club_name ?? "Club",
           desc: t.shortTerm ?? "Short Term",
           action: t.openObjectives ?? "Open Objectives",
-          value: "0 / 3",
+          value: team
+            ? `${objectivesOverview.completedObjectives} / ${objectivesOverview.objectives.length}`
+            : "—",
         },
         {
           id: "standings",
@@ -259,6 +447,15 @@ export function OfficeTab({
             t.statsUnavailableShort ??
             "Statistics aren't available yet as no tournament has started.",
           action: t.openPlayerStats ?? "Open Player Stats",
+        },
+        {
+          id: "coefficients",
+          title: t.offCoefficients ?? "League Coefficients",
+          tag: t.europeanRankings ?? "European Rankings",
+          desc:
+            t.coefficientsCardDesc ??
+            "Track the rolling five-season association coefficients.",
+          action: t.openCoefficients ?? "Open Coefficients",
         },
       ]}
     />

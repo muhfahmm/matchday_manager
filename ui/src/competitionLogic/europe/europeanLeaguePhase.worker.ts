@@ -8,15 +8,17 @@ import type { CupDrawTeamRosterEntry } from "../../menus/4career-hub/office/cup_
 interface ScheduleRequest {
   competition: EuropeanLeaguePhaseCompetition;
   teamRoster: CupDrawTeamRosterEntry[];
+  seasonYear: number;
 }
 
 self.onmessage = (event: MessageEvent<ScheduleRequest>) => {
-  const { competition, teamRoster } = event.data;
+  const { competition, teamRoster, seasonYear } = event.data;
   const schedule = Array.from({ length: 8 }, (_, index) =>
     getEuropeanLeaguePhaseRoundMatches(
       competition,
       index + 1,
-      teamRoster
+      teamRoster,
+      seasonYear
     )
   );
   self.postMessage(schedule satisfies EuropeanLeaguePhaseMatch[][]);

@@ -1,117 +1,222 @@
+import { useState, type ReactNode } from "react";
 import type { PlayerRow } from "../../../home/HomeTab";
 import { useTranslation } from "../../../../../i18n/useTranslation";
+import { ContractSourceBadge } from "../../../transfers/ContractSourceBadge";
+import {
+  estimateTransferFee,
+  formatContractRemainingDuration,
+  formatTransferCurrency,
+  getContractRemainingDuration,
+} from "../../../transfers/transferPlayerUtils";
 
 interface PlayerProfileScreenProps {
   player: PlayerRow;
+  currentDate?: string;
+  clubName?: string;
+  clubCountry?: string;
+  clubLeague?: string;
   onBack: () => void;
 }
 
-export function PlayerProfileScreen({ player, onBack }: PlayerProfileScreenProps) {
-  const t = useTranslation("career-hub") as unknown as Record<string,string>;
-  const positions = [
-    player.position,
-    player.secondary_position,
-    player.tertiary_position,
-  ]
-    .filter(Boolean)
-    .join(" / ");
+type DetailTab = "profile" | "attributes" | "stats" | "contract";
 
-  const wageFormatted =
-    player.wage >= 1_000_000
-      ? `€${(player.wage / 1_000_000).toFixed(2)}M/wk`
-      : `€${Math.round(player.wage / 1_000)}K/wk`;
+export function PlayerProfileScreen({
+  player,
+  currentDate,
+  clubName = "",
+  clubCountry = "",
+  clubLeague = "",
+  onBack,
+}: PlayerProfileScreenProps) {
+  const t = useTranslation("career-hub") as unknown as Record<string, string>;
+  const [activeTab, setActiveTab] = useState<DetailTab>("profile");
+  const positions = Array.from(
+    new Set(
+      [
+        player.primary_position ?? player.position,
+        player.secondary_position,
+        player.tertiary_position,
+      ].filter((position): position is string => Boolean(position))
+    )
+  );
+  const positionLabel = positions.join(" / ") || player.position;
+  const tabs: { id: DetailTab; label: string }[] = [
+    { id: "profile", label: t.transferPlayerProfileTab ?? "Profile" },
+    { id: "attributes", label: t.transferPlayerAttributesTab ?? "Attributes" },
+    { id: "stats", label: t.transferPlayerStatsTab ?? "Stats" },
+    { id: "contract", label: t.transferPlayerContractTab ?? "Contract" },
+  ];
+  const expiry = player.contract_expires_at;
+  const remaining = getContractRemainingDuration(expiry, currentDate ?? "");
+  const remainingLabel = formatContractRemainingDuration(remaining, t);
+  const unavailable = t.transferExpiryNotTracked ?? "Not tracked";
+
+  const detailValue = (label: string, value: ReactNode) => (
+    <div className="rounded-menu border border-hairline bg-elevated p-3">
+      <dt className="text-[11px] text-ink-muted">{label}</dt>
+      <dd className="mt-1 break-words text-sm font-semibold text-ink">
+        {value}
+      </dd>
+    </div>
+  );
 
   return (
-    <div className="flex flex-col gap-4">
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-menu border border-hairline bg-surface p-5">
-        <div className="flex items-center gap-4">
-          <div className="flex h-14 w-14 items-center justify-center rounded-menu border border-hairline bg-elevated text-lg font-extrabold text-accent-bright">
-            {player.ovr}
-          </div>
-          <div>
-            <span className="text-[10px] font-bold tracking-widest text-accent-bright">
-              {t.playerProfile ?? "PLAYER PROFILE"}
-            </span>
-            <h2 className="text-xl font-extrabold text-ink">{player.name}</h2>
-            <span className="text-xs text-ink-muted">
-              {positions} · {player.age} {t.ageYearsShort ?? "yrs"} · {player.nationality} (
-              {player.nationality_iso})
-            </span>
-          </div>
-        </div>
-
+    <section className="rounded-menu border border-hairline bg-surface p-5 text-ink">
+      <header className="flex flex-col gap-4 border-b border-hairline pb-4 sm:flex-row sm:items-center sm:justify-between">
         <button
           type="button"
           onClick={onBack}
-          className="cursor-pointer rounded-menu border border-hairline bg-elevated px-5 py-2.5 text-sm font-semibold text-ink transition hover:border-accent"
+          className="w-fit rounded-menu border border-hairline bg-elevated px-3 py-2 text-xs font-semibold text-ink hover:border-accent"
         >
-          ‹ {t.backToSquad ?? "Back to Squad"}
+          {t.backToSquad ?? "Back to Squad"}
         </button>
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-menu border border-accent/40 bg-accent/10 text-lg font-extrabold text-accent-bright">
+            {player.ovr}
+          </span>
+          <div className="min-w-0">
+            <h2 className="truncate text-base font-extrabold sm:text-lg">
+              {player.name}
+            </h2>
+            <p className="truncate text-xs text-ink-muted">
+              {player.nationality} · {clubName}
+            </p>
+          </div>
+        </div>
       </header>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <section className="rounded-menu border border-hairline bg-surface p-5 text-xs">
-          <h3 className="mb-3 text-sm font-bold text-accent-bright">
-            {t.abilityPotential ?? "Ability & Potential"}
-          </h3>
-          <div className="flex flex-col gap-2">
-            <div className="flex justify-between rounded-menu border border-hairline bg-elevated px-3 py-2">
-              <span className="text-ink-muted">{t.currentAbility ?? "Current Ability (OVR)"}</span>
-              <span className="tabular font-extrabold text-accent-bright">
-                {player.ovr}
-              </span>
-            </div>
-            <div className="flex justify-between rounded-menu border border-hairline bg-elevated px-3 py-2">
-              <span className="text-ink-muted">{t.potential ?? "Potential (POT)"}</span>
-              <span className="tabular font-extrabold text-ink">{player.pot}</span>
-            </div>
-            <div className="flex justify-between rounded-menu border border-hairline bg-elevated px-3 py-2">
-              <span className="text-ink-muted">{t.positions ?? "Positions"}</span>
-              <span className="font-bold text-ink">{positions}</span>
-            </div>
-          </div>
-        </section>
+      <nav
+        aria-label={t.transferPlayerDetailTabs ?? "Player detail sections"}
+        role="tablist"
+        className="grid grid-cols-4 border-b border-hairline"
+      >
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            className={`border-b-2 px-2 py-3 text-xs font-bold transition sm:text-sm ${
+              activeTab === tab.id
+                ? "border-accent-bright text-accent-bright"
+                : "border-transparent text-ink-muted hover:text-ink"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </nav>
 
-        <section className="rounded-menu border border-hairline bg-surface p-5 text-xs">
-          <h3 className="mb-3 text-sm font-bold text-accent-bright">
-            {t.contractWages ?? "Contract & Wages"}
-          </h3>
-          <div className="flex flex-col gap-2">
-            <div className="flex justify-between rounded-menu border border-hairline bg-elevated px-3 py-2">
-              <span className="text-ink-muted">{t.weeklyWage ?? "Weekly Wage"}</span>
-              <span className="tabular font-bold text-ink">{wageFormatted}</span>
-            </div>
-            <div className="flex justify-between rounded-menu border border-hairline bg-elevated px-3 py-2">
-              <span className="text-ink-muted">{t.contractExpiry ?? "Contract Expiry"}</span>
-              <span className="tabular font-bold text-ink">30 Jun 2028</span>
-            </div>
-            <div className="flex justify-between rounded-menu border border-hairline bg-elevated px-3 py-2">
-              <span className="text-ink-muted">{t.squadRole ?? "Squad Role"}</span>
-              <span className="font-bold text-accent-bright">{t.firstTeam ?? "First Team"}</span>
-            </div>
+      <div role="tabpanel" className="min-h-0 p-1 sm:p-2">
+        {activeTab === "profile" && (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {detailValue(
+              t.transferSearchPosition ?? "Position",
+              positionLabel
+            )}
+            {detailValue(
+              t.transferSearchAge ?? "Age",
+              `${player.age} ${t.ageYearsShort ?? "yrs"}`
+            )}
+            {detailValue(
+              t.transferSearchNationality ?? "Nationality/Region",
+              player.nationality || "—"
+            )}
+            {detailValue(t.transferSearchTeam ?? "Team", clubName || "—")}
+            {detailValue(
+              t.transferSearchCountry ?? "Country/Region",
+              clubCountry || "—"
+            )}
+            {detailValue(
+              t.transferSearchLeague ?? "League",
+              clubLeague || "—"
+            )}
+            {detailValue(t.transferShortlistOvr ?? "OVR", player.ovr)}
+            {detailValue(t.transferPotential ?? "Potential", player.pot)}
           </div>
-        </section>
+        )}
 
-        <section className="rounded-menu border border-hairline bg-surface p-5 text-xs">
-          <h3 className="mb-3 text-sm font-bold text-accent-bright">
-            {t.fitnessForm ?? "Fitness & Form"}
-          </h3>
-          <div className="flex flex-col gap-2">
-            <div className="flex justify-between rounded-menu border border-hairline bg-elevated px-3 py-2">
-              <span className="text-ink-muted">{t.condition ?? "Condition"}</span>
-              <span className="tabular font-bold text-accent-bright">94%</span>
-            </div>
-            <div className="flex justify-between rounded-menu border border-hairline bg-elevated px-3 py-2">
-              <span className="text-ink-muted">{t.matchSharpness ?? "Match Sharpness"}</span>
-              <span className="tabular font-bold text-ink">86%</span>
-            </div>
-            <div className="flex justify-between rounded-menu border border-hairline bg-elevated px-3 py-2">
-              <span className="text-ink-muted">{t.morale ?? "Morale"}</span>
-              <span className="font-bold text-ink">{t.veryGood ?? "Very Good"}</span>
+        {activeTab === "attributes" && (
+          <div className="space-y-4">
+            <p className="rounded-menu border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-100">
+              {t.transferPlayerAttributesUnavailable ??
+                "Detailed technical, physical, and mental attributes are not available in the player database."}
+            </p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {detailValue(t.transferShortlistOvr ?? "OVR", player.ovr)}
+              {detailValue(t.transferPotential ?? "Potential", player.pot)}
+              {detailValue(
+                t.transferSearchPosition ?? "Position",
+                positionLabel
+              )}
             </div>
           </div>
-        </section>
+        )}
+
+        {activeTab === "stats" && (
+          <div className="flex min-h-48 items-center justify-center">
+            <p className="max-w-lg rounded-menu border border-dashed border-hairline p-5 text-center text-sm text-ink-muted">
+              {t.transferPlayerStatsUnavailable ??
+                "Match statistics for players at other clubs are not tracked in this career yet."}
+            </p>
+          </div>
+        )}
+
+        {activeTab === "contract" && (
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              {detailValue(
+                t.transferWeeklyWage ?? "Weekly wage (€)",
+                formatTransferCurrency(
+                  player.weekly_wage_eur ?? player.wage
+                )
+              )}
+              {detailValue(
+                t.transferPlayerEstimatedFee ?? "Estimated transfer fee",
+                formatTransferCurrency(estimateTransferFee(player))
+              )}
+              {detailValue(
+                t.transferPlayerContractExpiry ?? "Contract expiry",
+                expiry ?? unavailable
+              )}
+              {detailValue(
+                t.transferContractRemaining ?? "Time remaining",
+                remainingLabel
+              )}
+              {detailValue(
+                t.transferContractSource ?? "Data source",
+                <ContractSourceBadge
+                  source={player.contract_source}
+                  translations={t}
+                />
+              )}
+              {detailValue(
+                t.transferReleaseClause ?? "Release clause (€)",
+                player.release_clause_eur == null
+                  ? unavailable
+                  : formatTransferCurrency(player.release_clause_eur)
+              )}
+              {detailValue(
+                t.transferSellOnClause ?? "Sell-on clause (%)",
+                player.sell_on_pct == null
+                  ? unavailable
+                  : `${player.sell_on_pct}%`
+              )}
+              {detailValue(
+                t.transferAppearanceBonus ?? "Appearance bonus (€)",
+                player.appearance_bonus_eur == null
+                  ? unavailable
+                  : formatTransferCurrency(player.appearance_bonus_eur)
+              )}
+            </div>
+            <p className="rounded-menu border border-hairline bg-surface p-3 text-xs text-ink-muted">
+              {t.transferPlayerContractUnavailable ??
+                "Some contract terms may not be available in the player database."}
+            </p>
+          </div>
+        )}
       </div>
-    </div>
+    </section>
   );
 }

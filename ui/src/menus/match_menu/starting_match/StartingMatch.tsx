@@ -12,6 +12,11 @@ import { getDefendDebugLines } from "../logic/debug/defendDebug";
 import { useMatchSimulation } from "../logic/useMatchSimulation";
 import type { Mentality, Shout } from "../logic/matchEngine";
 import { ballHeight } from "../logic/goalKick";
+import { ratingTallies } from "../logic/ratingMemory";
+import {
+  buildPlayerMatchLines,
+  type CompletedMatchResult,
+} from "../../4career-hub/office/player_stats/playerStatsLogic";
 
 export interface MatchSide {
   name: string;
@@ -24,7 +29,7 @@ interface StartingMatchProps {
   /** teams[0] = tuan rumah (kiri), teams[1] = tamu (kanan) */
   teams: [MatchSide, MatchSide];
   userClubName: string;
-  onExit: (result?: { homeScore: number; awayScore: number }) => void;
+  onExit: (result?: CompletedMatchResult) => void;
 }
 
 const HOME_COLOR = "#1d4ed8";
@@ -179,12 +184,23 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
   const ratingSecond = Math.floor(state.elapsedSeconds);
   const liveRatings = useMemo(() => computeLivePlayerRatings(state), [ratingSecond]);
   const liveStamina = useMemo(() => computeLivePlayerStamina(state), [ratingSecond]);
+  const userSideIndex = away.name.toLowerCase() === userClubName.toLowerCase() ? 1 : 0;
+  const userTeamIndex: 0 | 1 = userSideIndex === 1 ? 1 : 0;
+  const completedMatchResult = (): CompletedMatchResult => ({
+    homeScore: state.homeScore,
+    awayScore: state.awayScore,
+    playerStats: buildPlayerMatchLines(
+      teams[userTeamIndex].lineup.starters.map((entry) => entry.player),
+      userTeamIndex,
+      ratingTallies(state.memoryKey),
+      computeLivePlayerRatings(state)
+    ),
+  });
 
   const familiarityUpdatedRef = useRef(false);
   useEffect(() => {
     if (!finished || familiarityUpdatedRef.current) return;
     familiarityUpdatedRef.current = true;
-    const userSideIndex = away.name.toLowerCase() === userClubName.toLowerCase() ? 1 : 0;
     const userSide = teams[userSideIndex];
     const minutesPlayed = Math.max(1, Math.round(seconds / 60));
     for (const e of userSide.lineup.starters) {
@@ -282,9 +298,7 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
           {finished ? (
             <button
               type="button"
-              onClick={() =>
-                onExit({ homeScore: state.homeScore, awayScore: state.awayScore })
-              }
+              onClick={() => onExit(completedMatchResult())}
               className="cursor-pointer rounded-menu border border-emerald-500 bg-emerald-600 px-4 py-1.5 text-xs font-extrabold uppercase text-white hover:bg-emerald-500"
             >
               {t.smFullTime ?? "Full Time"} &raquo;
@@ -314,7 +328,7 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
             onClick={() =>
               onExit(
                 finished
-                  ? { homeScore: state.homeScore, awayScore: state.awayScore }
+                  ? completedMatchResult()
                   : undefined
               )
             }

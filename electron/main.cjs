@@ -6,6 +6,7 @@ const {
   getTeams,
   getContinentalTeams,
   getPlayersByClub,
+  searchPlayers,
   updateTeamImage,
   ensurePromotionRelegationSchema,
   createCareerSave,
@@ -127,8 +128,11 @@ function registerDatabaseHandlers() {
   );
   ipcMain.handle("db:getTeams", () => getTeams());
   ipcMain.handle("db:getContinentalTeams", () => getContinentalTeams());
-  ipcMain.handle("db:getPlayersByClub", (_event, clubId) =>
-    getPlayersByClub(clubId)
+  ipcMain.handle("db:getPlayersByClub", (_event, clubId, careerStartDate) =>
+    getPlayersByClub(clubId, careerStartDate)
+  );
+  ipcMain.handle("db:searchPlayers", (_event, filters) =>
+    searchPlayers(filters)
   );
   ipcMain.handle("db:updateTeamImage", (_event, clubId, field, imageData) =>
     updateTeamImage(clubId, field, imageData)
@@ -152,6 +156,7 @@ registerDatabaseHandlers();
 app.whenReady().then(async () => {
   try {
     await ensurePromotionRelegationSchema();
+    startBackendProcess();
     createWindow();
   } catch (error) {
     console.error("Could not initialize career database schema.", error);

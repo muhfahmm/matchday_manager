@@ -19,6 +19,12 @@ export interface EuropeanLeaguePhaseMatch {
   pot: 1 | 2 | 3 | 4;
 }
 
+export const EUROPEAN_LEAGUE_PHASE_DRAW_UPDATED_EVENT =
+  "matchday-european-league-phase-draw-updated";
+
+const EUROPEAN_LEAGUE_PHASE_DRAW_STORAGE_KEY =
+  "matchday_european_league_phase_draw_v1";
+
 const leaguePhaseScheduleCache =
   new Map<string, EuropeanLeaguePhaseMatch[][]>();
 const leaguePhaseSchedulePromises =
@@ -50,15 +56,6 @@ function normalizeClubName(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
-function isCompetitionParticipant(
-  team: CupDrawTeamRosterEntry,
-  competition: EuropeanLeaguePhaseCompetition
-): boolean {
-  if (competition === "ucl") return team.ucl === true;
-  if (competition === "uel") return team.uel === true;
-  return team.uecl === true;
-}
-
 function getPot(
   index: number
 ): 1 | 2 | 3 | 4 {
@@ -75,7 +72,11 @@ function getParticipants(
   return teamRoster
     .filter(
       (team) =>
-        isCompetitionParticipant(team, competition) &&
+        (competition === "ucl"
+          ? team.ucl === true
+          : competition === "uel"
+            ? team.uel === true
+            : team.uecl === true) &&
         Boolean(team.club_name) &&
         Boolean(team.country)
     )
@@ -87,28 +88,144 @@ function getParticipants(
             normalizeClubName(team.club_name)
         ) === index
     )
-    .sort((a, b) => {
-      if (
-        a.europeanSeasonOrder !== undefined ||
-        b.europeanSeasonOrder !== undefined
-      ) {
-        return (
-          (a.europeanSeasonOrder ?? Number.MAX_SAFE_INTEGER) -
-            (b.europeanSeasonOrder ?? Number.MAX_SAFE_INTEGER) ||
-          b.ovr - a.ovr ||
-          a.club_name.localeCompare(b.club_name)
-        );
-      }
-      return (
+    .sort(
+      (a, b) =>
         b.ovr - a.ovr ||
         a.club_name.localeCompare(b.club_name)
-      );
-    })
-    .slice(0, 36);
+    );
+}
+
+export function getEuropeanLeaguePhasePots(
+  competition: EuropeanLeaguePhaseCompetition,
+  teamRoster: CupDrawTeamRosterEntry[]
+): CupDrawTeamRosterEntry[][] {
+  const participants = getParticipants(competition, teamRoster);
+  if (participants.length !== 36) {
+    throw new Error(
+      `${competition.toUpperCase()} requires exactly 36 league-phase participants; found ${participants.length}.`
+    );
+  }
+  return [0, 1, 2, 3].map((pot) => participants.slice(pot * 9, pot * 9 + 9));
+}
+
+function isValidLeaguePhaseSchedule(
+  schedule: EuropeanLeaguePhaseMatch[][],
+  participants: CupDrawTeamRosterEntry[]
+): boolean {
+  if (schedule.length !== 8 || schedule.some((round) => round.length !== 18)) {
+    return false;
+  }
+  const participantNames = new Set(
+    participants.map((team) => normalizeClubName(team.club_name))
+  );
+  return schedule.every((round) => {
+    const clubs = new Set<string>();
+    return round.every((match) => {
+      const home = normalizeClubName(match.home);
+      const away = normalizeClubName(match.away);
+      if (
+        !participantNames.has(home) ||
+        !participantNames.has(away) ||
+        home === away ||
+        clubs.has(home) ||
+        clubs.has(away)
+      ) {
+        return false;
+      }
+      clubs.add(home);
+      clubs.add(away);
+      return true;
+    }) && clubs.size === 36;
+  });
+}
+
+export function getStoredEuropeanLeaguePhaseSchedule(
+  competition: EuropeanLeaguePhaseCompetition,
+  teamRoster: CupDrawTeamRosterEntry[],
+  seasonYear: number
+): EuropeanLeaguePhaseMatch[][] | undefined {
+  const participants = getParticipants(competition, teamRoster);
+  if (participants.length !== 36 || typeof sessionStorage === "undefined") {
+    return undefined;
+  }
+  try {
+    const stored = sessionStorage.getItem(
+      EUROPEAN_LEAGUE_PHASE_DRAW_STORAGE_KEY
+    );
+    if (!stored) return undefined;
+    const draws = JSON.parse(stored) as Record<
+      string,
+      { rosterKey: string; schedule: EuropeanLeaguePhaseMatch[][] }
+    >;
+    const draw = draws[`${competition}:${seasonYear}`];
+    if (
+      !draw ||
+      draw.rosterKey !== getScheduleCacheKey(competition, seasonYear, participants) ||
+      !Array.isArray(draw.schedule) ||
+      !isValidLeaguePhaseSchedule(draw.schedule, participants)
+    ) {
+      return undefined;
+    }
+    return draw.schedule;
+  } catch (error) {
+    console.error("Could not load European League Phase draw.", error);
+    return undefined;
+  }
+}
+
+export function saveEuropeanLeaguePhaseSchedule(
+  competition: EuropeanLeaguePhaseCompetition,
+  teamRoster: CupDrawTeamRosterEntry[],
+  seasonYear: number,
+  schedule: EuropeanLeaguePhaseMatch[][]
+): void {
+  const participants = getParticipants(competition, teamRoster);
+  if (
+    participants.length !== 36 ||
+    !isValidLeaguePhaseSchedule(schedule, participants)
+  ) {
+    throw new Error(
+      `Cannot save an invalid ${competition.toUpperCase()} League Phase draw.`
+    );
+  }
+  if (typeof sessionStorage === "undefined") {
+    throw new Error("Session storage is unavailable for the European draw.");
+  }
+  const stored = sessionStorage.getItem(EUROPEAN_LEAGUE_PHASE_DRAW_STORAGE_KEY);
+  const draws = stored
+    ? (JSON.parse(stored) as Record<
+        string,
+        { rosterKey: string; schedule: EuropeanLeaguePhaseMatch[][] }
+      >)
+    : {};
+  draws[`${competition}:${seasonYear}`] = {
+    rosterKey: getScheduleCacheKey(competition, seasonYear, participants),
+    schedule,
+  };
+  sessionStorage.setItem(
+    EUROPEAN_LEAGUE_PHASE_DRAW_STORAGE_KEY,
+    JSON.stringify(draws)
+  );
+  leaguePhaseScheduleCache.set(
+    getScheduleCacheKey(competition, seasonYear, participants),
+    schedule
+  );
+  window.dispatchEvent(new Event(EUROPEAN_LEAGUE_PHASE_DRAW_UPDATED_EVENT));
+}
+
+export function clearEuropeanLeaguePhaseDraws(): void {
+  leaguePhaseScheduleCache.clear();
+  try {
+    sessionStorage.removeItem(EUROPEAN_LEAGUE_PHASE_DRAW_STORAGE_KEY);
+  } catch (error) {
+    console.error("Could not clear European League Phase draws.", error);
+  }
+  window.dispatchEvent(new Event(EUROPEAN_LEAGUE_PHASE_DRAW_UPDATED_EVENT));
 }
 
 function getScheduleCacheKey(
   competition: EuropeanLeaguePhaseCompetition,
+  seasonYear: number,
   participants: CupDrawTeamRosterEntry[]
 ): string {
   const rosterKey = participants
@@ -118,17 +235,30 @@ function getScheduleCacheKey(
     )
     .sort()
     .join("|");
-  return `${competition}:${rosterKey}`;
+  return `${competition}:${seasonYear}:${rosterKey}`;
 }
 
 export function getEuropeanLeaguePhaseScheduleAsync(
   competition: EuropeanLeaguePhaseCompetition,
-  teamRoster: CupDrawTeamRosterEntry[]
+  teamRoster: CupDrawTeamRosterEntry[],
+  seasonYear: number
 ): Promise<EuropeanLeaguePhaseMatch[][]> {
   const participants = getParticipants(competition, teamRoster);
-  if (participants.length !== 36) return Promise.resolve([]);
+  if (participants.length !== 36) {
+    return Promise.reject(
+      new Error(
+        `${competition.toUpperCase()} requires exactly 36 league-phase participants; found ${participants.length}.`
+      )
+    );
+  }
 
-  const cacheKey = getScheduleCacheKey(competition, participants);
+  const cacheKey = getScheduleCacheKey(competition, seasonYear, participants);
+  const storedSchedule = getStoredEuropeanLeaguePhaseSchedule(
+    competition,
+    teamRoster,
+    seasonYear
+  );
+  if (storedSchedule) return Promise.resolve(storedSchedule);
   const cached = leaguePhaseScheduleCache.get(cacheKey);
   if (cached) return Promise.resolve(cached);
 
@@ -154,31 +284,72 @@ export function getEuropeanLeaguePhaseScheduleAsync(
         worker.terminate();
         reject(new Error(event.message || "European schedule worker failed."));
       };
-      worker.postMessage({ competition, teamRoster: participants });
+      worker.postMessage({ competition, teamRoster: participants, seasonYear });
     }
   );
   leaguePhaseSchedulePromises.set(cacheKey, schedulePromise);
   return schedulePromise;
 }
 
+export async function ensureEuropeanLeaguePhaseSchedule(
+  competition: EuropeanLeaguePhaseCompetition,
+  teamRoster: CupDrawTeamRosterEntry[],
+  seasonYear: number
+): Promise<EuropeanLeaguePhaseMatch[][]> {
+  const storedSchedule = getStoredEuropeanLeaguePhaseSchedule(
+    competition,
+    teamRoster,
+    seasonYear
+  );
+  if (storedSchedule) return storedSchedule;
+
+  const generatedSchedule = await getEuropeanLeaguePhaseScheduleAsync(
+    competition,
+    teamRoster,
+    seasonYear
+  );
+  const concurrentlyStoredSchedule = getStoredEuropeanLeaguePhaseSchedule(
+    competition,
+    teamRoster,
+    seasonYear
+  );
+  if (concurrentlyStoredSchedule) return concurrentlyStoredSchedule;
+
+  saveEuropeanLeaguePhaseSchedule(
+    competition,
+    teamRoster,
+    seasonYear,
+    generatedSchedule
+  );
+  return generatedSchedule;
+}
+
 export function getEuropeanLeaguePhaseOpponents(
   competition: EuropeanLeaguePhaseCompetition,
   clubName: string,
-  teamRoster: CupDrawTeamRosterEntry[]
+  teamRoster: CupDrawTeamRosterEntry[],
+  seasonYear: number
 ): EuropeanLeaguePhaseOpponent[] {
   const participants = getParticipants(competition, teamRoster);
   const selectedClub = participants.find(
     (team) =>
       normalizeClubName(team.club_name) === normalizeClubName(clubName)
   );
-  if (!selectedClub || participants.length !== 36) return [];
+  if (participants.length !== 36) {
+    throw new Error(
+      `${competition.toUpperCase()} requires exactly 36 league-phase participants; found ${participants.length}.`
+    );
+  }
+  if (!selectedClub) return [];
+  const schedule = getStoredEuropeanLeaguePhaseSchedule(
+    competition,
+    teamRoster,
+    seasonYear
+  );
+  if (!schedule) return [];
 
   return Array.from({ length: 8 }, (_, roundIndex) => {
-    const match = getEuropeanLeaguePhaseRoundMatches(
-      competition,
-      roundIndex + 1,
-      teamRoster
-    ).find(
+    const match = schedule[roundIndex]?.find(
       (candidate) =>
         normalizeClubName(candidate.home) ===
           normalizeClubName(selectedClub.club_name) ||
@@ -224,25 +395,45 @@ function pairKey(home: string, away: string): string {
 
 export function getEuropeanLeaguePhaseFixtureId(
   competition: EuropeanLeaguePhaseCompetition,
+  seasonYear: number,
   matchday: number,
   home: string,
   away: string
 ): string {
-  return `fix-euro-${competition}-md${matchday}-${pairKey(home, away)}`;
+  return `fix-euro-${competition}-${seasonYear}-md${matchday}-${pairKey(home, away)}`;
 }
 
 export function getEuropeanLeaguePhaseScore(
   date: string,
   home: string,
-  away: string
+  away: string,
+  homeRating = 75,
+  awayRating = 75
 ): { homeScore: number; awayScore: number } {
   let seed = 2166136261;
-  for (const character of `${date}-${home}-${away}`) {
+  for (const character of `${date}-${home}-${away}-${homeRating}-${awayRating}`) {
     seed = Math.imul(seed ^ character.charCodeAt(0), 16777619) >>> 0;
   }
-  const homeScore = seed % 4;
-  let awayScore = (seed >>> 8) % 4;
-  if (homeScore === awayScore) awayScore = (awayScore + 1) % 4;
+  let state = seed || 1;
+  const random = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+  const ratingDifference = homeRating - awayRating;
+  const homeXg = Math.max(0.35, Math.min(3.2, 1.35 + ratingDifference * 0.045 + 0.2));
+  const awayXg = Math.max(0.35, Math.min(3.2, 1.2 - ratingDifference * 0.045));
+  const sampleGoals = (expectedGoals: number) => {
+    const limit = Math.exp(-expectedGoals);
+    let probability = 1;
+    let goals = 0;
+    do {
+      goals += 1;
+      probability *= random();
+    } while (probability > limit && goals < 8);
+    return goals - 1;
+  };
+  const homeScore = sampleGoals(homeXg);
+  const awayScore = sampleGoals(awayXg);
   return { homeScore, awayScore };
 }
 
@@ -369,16 +560,22 @@ function assignHomeAway(
 export function getEuropeanLeaguePhaseRoundMatches(
   competition: EuropeanLeaguePhaseCompetition,
   matchday: number,
-  teamRoster: CupDrawTeamRosterEntry[]
+  teamRoster: CupDrawTeamRosterEntry[],
+  seasonYear: number
 ): EuropeanLeaguePhaseMatch[] {
   const participants = getParticipants(competition, teamRoster);
-  if (participants.length !== 36) return [];
-  const cacheKey = getScheduleCacheKey(competition, participants);
+  if (participants.length !== 36) {
+    throw new Error(
+      `${competition.toUpperCase()} requires exactly 36 league-phase participants; found ${participants.length}.`
+    );
+  }
+  const cacheKey = getScheduleCacheKey(competition, seasonYear, participants);
   let schedule = leaguePhaseScheduleCache.get(cacheKey);
   if (!schedule) {
     schedule = getEuropeanLeaguePhaseSchedule(
       competition,
-      participants
+      participants,
+      seasonYear
     );
     leaguePhaseScheduleCache.set(cacheKey, schedule);
   }
@@ -387,7 +584,8 @@ export function getEuropeanLeaguePhaseRoundMatches(
 
 function getEuropeanLeaguePhaseSchedule(
   competition: EuropeanLeaguePhaseCompetition,
-  participants: CupDrawTeamRosterEntry[]
+  participants: CupDrawTeamRosterEntry[],
+  seasonYear: number
 ): EuropeanLeaguePhaseMatch[][] {
   const clubByName = new Map(
     participants.map((team) => [normalizeClubName(team.club_name), team])
@@ -422,28 +620,18 @@ function getEuropeanLeaguePhaseSchedule(
       const matched = new Set<string>();
       const orderedClubs = seededShuffle(
         participants.map((team) => normalizeClubName(team.club_name)),
-        hashName(`${competition}-${attempt}-${round}`)
-      ).sort((a, b) => {
-        const aClub = clubByName.get(a)!;
-        const bClub = clubByName.get(b)!;
-        const aCounts = potCounts.get(a)!;
-        const bCounts = potCounts.get(b)!;
-        const aAvailable = 8 - Object.values(aCounts).reduce((sum, value) => sum + value, 0);
-        const bAvailable = 8 - Object.values(bCounts).reduce((sum, value) => sum + value, 0);
-        return aAvailable - bAvailable ||
-          aClub.country.localeCompare(bClub.country) ||
-          a.localeCompare(b);
-      });
+        hashName(`${competition}-${seasonYear}-${attempt}-${round}`)
+      );
 
-      const matchClub = (index: number): boolean => {
-        if (index >= orderedClubs.length) return true;
-        const clubKey = orderedClubs[index];
-        if (matched.has(clubKey)) return matchClub(index + 1);
-        const club = clubByName.get(clubKey)!;
-        const clubCounts = potCounts.get(clubKey)!;
-        const clubPot = potByClub.get(clubKey)!;
-        const candidates = seededShuffle(
-          participants.filter((candidate) => {
+      const matchClub = (): boolean => {
+        let selectedClubKey: string | undefined;
+        let selectedCandidates: CupDrawTeamRosterEntry[] = [];
+        for (const clubKey of orderedClubs) {
+          if (matched.has(clubKey)) continue;
+          const club = clubByName.get(clubKey)!;
+          const clubCounts = potCounts.get(clubKey)!;
+          const clubPot = potByClub.get(clubKey)!;
+          const candidates = participants.filter((candidate) => {
             const candidateKey = normalizeClubName(candidate.club_name);
             if (
               matched.has(candidateKey) ||
@@ -457,8 +645,26 @@ function getEuropeanLeaguePhaseSchedule(
               clubCounts[candidatePot] < 2 &&
               potCounts.get(candidateKey)![clubPot] < 2
             );
-          }),
-          hashName(`${competition}-${attempt}-${round}-${club.club_name}`)
+          });
+          if (
+            selectedClubKey === undefined ||
+            candidates.length < selectedCandidates.length
+          ) {
+            selectedClubKey = clubKey;
+            selectedCandidates = candidates;
+          }
+        }
+        if (selectedClubKey === undefined) return true;
+        if (selectedCandidates.length === 0) return false;
+
+        const club = clubByName.get(selectedClubKey)!;
+        const clubCounts = potCounts.get(selectedClubKey)!;
+        const clubPot = potByClub.get(selectedClubKey)!;
+        const candidates = seededShuffle(
+          selectedCandidates,
+          hashName(
+            `${competition}-${seasonYear}-${attempt}-${round}-${club.club_name}`
+          )
         );
 
         for (const candidate of candidates) {
@@ -466,13 +672,13 @@ function getEuropeanLeaguePhaseSchedule(
           const candidatePot = potByClub.get(candidateKey)!;
           const home =
             hashName(
-              `${competition}-${attempt}-${round}-${pairKey(club.club_name, candidate.club_name)}`
+              `${competition}-${seasonYear}-${attempt}-${round}-${pairKey(club.club_name, candidate.club_name)}`
             ) % 2 === 0
               ? club.club_name
               : candidate.club_name;
           const away =
             home === club.club_name ? candidate.club_name : club.club_name;
-          matched.add(clubKey);
+          matched.add(selectedClubKey);
           matched.add(candidateKey);
           roundPairs.push({
             home,
@@ -485,17 +691,17 @@ function getEuropeanLeaguePhaseSchedule(
           });
           clubCounts[candidatePot] += 1;
           potCounts.get(candidateKey)![clubPot] += 1;
-          if (matchClub(index + 1)) return true;
+          if (matchClub()) return true;
           potCounts.get(candidateKey)![clubPot] -= 1;
           clubCounts[candidatePot] -= 1;
           roundPairs.pop();
-          matched.delete(clubKey);
+          matched.delete(selectedClubKey);
           matched.delete(candidateKey);
         }
         return false;
       };
 
-      return matchClub(0);
+      return matchClub();
     };
 
     let valid = true;
@@ -520,5 +726,7 @@ function getEuropeanLeaguePhaseSchedule(
     }
   }
 
-  return [];
+  throw new Error(
+    `Could not generate a valid ${competition.toUpperCase()} league-phase schedule after 200 attempts.`
+  );
 }

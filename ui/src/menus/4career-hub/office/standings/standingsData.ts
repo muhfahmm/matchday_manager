@@ -1,9 +1,12 @@
 import {
   ENGLAND_DIVISIONS,
   type DivisionRules,
-} from "../../../../competitionLogic/england/rulesLogic";
-import { PROMOTION_RELEGATION_RULES } from "../../../../competitionLogic/england/promotionRelegationRules";
-import { calculateEuropeanSlotAllocation } from "../../../../competitionLogic/europe/europeanSlotsLogic";
+} from "../../../../competitionLogic/england/rulesLogic.ts";
+import { PROMOTION_RELEGATION_RULES } from "../../../../competitionLogic/england/promotionRelegationRules.ts";
+import {
+  getEuropeanAssociationProfile,
+  type EuropeanCompetition,
+} from "../../../../competitionLogic/europe/europeanSlotsLogic.ts";
 
 export interface StandingRow {
   pos: number;
@@ -17,7 +20,18 @@ export interface StandingRow {
   gd: number;
   pts: number;
   form?: ("W" | "D" | "L")[];
-  zone?: "ucl" | "uel" | "uecl" | "promotion" | "promotion_playoff" | "relegation";
+  zone?:
+    | "ucl"
+    | "ucl_playoff"
+    | "ucl_qualifying"
+    | "uel"
+    | "uel_qualifying"
+    | "uecl"
+    | "uecl_playoff"
+    | "uecl_qualifying"
+    | "promotion"
+    | "promotion_playoff"
+    | "relegation";
 }
 
 export interface ContinentalCompetitionTeam {
@@ -37,11 +51,52 @@ export interface BracketMatch {
   secondLegDate?: string;
   firstLegScore?: string;
   secondLegScore?: string;
+  winner?: string;
 }
 
 export interface BracketRound {
   name: string;
   matches: BracketMatch[];
+}
+
+export interface DomesticCupLeagueEntry {
+  country: string;
+  league: string;
+  cup_competitions?: string;
+}
+
+export function hasSecondDivision(
+  teams: readonly { country: string; tier: number }[],
+  country: string
+): boolean {
+  return teams.some((team) => team.country === country && team.tier === 2);
+}
+
+export function getDomesticCupNamesForLeague(
+  teams: readonly DomesticCupLeagueEntry[],
+  country: string,
+  league: string,
+  fallbackCupCompetitions?: string
+): string[] {
+  const countryCupCompetitions = teams.find(
+    (team) =>
+      team.country === country &&
+      team.league === league &&
+      Boolean(team.cup_competitions)
+  )?.cup_competitions;
+  const rawCupCompetitions =
+    countryCupCompetitions ??
+    fallbackCupCompetitions ??
+    (country === "England" ? "FA Cup | Carabao Cup" : "Domestic Cup");
+
+  return rawCupCompetitions
+    .split(/[|,]/)
+    .map((cupName) => cupName.trim())
+    .filter(
+      (cupName) =>
+        cupName.length > 0 &&
+        !/champions|europa|conference|continental|ucl|uel/i.test(cupName)
+    );
 }
 
 interface TeamStats {
@@ -274,10 +329,9 @@ export function getLeagueStandings(
   teams: string[],
   leagueName: string,
   playoffWinnerClub?: string,
-  country?: string,
-  domesticCupWinner?: string,
-  leagueCupWinner?: string,
-  uelWinner?: string
+  isSingleDivision = false,
+  isTopDivision = false,
+  country?: string
 ): StandingRow[] {
   const rows = teams.map((club) => {
     const s =
@@ -311,36 +365,17 @@ export function getLeagueStandings(
   const movementRules = Object.values(PROMOTION_RELEGATION_RULES).find(
     (division) => division.name === leagueName
   );
-  const europeanZoneByClub = new Map<string, StandingRow["zone"]>();
-  if (country) {
-    const allocation = calculateEuropeanSlotAllocation({
-      country,
-      leagueRows: rows.map((row, index) => ({
-        club: row.club,
-        pos: index + 1,
-      })),
-      domesticCupWinner,
-      leagueCupWinner,
-      uelWinner,
-    });
-    for (const competition of ["ucl", "uel", "uecl"] as const) {
-      for (const club of allocation[competition]) {
-        europeanZoneByClub.set(normalizeClubName(club), competition);
-      }
-    }
-  }
 
   return rows.map((row, idx) => {
     const pos = idx + 1;
     let zone: StandingRow["zone"];
-    if (europeanZoneByClub.has(normalizeClubName(row.club))) {
-      zone = europeanZoneByClub.get(normalizeClubName(row.club));
-    } else if (
-      leagueName === "Premier League" &&
-      divisionRules?.relegationSpots &&
-      pos > rows.length - divisionRules.relegationSpots
-    ) {
-      zone = "relegation";
+    if (leagueName === "Premier League" && divisionRules) {
+      const { uclSpots, uelSpots, ueclSpots, relegationSpots } = divisionRules;
+      if (uclSpots > 0 && pos <= uclSpots) zone = "ucl";
+      else if (uelSpots > 0 && pos <= uclSpots + uelSpots) zone = "uel";
+      else if (ueclSpots > 0 && pos <= uclSpots + uelSpots + ueclSpots) zone = "uecl";
+      else if (relegationSpots > 0 && pos > rows.length - relegationSpots)
+        zone = "relegation";
     } else if (movementRules) {
       if (movementRules.automaticPromotionPositions.includes(pos))
         zone = "promotion";
@@ -351,6 +386,54 @@ export function getLeagueStandings(
         pos > rows.length - movementRules.relegationCount
       )
         zone = "relegation";
+    } else if (isSingleDivision) {
+      const profile = getEuropeanAssociationProfile(country);
+      if (profile) {
+        if (pos <= profile.uclDirectSlots) {
+          zone = "ucl";
+        } else if (
+          pos <=
+          profile.uclDirectSlots + (profile.uclPlayoffSlots ?? 0)
+        ) {
+          zone = "ucl_playoff";
+        } else if (pos <= profile.uclSlots) {
+          zone = "ucl_qualifying";
+        } else if (pos <= profile.uclSlots + profile.uelLeagueSlots) {
+          const uelPosition = pos - profile.uclSlots;
+          zone =
+            uelPosition <= profile.uelDirectSlots
+              ? "uel"
+              : "uel_qualifying";
+        } else if (
+          pos <=
+          profile.uclSlots +
+            profile.uelLeagueSlots +
+            profile.ueclLeagueSlots
+        ) {
+          zone =
+            profile.ueclStage === "playoff"
+              ? "uecl_playoff"
+              : "uecl_qualifying";
+        }
+      } else {
+        if (pos === 1) zone = "ucl";
+        else if (pos === 2) zone = "uel";
+        else if (pos === 3) zone = "uecl";
+      }
+    } else if (isTopDivision) {
+      const profile = getEuropeanAssociationProfile(country);
+      if (profile) {
+        if (pos <= profile.uclSlots) zone = "ucl";
+        else if (
+          pos <= profile.uclSlots + profile.uelLeagueSlots
+        ) zone = "uel";
+        else if (
+          pos <=
+          profile.uclSlots +
+            profile.uelLeagueSlots +
+            profile.ueclLeagueSlots
+        ) zone = "uecl";
+      }
     }
     if (
       playoffWinnerClub &&
@@ -362,20 +445,73 @@ export function getLeagueStandings(
   });
 }
 
+export function applyEuropeanCupWinnerZones(
+  rows: StandingRow[],
+  cupWinners: Array<{
+    club: string;
+    competition: "uel" | "uecl";
+  }>
+): StandingRow[] {
+  const updatedRows = rows.map((row) => ({ ...row }));
+  const competitionPriority: Record<EuropeanCompetition, number> = {
+    ucl: 0,
+    uel: 1,
+    uecl: 2,
+  };
+  const getEuropeanZoneCompetition = (
+    zone: StandingRow["zone"]
+  ): EuropeanCompetition | undefined => {
+    if (zone?.startsWith("ucl")) return "ucl";
+    if (zone?.startsWith("uel")) return "uel";
+    if (zone?.startsWith("uecl")) return "uecl";
+    return undefined;
+  };
+  const assignVacatedCupPlace = (
+    competition: EuropeanCompetition,
+    excludedClub: string
+  ) => {
+    const replacement = updatedRows.find(
+      (row) =>
+        normalizeClubName(row.club) !== normalizeClubName(excludedClub) &&
+        !getEuropeanZoneCompetition(row.zone)
+    );
+    if (replacement) replacement.zone = competition;
+  };
+
+  for (const cupWinner of cupWinners) {
+    const winnerRow = updatedRows.find(
+      (row) =>
+        normalizeClubName(row.club) === normalizeClubName(cupWinner.club)
+    );
+    if (!winnerRow) continue;
+
+    const currentCompetition = getEuropeanZoneCompetition(winnerRow.zone);
+    if (!currentCompetition) {
+      winnerRow.zone = cupWinner.competition;
+      continue;
+    }
+
+    if (
+      competitionPriority[currentCompetition] <=
+      competitionPriority[cupWinner.competition]
+    ) {
+      assignVacatedCupPlace(cupWinner.competition, cupWinner.club);
+      continue;
+    }
+
+    winnerRow.zone = cupWinner.competition;
+    assignVacatedCupPlace(currentCompetition, cupWinner.club);
+  }
+
+  return updatedRows;
+}
+
 export function getContinentalStandings(
   comp: ContinentalCompetitionId,
   teams: ContinentalCompetitionTeam[]
 ): StandingRow[] {
   return teams
     .filter((team) => team[comp])
-    .filter(
-      (team, index, competitionTeams) =>
-        competitionTeams.findIndex(
-          (candidate) =>
-            normalizeClubName(candidate.club_name) ===
-            normalizeClubName(team.club_name)
-        ) === index
-    )
     .map((team) => team.club_name)
     .map((club) => {
       const stats = continentalStatsMap.get(comp);

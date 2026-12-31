@@ -16,7 +16,6 @@ import {
   type EuropeanLeaguePhaseCompetition,
 } from "../../../../competitionLogic/europe/europeanLeaguePhaseLogic";
 import {
-  getQualificationCompetitionId,
   getStoredCupDraw,
   type CupDrawTeamRosterEntry,
 } from "../cup_draw/cupDrawLogic";
@@ -25,7 +24,6 @@ import {
   FA_CUP_RULES,
   getDomesticCupRules,
   getEuropeanQualificationRules,
-  isEuropeanQualificationCupId,
   type CupCompetitionId,
 } from "../../../../competitionLogic/england/rulesLogic";
 import { getCupMatchFixtureDate } from "./cupSchedule";
@@ -83,40 +81,13 @@ function getCompetitionShortName(name: string): string {
   return name;
 }
 
-function getEuropeanCompetitionTabClasses(
-  name: string,
-  active: boolean
-): string | undefined {
-  if (/champions|ucl/i.test(name)) {
-    return active
-      ? "border-blue-400 bg-blue-500 text-white"
-      : "border-blue-500/40 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20";
-  }
-  if (/europa|uel/i.test(name)) {
-    return active
-      ? "border-orange-400 bg-orange-500 text-white"
-      : "border-orange-500/40 bg-orange-500/10 text-orange-300 hover:bg-orange-500/20";
-  }
-  if (/conference|uecl/i.test(name)) {
-    return active
-      ? "border-green-400 bg-green-500 text-white"
-      : "border-green-500/40 bg-green-500/10 text-green-300 hover:bg-green-500/20";
-  }
-  return undefined;
-}
-
 function getCupCompetitionId(
   name: string
 ): CupCompetitionId | undefined {
   if (/premier league/i.test(name)) return undefined;
   if (/fa cup/i.test(name)) return "fa_cup";
   if (/carabao|efl cup/i.test(name)) return "efl_cup";
-  if (/qualification/i.test(name)) {
-    const competition = getEuropeanCompetitionId(name);
-    return competition
-      ? getQualificationCompetitionId(competition)
-      : undefined;
-  }
+  if (/qualification/i.test(name)) return "ucl_qualifying";
   if (/champions|europa|conference|ucl|uel|uecl/i.test(name)) {
     return undefined;
   }
@@ -152,6 +123,66 @@ function getScheduledScore(
 interface FixtureModalProps {
   fixture: FixtureItem;
   onClose: () => void;
+  onJumpToTactics?: (fixture: FixtureItem) => void;
+}
+
+export function FixtureBriefingModal({
+  fixture,
+  onClose,
+}: FixtureModalProps) {
+  const t = useTranslation("career-hub") as unknown as Record<string, string>;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+      <div className="w-full max-w-md rounded-menu border border-hairline bg-surface p-5 shadow-2xl">
+        <div className="flex items-center justify-between border-b border-hairline pb-3">
+          <div>
+            <div className="text-[11px] font-bold text-accent-bright">
+              {fixture.compName} · {fixture.round}
+            </div>
+            <h4 className="text-base font-extrabold text-ink">
+              {fixture.homeTeam} vs {fixture.awayTeam}
+            </h4>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="cursor-pointer rounded-menu border border-hairline bg-elevated px-2.5 py-1 text-xs font-semibold text-ink hover:bg-surface"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="mt-4 flex flex-col gap-2 text-xs text-ink-muted">
+          <div className="flex justify-between">
+            <span>{t.modalDateTime ?? "Date & Time"}</span>
+            <span className="font-semibold text-ink">
+              {fixture.date} · {fixture.timezone ? `${fixture.time} ${fixture.timezone}` : fixture.time}
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span>{t.modalVenue ?? "Venue"}</span>
+            <span className="font-semibold text-ink">{fixture.venue}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>{t.modalOppRank ?? "Opponent Rank"}</span>
+            <span className="font-semibold text-ink">#{fixture.opponentPos}</span>
+          </div>
+        </div>
+
+        <OtherMatchesSection fixture={fixture} />
+
+        <div className="mt-5 flex justify-end">
+          <button
+            type="button"
+            onClick={onClose}
+            className="cursor-pointer rounded-menu bg-accent px-4 py-1.5 text-xs font-bold text-canvas"
+          >
+            {t.modalClose ?? "Close"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function MatchReportModal({ fixture, onClose }: FixtureModalProps) {
@@ -275,8 +306,8 @@ export function MatchweeksView({
     }
     if (cupCompetitionId === "fa_cup") return FA_CUP_RULES.rounds;
     if (cupCompetitionId === "efl_cup") return EFL_CUP_RULES.rounds;
-    if (isEuropeanQualificationCupId(cupCompetitionId)) {
-      return getEuropeanQualificationRules(58, cupCompetitionId).rounds;
+    if (cupCompetitionId === "ucl_qualifying") {
+      return getEuropeanQualificationRules(58).rounds;
     }
     return getDomesticCupRules(
       activeCompetition,
@@ -320,7 +351,8 @@ export function MatchweeksView({
     return getEuropeanLeaguePhaseRoundMatches(
       europeanCompetitionId as EuropeanLeaguePhaseCompetition,
       selectedIdx + 1,
-      europeanTeams
+      europeanTeams,
+      roundSeasonYear
     ).map((match) => {
       const schedule = getEuropeanMatchScheduleSlot(
         europeanCompetitionId,
@@ -345,7 +377,17 @@ export function MatchweeksView({
           ? getEuropeanLeaguePhaseScore(
               schedule.date,
               match.home,
-              match.away
+              match.away,
+              europeanTeams.find(
+                (team) =>
+                  normalizeFixtureClubName(team.club_name) ===
+                  normalizeFixtureClubName(match.home)
+              )?.ovr ?? 75,
+              europeanTeams.find(
+                (team) =>
+                  normalizeFixtureClubName(team.club_name) ===
+                  normalizeFixtureClubName(match.away)
+              )?.ovr ?? 75
             )
           : undefined;
       return {
@@ -388,7 +430,8 @@ export function MatchweeksView({
     if (!cupCompetitionId || !seasonYear) return [];
     const storedMatches = getStoredCupDraw(
       cupCompetitionId,
-      selectedIdx + 1
+      selectedIdx + 1,
+      seasonYear
     );
     return storedMatches
       .filter((match) => !match.isBye)
@@ -479,13 +522,9 @@ export function MatchweeksView({
               aria-pressed={activeCompetition === competition}
               onClick={() => setSelectedCompetition(competition)}
               className={`shrink-0 cursor-pointer rounded-menu border px-3 py-1.5 text-xs font-bold transition ${
-                getEuropeanCompetitionTabClasses(
-                  competition,
-                  activeCompetition === competition
-                ) ??
-                (activeCompetition === competition
+                activeCompetition === competition
                   ? "border-accent bg-accent text-canvas"
-                  : "border-hairline bg-elevated text-ink hover:border-accent")
+                  : "border-hairline bg-elevated text-ink hover:border-accent"
               }`}
             >
               {getCompetitionShortName(competition)}

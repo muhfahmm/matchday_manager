@@ -1,603 +1,484 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
+import { getLeagueStandings } from "../standings/standingsData";
 import {
-  getCareerHistory,
-  type CareerMatchRecord,
+  normalizeFixtureClubName,
+  type FixtureItem,
+} from "../fixtures/fixturesData";
+import {
+  CAREER_SEASON_RECORDS_UPDATED_EVENT,
+  createCareerSeasonRecord,
+  loadCareerSeasonRecords,
   type CareerSeasonRecord,
-} from "./careerHistory";
+} from "./careerRecords";
+
+type CareerTab = "stats" | "records" | "trophies" | "hallOfFame";
 
 interface MyCareerViewProps {
   saveId: string;
-  currentClub: string;
-  currentLeague: string;
+  seasonYear: number;
   currentDate: string;
+  endOfSeasonDate: string;
+  team?: {
+    club_name?: string;
+    country?: string;
+    league?: string;
+    ovr?: number;
+    transfer_budget?: number;
+  } | null;
+  leagueTeams: string[];
+  fixtures: FixtureItem[];
 }
 
-function getSeasonYear(date: string): number {
-  const [year, month] = date.split("-").map(Number);
-  return month >= 7 ? year : year - 1;
+function getWinRate(record: CareerSeasonRecord): number {
+  return record.played > 0 ? (record.won / record.played) * 100 : 0;
 }
 
-function getLongestStreak(
-  matches: CareerMatchRecord[],
-  predicate: (match: CareerMatchRecord) => boolean
-): number {
-  let longest = 0;
-  let current = 0;
-  for (const match of matches) {
-    if (predicate(match)) {
-      current += 1;
-      longest = Math.max(longest, current);
-    } else {
-      current = 0;
-    }
-  }
-  return longest;
+function formatWinRate(record: CareerSeasonRecord): string {
+  return `${getWinRate(record).toFixed(0)}%`;
+}
+
+function seasonLabel(year: number): string {
+  return `${year}/${String(year + 1).slice(-2)}`;
+}
+
+function EmptyState({ text }: { text: string }) {
+  return (
+    <div className="grid place-items-center rounded-menu border border-dashed border-hairline px-4 py-10 text-center text-xs text-ink-muted">
+      {text}
+    </div>
+  );
 }
 
 export function MyCareerView({
   saveId,
-  currentClub,
-  currentLeague,
+  seasonYear,
   currentDate,
+  endOfSeasonDate,
+  team,
+  leagueTeams,
+  fixtures,
 }: MyCareerViewProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
+  const [activeTab, setActiveTab] = useState<CareerTab>("stats");
   const [history, setHistory] = useState<CareerSeasonRecord[]>([]);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [clubFilter, setClubFilter] = useState("all");
-  const [seasonFilter, setSeasonFilter] = useState("all");
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const clubName = team?.club_name ?? "";
+  const country = team?.country ?? "";
+  const league = team?.league ?? "";
+  const seasonComplete = currentDate >= endOfSeasonDate;
+  const leagueChampion = useMemo(() => {
+    if (!seasonComplete || !clubName || leagueTeams.length === 0) return false;
+    const table = getLeagueStandings(leagueTeams, league);
+    return (
+      normalizeFixtureClubName(table[0]?.club ?? "") ===
+      normalizeFixtureClubName(clubName)
+    );
+  }, [clubName, league, leagueTeams, seasonComplete]);
 
   useEffect(() => {
-    try {
-      setHistory(getCareerHistory(saveId));
-      setLoadError(null);
-    } catch (error) {
-      setLoadError(
-        error instanceof Error
-          ? error.message
-          : t.myCareerLoadError ?? "Could not load career history."
-      );
-    }
-  }, [saveId, t.myCareerLoadError]);
-
-  const allMatches = useMemo(
-    () =>
-      history
-        .flatMap((season) =>
-          season.matches.map((match) => ({
-            ...match,
-            seasonYear: season.seasonYear,
-            club: season.club,
-          }))
-        )
-        .sort(
-          (first, second) =>
-            first.date.localeCompare(second.date) ||
-            first.seasonYear - second.seasonYear
-        ),
-    [history]
-  );
-  const filteredHistory = useMemo(
-    () =>
-      [...history]
-        .filter(
-          (season) =>
-            clubFilter === "all" || season.club === clubFilter
-        )
-        .filter(
-          (season) =>
-            seasonFilter === "all" ||
-            season.seasonYear === Number(seasonFilter)
-        )
-        .sort((first, second) => second.seasonYear - first.seasonYear),
-    [clubFilter, history, seasonFilter]
-  );
-  const aggregate = useMemo(() => {
-    const matchesPlayed = allMatches.length;
-    const wins = allMatches.filter((match) => match.result === "W").length;
-    const goalsFor = allMatches.reduce(
-      (total, match) => total + match.goalsFor,
-      0
-    );
-    const goalsAgainst = allMatches.reduce(
-      (total, match) => total + match.goalsAgainst,
-      0
-    );
-    const promotions = history.filter(
-      (season) => season.movement === "promotion"
-    ).length;
-    const relegations = history.filter(
-      (season) => season.movement === "relegation"
-    ).length;
-    const longestWin = [...allMatches]
-      .filter(
-        (match) =>
-          match.goalsFor > match.goalsAgainst
-      )
-      .sort(
-        (first, second) =>
-          second.goalsFor - second.goalsAgainst -
-          (first.goalsFor - first.goalsAgainst)
-      )[0];
-    const longestLoss = [...allMatches]
-      .filter((match) => match.goalsAgainst > match.goalsFor)
-      .sort(
-        (first, second) =>
-          second.goalsAgainst - second.goalsFor -
-          (first.goalsAgainst - first.goalsFor)
-      )[0];
-    const highestScoringMatch = [...allMatches].sort(
-      (first, second) =>
-        second.goalsFor +
-        second.goalsAgainst -
-        (first.goalsFor + first.goalsAgainst)
-    )[0];
-    return {
-      matchesPlayed,
-      wins,
-      draws: allMatches.filter((match) => match.result === "D").length,
-      losses: allMatches.filter((match) => match.result === "L").length,
-      goalsFor,
-      goalsAgainst,
-      winRate: matchesPlayed ? Math.round((wins / matchesPlayed) * 100) : 0,
-      promotions,
-      relegations,
-      longestWin,
-      longestLoss,
-      highestScoringMatch,
-      unbeatenStreak: getLongestStreak(
-        allMatches,
-        (match) => match.result !== "L"
-      ),
-      cleanSheetStreak: getLongestStreak(
-        allMatches,
-        (match) => match.goalsAgainst === 0
-      ),
-      trophies: history.reduce(
-        (total, season) => total + season.trophies.length,
-        0
-      ),
+    const refreshHistory = () => {
+      try {
+        setHistory(loadCareerSeasonRecords(window.localStorage, saveId));
+        setHistoryError(null);
+      } catch (error) {
+        console.error("Could not load career records.", error);
+        setHistoryError(
+          error instanceof Error ? error.message : String(error)
+        );
+      }
     };
-  }, [allMatches, history]);
-  const trophyCabinet = useMemo(() => {
-    const cabinet = new Map<string, number[]>();
-    for (const season of history) {
-      for (const trophy of season.trophies) {
-        const seasons = cabinet.get(trophy) ?? [];
-        seasons.push(season.seasonYear);
-        cabinet.set(trophy, seasons);
-      }
-    }
-    return Array.from(cabinet.entries()).sort(
-      (first, second) =>
-        second[1].length - first[1].length ||
-        first[0].localeCompare(second[0])
+    refreshHistory();
+    window.addEventListener(
+      CAREER_SEASON_RECORDS_UPDATED_EVENT,
+      refreshHistory
     );
-  }, [history]);
-  const competitionStats = useMemo(() => {
-    const stats = new Map<
-      string,
-      {
-        name: string;
-        category: string;
-        played: number;
-        won: number;
-        drawn: number;
-        lost: number;
-        goalsFor: number;
-        goalsAgainst: number;
-      }
-    >();
-    for (const season of history) {
-      for (const competition of season.competitions) {
-        const key = `${competition.category}:${competition.name}`;
-        const total = stats.get(key) ?? {
-          name: competition.name,
-          category: competition.category,
-          played: 0,
-          won: 0,
-          drawn: 0,
-          lost: 0,
-          goalsFor: 0,
-          goalsAgainst: 0,
-        };
-        total.played += competition.played;
-        total.won += competition.won;
-        total.drawn += competition.drawn;
-        total.lost += competition.lost;
-        total.goalsFor += competition.goalsFor;
-        total.goalsAgainst += competition.goalsAgainst;
-        stats.set(key, total);
-      }
-    }
-    return Array.from(stats.values()).sort(
+    return () =>
+      window.removeEventListener(
+        CAREER_SEASON_RECORDS_UPDATED_EVENT,
+        refreshHistory
+      );
+  }, [saveId]);
+
+  const currentRecord = useMemo(
+    () =>
+      createCareerSeasonRecord({
+        seasonYear,
+        clubName,
+        country,
+        league,
+        fixtures,
+        leagueChampion,
+      }),
+    [
+      clubName,
+      country,
+      fixtures,
+      league,
+      leagueChampion,
+      seasonYear,
+    ]
+  );
+  const careerRecords = useMemo(
+    () => [
+      ...history.filter((record) => record.seasonYear !== seasonYear),
+      currentRecord,
+    ].sort((first, second) => first.seasonYear - second.seasonYear),
+    [currentRecord, history, seasonYear]
+  );
+  const totals = useMemo(
+    () =>
+      careerRecords.reduce(
+        (sum, record) => ({
+          played: sum.played + record.played,
+          won: sum.won + record.won,
+          drawn: sum.drawn + record.drawn,
+          lost: sum.lost + record.lost,
+          trophies: sum.trophies + record.trophies.length,
+        }),
+        { played: 0, won: 0, drawn: 0, lost: 0, trophies: 0 }
+      ),
+    [careerRecords]
+  );
+  const allTrophies = useMemo(
+    () =>
+      careerRecords.flatMap((record) =>
+        record.trophies.map((trophy) => ({
+          seasonYear: record.seasonYear,
+          clubName: record.clubName,
+          trophy,
+        }))
+      ),
+    [careerRecords]
+  );
+  const bestSeason = [...careerRecords]
+    .filter((record) => record.played > 0)
+    .sort(
       (first, second) =>
-        first.category.localeCompare(second.category) ||
-        first.name.localeCompare(second.name)
-    );
-  }, [history]);
-  const clubs = useMemo(
-    () => Array.from(new Set(history.map((season) => season.club))).sort(),
-    [history]
-  );
-  const seasons = useMemo(
-    () => [...history].sort((first, second) => second.seasonYear - first.seasonYear),
-    [history]
-  );
-
-  const handleExport = () => {
-    const file = new Blob([JSON.stringify(history, null, 2)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(file);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `career-history-${saveId}.json`;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
-
-  const label = (key: string, fallback: string) => t[key] ?? fallback;
-  const currentSeasonYear = getSeasonYear(currentDate);
-  const clubSeasons =
-    history.filter((season) => season.club === currentClub).length + 1;
+        getWinRate(second) - getWinRate(first) ||
+        second.won - first.won
+    )[0];
+  const mostWins = [...careerRecords].sort(
+    (first, second) => second.won - first.won
+  )[0];
+  const mostMatches = [...careerRecords].sort(
+    (first, second) => second.played - first.played
+  )[0];
+  const winRate = totals.played > 0 ? (totals.won / totals.played) * 100 : 0;
+  const tabs: { id: CareerTab; label: string }[] = [
+    { id: "stats", label: t.myCareerStats ?? "Stats" },
+    { id: "records", label: t.myCareerRecords ?? "Records" },
+    { id: "trophies", label: t.myCareerTrophies ?? "Trophies" },
+    { id: "hallOfFame", label: t.myCareerHallOfFame ?? "Hall of Fame" },
+  ];
+  const share = (value: number) =>
+    totals.played > 0 ? (value / totals.played) * 100 : 0;
+  const resultLegend: [string, number, string][] = [
+    [t.myCareerWinsShort ?? "W", totals.won, "bg-emerald-400"],
+    [t.myCareerDrawsShort ?? "D", totals.drawn, "bg-ink-muted/70"],
+    [t.myCareerLossesShort ?? "L", totals.lost, "bg-red-400"],
+  ];
 
   return (
-    <section className="space-y-4 rounded-menu border border-hairline bg-surface p-4 sm:p-5">
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-hairline pb-3">
-        <div>
-          <h2 className="text-sm font-bold text-accent-bright">
-            {label("myCareerTitle", "My Career")}
-          </h2>
-          <p className="mt-1 text-xs text-ink-muted">
-            {label(
-              "myCareerSubtitle",
-              "A season-by-season record of your managerial career."
-            )}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={handleExport}
-          disabled={history.length === 0}
-          className="rounded-menu border border-hairline bg-elevated px-3 py-2 text-xs font-semibold text-ink hover:border-accent disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {label("myCareerExport", "Export career")}
-        </button>
-      </header>
+    <section className="flex h-full min-h-0 flex-col gap-3">
+      <h2 className="px-1 text-base font-extrabold text-ink">
+        {t.myCareerTitle ?? "My Career"}
+      </h2>
 
-      {loadError && (
-        <p
-          className="rounded-menu border border-danger/40 bg-danger/10 p-3 text-sm text-danger"
+      {historyError && (
+        <div
           role="alert"
+          className="rounded-menu border border-red-500/40 bg-red-950/20 px-4 py-3 text-xs text-red-200"
         >
-          {loadError}
-        </p>
+          {t.myCareerHistoryError ?? "Career history could not be loaded."}{" "}
+          {historyError}
+        </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {[
-          [label("myCareerTrophies", "Trophies"), aggregate.trophies],
-          [label("myCareerMatches", "Matches"), aggregate.matchesPlayed],
-          [
-            label("myCareerTotalRecord", "Career W-D-L"),
-            `${aggregate.wins}-${aggregate.draws}-${aggregate.losses}`,
-          ],
-          [label("myCareerWinRate", "Win rate"), `${aggregate.winRate}%`],
-          [
-            label("myCareerGoals", "Goals for / against"),
-            `${aggregate.goalsFor} / ${aggregate.goalsAgainst}`,
-          ],
-          [
-            label("myCareerSeasons", "Completed seasons"),
-            history.length,
-          ],
-          [
-            label("myCareerPromotionRelegation", "Promotions / relegations"),
-            `${aggregate.promotions} / ${aggregate.relegations}`,
-          ],
-          [label("myCareerUnbeaten", "Longest unbeaten run"), aggregate.unbeatenStreak],
-          [label("myCareerCleanSheets", "Longest clean-sheet run"), aggregate.cleanSheetStreak],
-        ].map(([title, value]) => (
-          <div
-            key={String(title)}
-            className="rounded-menu border border-hairline bg-elevated p-3"
-          >
-            <div className="text-[11px] text-ink-muted">{title}</div>
-            <div className="tabular mt-1 text-lg font-extrabold text-ink">
-              {value}
+      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[280px_minmax(0,1fr)]">
+        {/* Manager summary */}
+        <aside className="flex flex-col gap-5 overflow-y-auto rounded-menu border border-hairline bg-surface p-5">
+          <div className="relative mx-auto h-32 w-32 shrink-0">
+            <svg
+              viewBox="0 0 36 36"
+              className="h-full w-full -rotate-90"
+              role="img"
+              aria-label={`${t.myCareerWinRate ?? "Win rate"} ${winRate.toFixed(0)}%`}
+            >
+              <circle
+                cx="18"
+                cy="18"
+                r="15.9155"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.6"
+                className="text-hairline"
+              />
+              <circle
+                cx="18"
+                cy="18"
+                r="15.9155"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.6"
+                strokeLinecap="round"
+                strokeDasharray={`${winRate} ${100 - winRate}`}
+                className="text-accent-bright transition-[stroke-dasharray] duration-500"
+              />
+            </svg>
+            <div className="absolute inset-0 grid place-content-center text-center">
+              <div className="text-3xl font-black leading-none tabular text-ink">
+                {winRate.toFixed(0)}%
+              </div>
+              <div className="mt-1 text-[11px] text-ink-muted">
+                {t.myCareerWinRate ?? "Win rate"}
+              </div>
             </div>
           </div>
-        ))}
-      </div>
 
-      <div className="rounded-menu border border-accent/30 bg-accent/5 p-3 text-sm">
-        <span className="text-ink-muted">
-          {label("myCareerCurrentClub", "Current club")}:
-        </span>{" "}
-        <strong className="text-ink">{currentClub}</strong>
-        <span className="mx-2 text-ink-muted">·</span>
-        <span className="text-ink-muted">{currentLeague}</span>
-        <span className="mx-2 text-ink-muted">·</span>
-        <span className="text-ink-muted">
-          {label("myCareerClubTenure", "Season at club")} {clubSeasons}
-        </span>
-        <span className="ml-2 text-ink-muted">
-          ({currentSeasonYear}/{currentSeasonYear + 1})
-        </span>
-      </div>
+          <div className="text-center">
+            <div className="truncate text-base font-extrabold text-ink">
+              {clubName || (t.myCareerNoClub ?? "No club")}
+            </div>
+            <div className="mt-1 truncate text-xs text-ink-muted">
+              {[country, league].filter(Boolean).join(" · ")}
+            </div>
+          </div>
 
-      {history.length === 0 ? (
-        <p className="rounded-menu border border-hairline bg-elevated p-4 text-sm text-ink-muted">
-          {label(
-            "myCareerNoSeasons",
-            "Your season archive will be created when you complete your first season."
-          )}
-        </p>
-      ) : (
-        <>
-          <section>
-            <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-ink-muted">
-              {label("myCareerTrophyCabinet", "Trophy cabinet")}
-            </h3>
-            {trophyCabinet.length === 0 ? (
-              <p className="rounded-menu border border-hairline bg-elevated p-3 text-sm text-ink-muted">
-                {label("myCareerNoTrophies", "No trophies recorded yet.")}
-              </p>
-            ) : (
-              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                {trophyCabinet.map(([name, years]) => (
-                  <div
-                    key={name}
-                    className="rounded-menu border border-hairline bg-elevated p-3"
-                  >
-                    <div className="font-bold text-ink">{name}</div>
-                    <div className="mt-1 text-xs text-ink-muted">
-                      {years.length}× ·{" "}
-                      {years.map((year) => `${year}/${year + 1}`).join(", ")}
-                    </div>
-                  </div>
-                ))}
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-menu bg-elevated p-3">
+              <div className="text-[11px] text-ink-muted">
+                {t.myCareerRating ?? "Club rating"}
+              </div>
+              <div className="mt-1 text-base font-bold tabular text-ink">
+                {team?.ovr ?? "—"}
+              </div>
+            </div>
+            <div className="rounded-menu bg-elevated p-3">
+              <div className="text-[11px] text-ink-muted">
+                {t.myCareerBudget ?? "Transfer budget"}
+              </div>
+              <div className="mt-1 truncate text-base font-bold tabular text-ink">
+                {typeof team?.transfer_budget === "number"
+                  ? new Intl.NumberFormat(undefined, {
+                      notation: "compact",
+                      maximumFractionDigits: 1,
+                    }).format(team.transfer_budget)
+                  : "—"}
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-xs text-ink-muted">
+                {t.myCareerMatches ?? "Matches played"}
+              </span>
+              <span className="text-lg font-extrabold tabular text-ink">
+                {totals.played}
+              </span>
+            </div>
+            <div
+              className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-hairline/60"
+              role="presentation"
+            >
+              {resultLegend.map(([label, value, color]) => (
+                <div
+                  key={label}
+                  className={`${color} transition-[width] duration-500`}
+                  style={{ width: `${share(value)}%` }}
+                />
+              ))}
+            </div>
+            <ul className="mt-2.5 flex items-center justify-between text-xs">
+              {resultLegend.map(([label, value, color]) => (
+                <li key={label} className="flex items-center gap-1.5">
+                  <span className={`h-2 w-2 rounded-full ${color}`} />
+                  <span className="text-ink-muted">{label}</span>
+                  <span className="font-bold tabular text-ink">{value}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="flex items-baseline justify-between gap-2 border-t border-hairline pt-4">
+            <span className="text-xs text-ink-muted">
+              {t.myCareerTrophies ?? "Trophies"}
+            </span>
+            <span className="text-lg font-extrabold tabular text-accent-bright">
+              {totals.trophies}
+            </span>
+          </div>
+        </aside>
+
+        {/* Detail panel */}
+        <div className="flex min-h-0 flex-col rounded-menu border border-hairline bg-surface p-3 sm:p-4">
+          <nav
+            aria-label={t.myCareerSections ?? "Career record sections"}
+            className="flex gap-1 overflow-x-auto rounded-menu border border-hairline bg-elevated p-1"
+          >
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                aria-pressed={activeTab === tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`min-h-9 flex-1 whitespace-nowrap rounded px-3 text-xs font-bold transition ${
+                  activeTab === tab.id
+                    ? "bg-accent text-canvas"
+                    : "text-ink-muted hover:bg-surface hover:text-ink"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </nav>
+
+          <div className="min-h-0 flex-1 overflow-y-auto pt-4">
+            {activeTab === "stats" && (
+              <div className="overflow-x-auto rounded-menu border border-hairline">
+                <table className="w-full min-w-[640px] text-left text-xs">
+                  <thead className="bg-elevated text-[11px] text-ink-muted">
+                    <tr>
+                      <th className="px-3 py-2.5 font-semibold">{t.myCareerSeason ?? "Season"}</th>
+                      <th className="px-3 py-2.5 font-semibold">{t.myCareerClub ?? "Club"}</th>
+                      <th className="px-3 py-2.5 text-center font-semibold">{t.myCareerMatchesShort ?? "P"}</th>
+                      <th className="px-3 py-2.5 text-center font-semibold">{t.myCareerWinsShort ?? "W"}</th>
+                      <th className="px-3 py-2.5 text-center font-semibold">{t.myCareerDrawsShort ?? "D"}</th>
+                      <th className="px-3 py-2.5 text-center font-semibold">{t.myCareerLossesShort ?? "L"}</th>
+                      <th className="px-3 py-2.5 text-center font-semibold">{t.myCareerWinRate ?? "Win rate"}</th>
+                      <th className="px-3 py-2.5 font-semibold">{t.myCareerCompetitions ?? "Competitions"}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-hairline/60">
+                    {[...careerRecords].reverse().map((record) => {
+                      const isCurrent = record.seasonYear === seasonYear;
+                      return (
+                        <tr
+                          key={`${record.seasonYear}-${record.clubName}`}
+                          className={
+                            isCurrent
+                              ? "bg-accent/5"
+                              : "hover:bg-elevated/60"
+                          }
+                        >
+                          <td className="px-3 py-3 font-bold text-ink">
+                            {seasonLabel(record.seasonYear)}
+                          </td>
+                          <td className="px-3 py-3 text-ink">{record.clubName}</td>
+                          <td className="px-3 py-3 text-center tabular">{record.played}</td>
+                          <td className="px-3 py-3 text-center tabular text-emerald-300">{record.won}</td>
+                          <td className="px-3 py-3 text-center tabular text-ink-muted">{record.drawn}</td>
+                          <td className="px-3 py-3 text-center tabular text-red-300">{record.lost}</td>
+                          <td className="px-3 py-3 text-center font-bold tabular text-accent-bright">
+                            {formatWinRate(record)}
+                          </td>
+                          <td className="max-w-56 truncate px-3 py-3 text-ink-muted">
+                            {record.competitions.join(", ") || "—"}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             )}
-          </section>
 
-          <section>
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-xs font-bold uppercase tracking-wide text-ink-muted">
-                {label("myCareerSeasonHistory", "Season history")}
-              </h3>
-              <div className="flex gap-2">
-                <select
-                  aria-label={label("myCareerFilterClub", "Filter by club")}
-                  value={clubFilter}
-                  onChange={(event) => setClubFilter(event.target.value)}
-                  className="rounded-menu border border-hairline bg-elevated px-2 py-1.5 text-xs text-ink"
-                >
-                  <option value="all">{label("myCareerAllClubs", "All clubs")}</option>
-                  {clubs.map((club) => (
-                    <option key={club} value={club}>{club}</option>
-                  ))}
-                </select>
-                <select
-                  aria-label={label("myCareerFilterSeason", "Filter by season")}
-                  value={seasonFilter}
-                  onChange={(event) => setSeasonFilter(event.target.value)}
-                  className="rounded-menu border border-hairline bg-elevated px-2 py-1.5 text-xs text-ink"
-                >
-                  <option value="all">{label("myCareerAllSeasons", "All seasons")}</option>
-                  {seasons.map((season) => (
-                    <option key={season.seasonYear} value={season.seasonYear}>
-                      {season.seasonYear}/{season.seasonYear + 1}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            <div className="space-y-2">
-              {filteredHistory.map((season) => (
-                <details
-                  key={season.seasonYear}
-                  className="group rounded-menu border border-hairline bg-elevated"
-                >
-                  <summary className="cursor-pointer list-none p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <strong className="text-ink">
-                          {season.seasonYear}/{season.seasonYear + 1}
-                        </strong>
-                        <span className="mx-2 text-ink-muted">·</span>
-                        <span className="text-ink">{season.club}</span>
-                        <span className="mx-2 text-ink-muted">·</span>
-                        <span className="text-ink-muted">{season.league}</span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="font-bold text-accent-bright">
-                          {label("myCareerTier", "Tier")} {season.tier} · #
-                          {season.leaguePosition}
-                        </span>
-                        <span className="text-ink-muted">
-                          {season.won}W {season.drawn}D {season.lost}L
-                        </span>
-                        {season.movement !== "stayed" && (
-                          <span className="rounded-full bg-accent/15 px-2 py-1 font-semibold text-accent-bright">
-                            {season.movement === "promotion"
-                              ? label("myCareerPromoted", "Promoted")
-                              : label("myCareerRelegated", "Relegated")}
-                            {season.movementReason === "playoff"
-                              ? ` · ${label("myCareerPlayoffWinner", "Play-off winner")}`
-                              : ""}
-                          </span>
-                        )}
-                        {season.trophies.filter(
-                          (trophy) =>
-                            !/champions|europa|conference|continental|ucl|uel/i.test(
-                              trophy
-                            )
-                        ).length >= 2 && (
-                          <span className="rounded-full bg-amber-400/15 px-2 py-1 font-semibold text-amber-200">
-                            {label("myCareerDomesticDouble", "Domestic double")}
-                          </span>
-                        )}
-                        {season.trophies.map((trophy) => (
-                          <span
-                            key={trophy}
-                            className="rounded-full bg-amber-400/15 px-2 py-1 font-semibold text-amber-200"
-                          >
-                            {trophy}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </summary>
-                  <div className="grid gap-3 border-t border-hairline p-3 lg:grid-cols-2">
-                    <div>
-                      <h4 className="mb-2 text-xs font-bold text-ink">
-                        {label("myCareerCompetitionNotes", "Competitions")}
-                      </h4>
-                      <div className="space-y-1.5">
-                        {season.competitions.map((competition) => (
-                          <div
-                            key={`${competition.category}-${competition.name}`}
-                            className="flex flex-wrap justify-between gap-2 text-xs"
-                          >
-                            <span className="text-ink">
-                              {competition.name}
-                              {competition.category !== "domestic_league" && (
-                                <span className="ml-1 text-ink-muted">
-                                  · {competition.bestStage}
-                                </span>
-                              )}
-                            </span>
-                            <span className="tabular text-ink-muted">
-                              {competition.played}P {competition.won}W{" "}
-                              {competition.drawn}D {competition.lost}L ·{" "}
-                              {competition.goalsFor}/{competition.goalsAgainst}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <h4 className="mb-2 text-xs font-bold text-ink">
-                        {label("myCareerSeasonStats", "League record")}
-                      </h4>
-                      <p className="text-xs text-ink-muted">
-                        {season.played} {label("myCareerMatches", "matches")} ·{" "}
-                        {season.goalsFor}-{season.goalsAgainst} ·{" "}
-                        {season.movement === "stayed"
-                          ? label("myCareerStayed", "Stayed in division")
-                          : season.movement === "promotion"
-                            ? label("myCareerPromoted", "Promoted")
-                            : label("myCareerRelegated", "Relegated")}
-                      </p>
-                    </div>
-                  </div>
-                </details>
-              ))}
-            </div>
-          </section>
-
-          <section>
-            <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-ink-muted">
-              {label("myCareerRecords", "Career records")}
-            </h3>
-            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-              {[
-                {
-                  title: label("myCareerBiggestWin", "Biggest win"),
-                  match: aggregate.longestWin,
-                },
-                {
-                  title: label("myCareerBiggestLoss", "Biggest defeat"),
-                  match: aggregate.longestLoss,
-                },
-                {
-                  title: label("myCareerHighestScore", "Highest-scoring match"),
-                  match: aggregate.highestScoringMatch,
-                },
-              ].map(({ title, match }) => (
-                <div
-                  key={String(title)}
-                  className="rounded-menu border border-hairline bg-elevated p-3"
-                >
-                  <div className="text-[11px] text-ink-muted">{title}</div>
-                  {match ? (
-                    <>
-                      <div className="mt-1 font-bold text-ink">
-                        {match.goalsFor}-{match.goalsAgainst} vs {match.opponent}
-                      </div>
-                      <div className="text-[11px] text-ink-muted">
-                        {match.competition} · {match.date}
-                      </div>
-                    </>
-                  ) : (
-                    <div className="mt-1 text-sm text-ink-muted">—</div>
-                  )}
-                </div>
-              ))}
-              <div className="rounded-menu border border-hairline bg-elevated p-3">
-                <div className="text-[11px] text-ink-muted">
-                  {label("myCareerUnbeaten", "Longest unbeaten run")}
-                </div>
-                <div className="tabular mt-1 font-bold text-ink">
-                  {aggregate.unbeatenStreak}
-                </div>
-              </div>
-              <div className="rounded-menu border border-hairline bg-elevated p-3">
-                <div className="text-[11px] text-ink-muted">
-                  {label("myCareerCleanSheets", "Longest clean-sheet run")}
-                </div>
-                <div className="tabular mt-1 font-bold text-ink">
-                  {aggregate.cleanSheetStreak}
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <section>
-            <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-ink-muted">
-              {label("myCareerByCompetition", "Record by competition")}
-            </h3>
-            <div className="overflow-x-auto rounded-menu border border-hairline">
-              <table className="w-full min-w-[560px] text-left text-xs">
-                <thead className="bg-elevated text-ink-muted">
-                  <tr>
-                    <th className="p-2">{label("myCareerCompetitionNotes", "Competition")}</th>
-                    <th className="p-2">{label("myCareerMatches", "Matches")}</th>
-                    <th className="p-2">W-D-L</th>
-                    <th className="p-2">GF-GA</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {competitionStats.map((competition) => (
-                    <tr
-                      key={`${competition.category}-${competition.name}`}
-                      className="border-t border-hairline text-ink"
+            {activeTab === "records" &&
+              (careerRecords.length === 0 ? (
+                <EmptyState
+                  text={t.myCareerNoRecords ?? "Records will appear after you play matches."}
+                />
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {[
+                    {
+                      label: t.myCareerMostWins ?? "Most wins in a season",
+                      record: mostWins,
+                      value: mostWins?.won ?? 0,
+                    },
+                    {
+                      label: t.myCareerMostMatches ?? "Most matches in a season",
+                      record: mostMatches,
+                      value: mostMatches?.played ?? 0,
+                    },
+                    {
+                      label: t.myCareerBestWinRate ?? "Best season win rate",
+                      record: bestSeason,
+                      value: bestSeason ? formatWinRate(bestSeason) : "0%",
+                    },
+                    {
+                      label: t.myCareerTrophies ?? "Trophies",
+                      record: undefined,
+                      value: totals.trophies,
+                    },
+                  ].map((item) => (
+                    <article
+                      key={item.label}
+                      className="rounded-menu border border-hairline bg-elevated p-4"
                     >
-                      <td className="p-2">
-                        {competition.name}
-                        {competition.category === "european" && (
-                          <span className="ml-1 text-ink-muted">
-                            ({label("myCareerEuropean", "Europe")})
-                          </span>
-                        )}
-                      </td>
-                      <td className="p-2 tabular">{competition.played}</td>
-                      <td className="p-2 tabular">
-                        {competition.won}-{competition.drawn}-{competition.lost}
-                      </td>
-                      <td className="p-2 tabular">
-                        {competition.goalsFor}-{competition.goalsAgainst}
-                      </td>
-                    </tr>
+                      <div className="text-xs text-ink-muted">{item.label}</div>
+                      <div className="mt-2 text-3xl font-black leading-none tabular text-accent-bright">
+                        {item.value}
+                      </div>
+                      {item.record && (
+                        <div className="mt-2 truncate text-[11px] text-ink-muted">
+                          {seasonLabel(item.record.seasonYear)} · {item.record.clubName}
+                        </div>
+                      )}
+                    </article>
                   ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </>
-      )}
+                </div>
+              ))}
+
+            {activeTab === "trophies" &&
+              (allTrophies.length === 0 ? (
+                <EmptyState
+                  text={t.myCareerNoTrophies ?? "Trophies you win will be displayed here."}
+                />
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  {allTrophies.map((item, index) => (
+                    <article
+                      key={`${item.seasonYear}-${item.trophy}-${index}`}
+                      className="rounded-menu border border-accent/30 border-l-4 border-l-accent-bright bg-accent/5 p-4"
+                    >
+                      <div className="text-sm font-extrabold text-ink">
+                        {item.trophy}
+                      </div>
+                      <div className="mt-1.5 truncate text-xs text-ink-muted">
+                        {seasonLabel(item.seasonYear)} · {item.clubName}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ))}
+
+            {activeTab === "hallOfFame" &&
+              (allTrophies.length === 0 ? (
+                <EmptyState
+                  text={t.myCareerHallOfFameEmpty ?? "Win a trophy to enter your Hall of Fame."}
+                />
+              ) : (
+                <ul className="divide-y divide-hairline/60 rounded-menu border border-hairline">
+                  {[...allTrophies].reverse().map((item, index) => (
+                    <li
+                      key={`${item.seasonYear}-${item.trophy}-${index}`}
+                      className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 hover:bg-elevated/60"
+                    >
+                      <span className="text-sm font-bold text-ink">
+                        {item.trophy}
+                      </span>
+                      <span className="text-xs text-ink-muted">
+                        {item.clubName} · {seasonLabel(item.seasonYear)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ))}
+          </div>
+        </div>
+      </div>
     </section>
   );
 }

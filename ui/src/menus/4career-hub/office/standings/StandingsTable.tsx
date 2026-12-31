@@ -10,42 +10,6 @@ interface StandingsTableProps {
   europeanCompetition?: EuropeanCompetitionId;
 }
 
-const DOMESTIC_ZONE_STYLES: Record<
-  NonNullable<StandingRow["zone"]>,
-  { border: string; text: string; title: string }
-> = {
-  ucl: {
-    border: "border-l-2 border-l-blue-400",
-    text: "text-blue-300",
-    title: "UEFA Champions League",
-  },
-  uel: {
-    border: "border-l-2 border-l-orange-400",
-    text: "text-orange-300",
-    title: "UEFA Europa League",
-  },
-  uecl: {
-    border: "border-l-2 border-l-green-400",
-    text: "text-green-300",
-    title: "UEFA Conference League",
-  },
-  promotion: {
-    border: "border-l-2 border-l-emerald-400",
-    text: "text-emerald-300",
-    title: "Promotion",
-  },
-  promotion_playoff: {
-    border: "border-l-2 border-l-amber-400",
-    text: "text-amber-300",
-    title: "Promotion play-off",
-  },
-  relegation: {
-    border: "border-l-2 border-l-red-400",
-    text: "text-red-300",
-    title: "Relegation",
-  },
-};
-
 function normalizeClub(name: string): string {
   return name
     .toLowerCase()
@@ -104,16 +68,31 @@ export function StandingsTable({
                   : europeanCompetition
                     ? "eliminated"
                     : undefined;
-            const domesticZoneStyle = r.zone
-              ? DOMESTIC_ZONE_STYLES[r.zone]
-              : undefined;
+            const domesticEuropeanZone = r.zone?.startsWith("ucl")
+              ? "ucl"
+              : r.zone?.startsWith("uel")
+                ? "uel"
+                : r.zone?.startsWith("uecl")
+                  ? "uecl"
+                  : undefined;
             const zoneBar = europeanZone
               ? europeanZone === "direct"
                 ? "border-l-2 border-l-emerald-400"
                 : europeanZone === "playoffs"
                   ? "border-l-2 border-l-amber-400"
                   : "border-l-2 border-l-red-400"
-              : domesticZoneStyle?.border ?? "";
+                : domesticEuropeanZone === "ucl"
+                  ? "border-l-2 border-l-sky-400"
+                  : domesticEuropeanZone === "uel"
+                    ? "border-l-2 border-l-amber-400"
+                    : domesticEuropeanZone === "uecl" ||
+                        r.zone === "promotion"
+                      ? "border-l-2 border-l-emerald-400"
+                      : r.zone === "promotion_playoff"
+                        ? "border-l-2 border-l-amber-400"
+                        : r.zone === "relegation"
+                          ? "border-l-2 border-l-red-400"
+                          : "";
             const positionColor =
               europeanZone === "direct"
                 ? "text-emerald-300"
@@ -121,7 +100,18 @@ export function StandingsTable({
                   ? "text-amber-300"
                   : europeanZone === "eliminated"
                     ? "text-red-300"
-                    : domesticZoneStyle?.text ?? "text-ink-muted";
+                    : domesticEuropeanZone === "ucl"
+                      ? "text-sky-300"
+                      : domesticEuropeanZone === "uel"
+                        ? "text-amber-300"
+                        : domesticEuropeanZone === "uecl" ||
+                            r.zone === "promotion"
+                          ? "text-emerald-300"
+                          : r.zone === "promotion_playoff"
+                            ? "text-amber-300"
+                            : r.zone === "relegation"
+                              ? "text-red-300"
+                              : "text-ink-muted";
 
             return (
               <tr
@@ -138,7 +128,7 @@ export function StandingsTable({
                         ? "Knockout play-off"
                         : europeanZone === "eliminated"
                           ? "Eliminated from UEFA competition"
-                          : domesticZoneStyle?.title
+                          : undefined
                   }
                   className={`tabular py-2 pl-2 pr-3 font-bold ${positionColor}`}
                 >

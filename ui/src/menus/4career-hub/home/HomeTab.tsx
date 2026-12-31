@@ -2,9 +2,14 @@ import { useTranslation } from "../../../i18n/useTranslation";
 import type { TeamOption } from "../../2team-picker/TeamPickerScreen";
 import {
   generateLeagueFixtures,
+  normalizeFixtureClubName,
   getSeasonStartYear,
 } from "../office/fixtures/fixturesData";
 import { getLeagueStandings, getTeamForm } from "../office/standings/standingsData";
+
+export type PlayerContractSource =
+  | "transfermarkt_2026_27"
+  | "renewed";
 
 export interface PlayerRow {
   id: string;
@@ -19,6 +24,13 @@ export interface PlayerRow {
   ovr: number;
   pot: number;
   wage: number;
+  contract_expires_at?: string | null;
+  contract_source?: PlayerContractSource;
+  contract_years?: number;
+  weekly_wage_eur?: number | null;
+  release_clause_eur?: number | null;
+  sell_on_pct?: number | null;
+  appearance_bonus_eur?: number | null;
 }
 
 interface HomeTabProps {
@@ -44,6 +56,11 @@ export function HomeTab({
   europeanTeams = [],
 }: HomeTabProps) {
   const t = useTranslation("career-hub");
+  const userEuropeanEntry = europeanTeams.find(
+    (club) =>
+      normalizeFixtureClubName(club.club_name) ===
+      normalizeFixtureClubName(team.club_name)
+  );
 
   const nextMatch = (() => {
     const all = generateLeagueFixtures(
@@ -54,20 +71,15 @@ export function HomeTab({
       leagueTeams,
       getSeasonStartYear(currentDate),
       {
-        ucl: team?.ucl,
-        uel: team?.uel,
-        uecl: team?.uecl,
+        ucl: userEuropeanEntry?.ucl,
+        uel: userEuropeanEntry?.uel,
+        uecl: userEuropeanEntry?.uecl,
       },
       europeanTeams
     );
     return all.find((f) => f.date >= currentDate) ?? all[all.length - 1];
   })();
-  const leagueStandings = getLeagueStandings(
-    leagueTeams ?? [],
-    team.league,
-    undefined,
-    team.tier === 1 ? team.country : undefined
-  );
+  const leagueStandings = getLeagueStandings(leagueTeams ?? [], team.league);
   const normClub = (n: string) =>
     n
       .toLowerCase()

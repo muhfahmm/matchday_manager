@@ -7,7 +7,9 @@ contextBridge.exposeInMainWorld("matchdayApi", {
     ipcRenderer.invoke("backend:calculateStandings", input),
   getTeams: () => ipcRenderer.invoke("db:getTeams"),
   getContinentalTeams: () => ipcRenderer.invoke("db:getContinentalTeams"),
-  getPlayersByClub: (clubId) => ipcRenderer.invoke("db:getPlayersByClub", clubId),
+  getPlayersByClub: (clubId, careerStartDate) =>
+    ipcRenderer.invoke("db:getPlayersByClub", clubId, careerStartDate),
+  searchPlayers: (filters) => ipcRenderer.invoke("db:searchPlayers", filters),
   updateTeamImage: (clubId, field, imageData) =>
     ipcRenderer.invoke("db:updateTeamImage", clubId, field, imageData),
   createCareerSave: (input) => ipcRenderer.invoke("db:createCareerSave", input),

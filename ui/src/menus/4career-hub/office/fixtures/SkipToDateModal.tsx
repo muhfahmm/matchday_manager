@@ -1,12 +1,20 @@
 import { useTranslation } from "../../../../i18n/useTranslation";
 import type { FixtureItem } from "./fixturesData";
 import type { CupDrawCalendarEvent } from "../cup_draw/cupDrawLogic";
-import type { EuropeanCompetitionId } from "../../../../competitionLogic/europe/europeanScheduleLogic";
+import type {
+  EuropeanCompetitionId,
+  EuropeanKnockoutDrawRound,
+} from "../../../../competitionLogic/europe/europeanScheduleLogic";
 
-interface EuropeanDrawEvent {
+interface EuropeanPlayoffDrawEvent {
   date: string;
   competition: EuropeanCompetitionId;
-  drawType: "playoff" | "round_of_16" | "quarter_final" | "semi_final";
+}
+
+interface EuropeanKnockoutDrawEvent {
+  date: string;
+  competition: EuropeanCompetitionId;
+  round: EuropeanKnockoutDrawRound;
 }
 
 interface SkipToDateModalProps {
@@ -14,7 +22,8 @@ interface SkipToDateModalProps {
   targetDate: string;
   skippedMatches?: FixtureItem[];
   drawEvents?: CupDrawCalendarEvent[];
-  europeanDrawEvent?: EuropeanDrawEvent;
+  europeanDrawEvent?: EuropeanPlayoffDrawEvent;
+  europeanKnockoutDrawEvent?: EuropeanKnockoutDrawEvent;
   onCancel: () => void;
   onConfirm: (targetDate: string) => void;
 }
@@ -25,6 +34,7 @@ export function SkipToDateModal({
   skippedMatches = [],
   drawEvents = [],
   europeanDrawEvent,
+  europeanKnockoutDrawEvent,
   onCancel,
   onConfirm,
 }: SkipToDateModalProps) {
@@ -32,9 +42,26 @@ export function SkipToDateModal({
   const hasMatches = skippedMatches.length > 0;
   const firstDrawEvent = drawEvents[0];
   const dictionary = t as unknown as Record<string, string>;
+  const knockoutDrawRoundName = europeanKnockoutDrawEvent
+    ? {
+        round_of_16: dictionary.europeanRoundOf16 ?? "Round of 16",
+        quarter_final: dictionary.europeanQuarterFinal ?? "Quarter-final",
+        semi_final: dictionary.europeanSemiFinal ?? "Semi-final",
+      }[europeanKnockoutDrawEvent.round]
+    : "";
+  const knockoutDrawPauseNotice = europeanKnockoutDrawEvent
+    ? (dictionary.europeanKnockoutDrawSkipNotice ??
+        "Skipping will stop on {date} for the {competition} {round} draw.")
+        .replace("{date}", europeanKnockoutDrawEvent.date)
+        .replace(
+          "{competition}",
+          europeanKnockoutDrawEvent.competition.toUpperCase()
+        )
+        .replace("{round}", knockoutDrawRoundName)
+    : null;
   const drawRoundName = firstDrawEvent
     ? firstDrawEvent.competitionId === "domestic_cup" ||
-      firstDrawEvent.competitionId.endsWith("_qualifying")
+      firstDrawEvent.competitionId === "ucl_qualifying"
       ? firstDrawEvent.roundName
       : dictionary[
           `${firstDrawEvent.competitionId === "fa_cup" ? "cupFaRound" : "cupEflRound"}${firstDrawEvent.roundNumber}`
@@ -54,26 +81,6 @@ export function SkipToDateModal({
               : "Domestic Cup")
         )
         .replace("{round}", drawRoundName)
-    : null;
-  const europeanDrawPauseNotice = europeanDrawEvent
-    ? (
-        europeanDrawEvent.drawType === "round_of_16"
-            ? dictionary.europeanRoundOf16DrawSkipNotice ??
-              "Skipping will stop on {date} for the {competition} Round of 16 draw."
-            : europeanDrawEvent.drawType === "quarter_final"
-              ? dictionary.europeanQuarterFinalDrawSkipNotice ??
-                "Skipping will stop on {date} for the {competition} quarter-final draw."
-              : europeanDrawEvent.drawType === "semi_final"
-                ? dictionary.europeanSemiFinalDrawSkipNotice ??
-                  "Skipping will stop on {date} for the {competition} semi-final draw."
-                : dictionary.europeanPlayoffDrawSkipNotice ??
-                  "Skipping will stop on {date} for the {competition} play-off draw."
-      )
-        .replace("{date}", europeanDrawEvent.date)
-        .replace(
-          "{competition}",
-          europeanDrawEvent.competition.toUpperCase()
-        )
     : null;
   const desc = (t.skipDateDesc ?? "Advance calendar from {from} to {to}?")
     .replace("{from}", currentDate)
@@ -105,9 +112,22 @@ export function SkipToDateModal({
             </p>
           )}
           {europeanDrawEvent && (
-            <p className="mt-2 rounded-menu border border-violet-500/30 bg-violet-500/10 p-2 text-xs font-semibold text-violet-200">
-              {europeanDrawPauseNotice}
-            </p>
+            <div className="mt-2 space-y-2">
+                <p className="rounded-menu border border-violet-500/30 bg-violet-500/10 p-2 text-xs font-semibold text-violet-200">
+                  {(dictionary.europeanPlayoffDrawSkipNotice ??
+                    "Skipping will stop on {date} for the {competition} play-off draw.")
+                    .replace("{date}", europeanDrawEvent.date)
+                    .replace(
+                      "{competition}",
+                      europeanDrawEvent.competition.toUpperCase()
+                    )}
+                </p>
+                {knockoutDrawPauseNotice && (
+                  <p className="rounded-menu border border-violet-500/30 bg-violet-500/10 p-2 text-xs font-semibold text-violet-200">
+                    {knockoutDrawPauseNotice}
+                  </p>
+                )}
+            </div>
           )}
 
           <div className="mt-3 flex max-h-36 flex-col gap-1.5 overflow-y-auto rounded-menu border border-hairline bg-elevated/60 p-2.5">
@@ -163,9 +183,22 @@ export function SkipToDateModal({
           </p>
         )}
         {europeanDrawEvent && (
-          <p className="mt-3 rounded-menu border border-violet-500/30 bg-violet-500/10 p-2 text-xs font-semibold text-violet-200">
-            {europeanDrawPauseNotice}
-          </p>
+          <div className="mt-3 space-y-2">
+              <p className="rounded-menu border border-violet-500/30 bg-violet-500/10 p-2 text-xs font-semibold text-violet-200">
+                {(dictionary.europeanPlayoffDrawSkipNotice ??
+                  "Skipping will stop on {date} for the {competition} play-off draw.")
+                  .replace("{date}", europeanDrawEvent.date)
+                  .replace(
+                    "{competition}",
+                    europeanDrawEvent.competition.toUpperCase()
+                  )}
+              </p>
+              {knockoutDrawPauseNotice && (
+                <p className="rounded-menu border border-violet-500/30 bg-violet-500/10 p-2 text-xs font-semibold text-violet-200">
+                  {knockoutDrawPauseNotice}
+                </p>
+              )}
+          </div>
         )}
 
         <div className="mt-5 flex justify-end gap-2 text-xs">

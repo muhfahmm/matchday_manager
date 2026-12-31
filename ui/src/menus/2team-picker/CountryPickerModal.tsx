@@ -6,6 +6,7 @@ interface Props {
   countries: { name: string; count: number }[];
   selectedCountry: string;
   translate: (name: string) => string;
+  hideUnavailableCountries?: boolean;
   onSelect: (country: string) => void;
   onClose: () => void;
 }
@@ -15,6 +16,7 @@ export function CountryPickerModal({
   countries,
   selectedCountry,
   translate,
+  hideUnavailableCountries = false,
   onSelect,
   onClose,
 }: Props) {
@@ -38,6 +40,11 @@ export function CountryPickerModal({
         },
       ]
     : CONTINENTS;
+  const visibleContinents = hideUnavailableCountries
+    ? continentOptions.filter((item) =>
+        item.countries.some((name) => (countryCounts.get(name) ?? 0) > 0)
+      )
+    : continentOptions;
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -57,13 +64,14 @@ export function CountryPickerModal({
   };
 
   const availableCountryCount = (item: Continent) =>
-    item.countries.filter((name) => countryCounts.has(name)).length;
+    item.countries.filter((name) => (countryCounts.get(name) ?? 0) > 0).length;
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const countryRows = (continent?.countries ?? [])
     .filter(
       (name) =>
-        !normalizedQuery ||
-        translate(name).toLocaleLowerCase().includes(normalizedQuery)
+        (!hideUnavailableCountries || (countryCounts.get(name) ?? 0) > 0) &&
+        (!normalizedQuery ||
+          translate(name).toLocaleLowerCase().includes(normalizedQuery))
     )
     .sort(
       (a, b) =>
@@ -80,6 +88,12 @@ export function CountryPickerModal({
     : isId
       ? "Pilih Benua"
       : "Choose Continent";
+  const availableCountries = continent
+    ? availableCountryCount(continent)
+    : countries.filter(({ count }) => count > 0).length;
+  const availableCountriesLabel = isId
+    ? `${availableCountries} negara tersedia`
+    : `${availableCountries} countries available`;
 
   return (
     <dialog
@@ -107,9 +121,12 @@ export function CountryPickerModal({
               ‹
             </button>
           )}
-          <h2 className="min-w-0 flex-1 truncate text-base font-extrabold">
-            {title}
-          </h2>
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-base font-extrabold">{title}</h2>
+            <p className="text-[10px] text-ink-muted">
+              {availableCountriesLabel}
+            </p>
+          </div>
           <button
             type="button"
             onClick={close}
@@ -122,7 +139,7 @@ export function CountryPickerModal({
 
         {!continent ? (
           <div className="grid grid-cols-2 gap-3 overflow-y-auto p-4 sm:grid-cols-3">
-            {continentOptions.map((item) => (
+            {visibleContinents.map((item) => (
               <button
                 key={item.id}
                 type="button"

@@ -11,15 +11,38 @@ import { ContractExtensionMenu } from "./menu/3finacial_menu/ContractExtensionMe
 import { ShirtNumberModal } from "./menu/1oriview_menu/ShirtNumberModal";
 import { SquadRoleModal } from "./menu/1oriview_menu/SquadRoleModal";
 import { PlayerInteractionModal } from "./menu/1oriview_menu/PlayerInteractionModal";
+import {
+  getContractExpiryDate,
+  renewPlayerContract,
+  setListedPlayer,
+  useTransferCareerStore,
+} from "../../transfers/transferStore";
 
 interface SquadTabProps {
   players: PlayerRow[];
+  saveId: string;
+  clubId: string;
+  clubName: string;
+  clubCountry?: string;
+  clubLeague?: string;
+  currentDate: string;
+  onProfileViewChange?: (isViewing: boolean) => void;
 }
 
 type SquadSubTab = "overview" | "statistics" | "financial" | "development";
 
-export function SquadTab({ players }: SquadTabProps) {
+export function SquadTab({
+  players,
+  saveId,
+  clubId,
+  clubName,
+  clubCountry,
+  clubLeague,
+  currentDate,
+  onProfileViewChange,
+}: SquadTabProps) {
   const t = useTranslation("career-hub");
+  const transferCareerStore = useTransferCareerStore(saveId);
   const [subTab, setSubTab] = useState<SquadSubTab>("overview");
   const [viewMode, setViewMode] = useState<"table" | "cards">("table");
   const [search, setSearch] = useState("");
@@ -28,12 +51,42 @@ export function SquadTab({ players }: SquadTabProps) {
     players[0]?.id ?? ""
   );
   const [profilePlayer, setProfilePlayer] = useState<PlayerRow | null>(null);
-  const [transferListedIds, setTransferListedIds] = useState<Record<string, boolean>>({});
-  const [loanListedIds, setLoanListedIds] = useState<Record<string, boolean>>({});
   const [releasedIds, setReleasedIds] = useState<Record<string, boolean>>({});
-  const [contractOverrides, setContractOverrides] = useState<
-    Record<string, { years: number; wage: number }>
-  >({});
+  const transferListedIds = Object.fromEntries(
+    transferCareerStore.store.lists
+      .filter((item) => item.clubId === clubId && item.transferListed)
+      .map((item) => [item.player.id, true])
+  );
+  const loanListedIds = Object.fromEntries(
+    transferCareerStore.store.lists
+      .filter((item) => item.clubId === clubId && item.loanListed)
+      .map((item) => [item.player.id, true])
+  );
+  const signedPlayerIds = new Set(
+    transferCareerStore.store.history
+      .filter(
+        (record) => record.status === "completed" && record.toClubId === clubId
+      )
+      .map((record) => record.playerId)
+  );
+  const contractOverrides = Object.fromEntries(
+    Object.values(transferCareerStore.store.contracts)
+      .filter(
+        (contract) =>
+          contract.clubId === clubId && signedPlayerIds.has(contract.playerId)
+      )
+      .map((contract) => [
+        contract.playerId,
+        {
+          years: contract.years,
+          wage: contract.weeklyWage,
+          expiresAt:
+            contract.expiresAt ??
+            getContractExpiryDate(contract.updatedAt, contract.years),
+          contractSource: "renewed" as const,
+        },
+      ])
+  );
   const [releaseAlertPlayer, setReleaseAlertPlayer] = useState<PlayerRow | null>(null);
   const [extendContractPlayer, setExtendContractPlayer] = useState<PlayerRow | null>(null);
   const [shirtNumbers, setShirtNumbers] = useState<Record<string, string>>({});
@@ -106,7 +159,14 @@ export function SquadTab({ players }: SquadTabProps) {
     return (
       <PlayerProfileScreen
         player={profilePlayer}
-        onBack={() => setProfilePlayer(null)}
+        currentDate={currentDate}
+        clubName={clubName}
+        clubCountry={clubCountry}
+        clubLeague={clubLeague}
+        onBack={() => {
+          setProfilePlayer(null);
+          onProfileViewChange?.(false);
+        }}
       />
     );
   }
@@ -116,6 +176,12 @@ export function SquadTab({ players }: SquadTabProps) {
       className="flex flex-col gap-4"
       onClick={() => contextMenu && setContextMenu(null)}
     >
+      {transferCareerStore.error && (
+        <p role="alert" className="rounded-menu border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-200">
+          {t.transferStoreError ?? "Transfer data could not be loaded or saved."}{" "}
+          {transferCareerStore.error}
+        </p>
+      )}
       {/* Squad Health Strip (5 KPI) */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <div className="rounded-menu border border-hairline bg-surface p-3.5">
@@ -268,6 +334,9 @@ export function SquadTab({ players }: SquadTabProps) {
           <StatisticsTable
             players={filteredPlayers}
             selectedPlayerId={selectedPlayer?.id ?? ""}
+            saveId={saveId}
+            clubId={clubId}
+            currentDate={currentDate}
             onSelect={setSelectedPlayerId}
             onContextMenu={() => { }}
           />
@@ -278,14 +347,41 @@ export function SquadTab({ players }: SquadTabProps) {
             <ContractExtensionMenu
               player={extendContractPlayer}
               initialYears={contractOverrides[extendContractPlayer.id]?.years ?? 2}
+              currentWage={
+                contractOverrides[extendContractPlayer.id]?.wage ??
+                extendContractPlayer.weekly_wage_eur ??
+                extendContractPlayer.wage
+              }
+              currentDate={currentDate}
+              contractExpiresAt={
+                contractOverrides[extendContractPlayer.id]?.expiresAt ??
+                extendContractPlayer.contract_expires_at
+              }
+              contractSource={
+                contractOverrides[extendContractPlayer.id]?.contractSource ??
+                extendContractPlayer.contract_source
+              }
               formatWage={formatWage}
               onBack={() => setExtendContractPlayer(null)}
               onSave={(playerId, years, wage) => {
-                setContractOverrides((prev) => ({
-                  ...prev,
-                  [playerId]: { years, wage },
-                }));
-                setExtendContractPlayer(null);
+                const player = players.find((item) => item.id === playerId);
+                if (!player) return;
+                const saved = transferCareerStore.update((store) =>
+                  renewPlayerContract(
+                    store,
+                    { player, clubId, clubName },
+                    {
+                      weeklyWage: wage,
+                      years,
+                      releaseClause: null,
+                      sellOnPercent: 0,
+                      appearanceBonus: 0,
+                      loanMonths: 0,
+                    },
+                    currentDate
+                  )
+                );
+                if (saved) setExtendContractPlayer(null);
               }}
             />
           ) : (
@@ -296,6 +392,7 @@ export function SquadTab({ players }: SquadTabProps) {
               transferListedIds={transferListedIds}
               loanListedIds={loanListedIds}
               contractOverrides={contractOverrides}
+              currentDate={currentDate}
               onSelect={setSelectedPlayerId}
               onContextMenu={(e, p) =>
                 setContextMenu({ x: e.clientX, y: e.clientY, player: p, mode: "financial" })
@@ -329,7 +426,14 @@ export function SquadTab({ players }: SquadTabProps) {
                 type="button"
                 onClick={() => {
                   const id = contextMenu.player.id;
-                  setTransferListedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+                  transferCareerStore.update((store) =>
+                    setListedPlayer(
+                      store,
+                      { player: contextMenu.player, clubId, clubName },
+                      "transfer",
+                      !transferListedIds[id]
+                    )
+                  );
                   setContextMenu(null);
                 }}
                 className="mt-1 w-full cursor-pointer rounded px-2.5 py-1.5 text-left font-semibold text-ink hover:bg-elevated"
@@ -340,7 +444,14 @@ export function SquadTab({ players }: SquadTabProps) {
                 type="button"
                 onClick={() => {
                   const id = contextMenu.player.id;
-                  setLoanListedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+                  transferCareerStore.update((store) =>
+                    setListedPlayer(
+                      store,
+                      { player: contextMenu.player, clubId, clubName },
+                      "loan",
+                      !loanListedIds[id]
+                    )
+                  );
                   setContextMenu(null);
                 }}
                 className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left text-ink-muted hover:bg-elevated hover:text-ink"
@@ -374,6 +485,7 @@ export function SquadTab({ players }: SquadTabProps) {
                 type="button"
                 onClick={() => {
                   setProfilePlayer(contextMenu.player);
+                  onProfileViewChange?.(true);
                   setContextMenu(null);
                 }}
                 className="mt-1 w-full cursor-pointer rounded px-2.5 py-1.5 text-left font-semibold text-ink hover:bg-elevated"
