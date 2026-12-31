@@ -1,0 +1,53 @@
+/* Gaya bar kontrol bawah. Posisi tetap mengikuti CSS yang sudah ada. */
+.explore-bar.explore-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  padding: 8px 12px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 14px;
+  background: rgb(12 18 30 / 0.82);
+  backdrop-filter: blur(10px);
+  color: #eef2f8;
+  font-size: 13px;
+}
+
+.explore-bar.explore-bar span { color: #aeb9cb; }
+
+.explore-bar.explore-bar button,
+.explore-bar.explore-bar select {
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 9px;
+  background: #1a2335;
+  color: #eef2f8;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.explore-bar.explore-bar button:hover,
+.explore-bar.explore-bar select:hover { background: #26334b; border-color: rgb(255 255 255 / 0.32); }
+
+.explore-bar.explore-bar button:active { background: #31415e; }
+
+.explore-bar.explore-bar button[aria-pressed="true"] { background: #2fd3ac; border-color: #2fd3ac; color: #06221b; }
+
+.explore-bar.explore-bar :focus-visible { outline: 2px solid #2fd3ac; outline-offset: 2px; }
+
+.explore-bar .hud-segment { display: flex; gap: 4px; }
+
+.explore-bar label { display: flex; align-items: center; gap: 6px; }
+
+@media (max-width: 640px) {
+  .explore-bar.explore-bar > span { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .explore-bar.explore-bar button,
+  .explore-bar.explore-bar select { transition: none; }
+}

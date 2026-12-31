@@ -1,0 +1,19 @@
+/* Kontras label fasilitas di atas rumput dan langit terang */
+button.scene-marker {
+  background: #14233d;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow: 0 3px 10px rgba(10, 20, 35, 0.4);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+button.scene-marker:hover,
+button.scene-marker:focus-visible {
+  background: #25426e;
+}
+
+button.scene-marker:focus-visible {
+  outline: 3px solid #ffd166;
+  outline-offset: 2px;
+}
