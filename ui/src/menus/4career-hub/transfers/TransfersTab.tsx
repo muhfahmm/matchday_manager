@@ -5,6 +5,7 @@ import type { PlayerRow } from "../home/HomeTab";
 import { BackButton, HubGrid } from "../shared/HubCards";
 import { ActiveNegotiationsView } from "./active_negotiations/ActiveNegotiationsView";
 import { TransferListsView } from "./lists/TransferListsView";
+import { PlayerSearchView } from "./player_search/PlayerSearchView";
 import { ContractsClausesView } from "./contracts_clauses/ContractsClausesView";
 import { TransferHistoryView } from "./transfer_history/TransferHistoryView";
 import {
@@ -27,6 +28,7 @@ type TransferSection =
   | "hub"
   | "negotiations"
   | "lists"
+  | "player_search"
   | "contracts"
   | "history";
 
@@ -136,19 +138,27 @@ export function TransfersTab({
                 closeNegotiation(current, id, status, currentDate)
               )
             }
+            onOpenContracts={() => setSection("contracts")}
           />
         )}
         {section === "lists" && (
           <TransferListsView
-            saveId={saveId}
             team={team}
             clubs={availableClubs}
-            players={players}
             listItems={store.lists}
-            transferStore={store}
             currentDate={currentDate}
             onList={listPlayer}
             onStartNegotiation={startNegotiation}
+          />
+        )}
+        {section === "player_search" && (
+          <PlayerSearchView
+            team={team}
+            clubs={availableClubs}
+            listItems={store.lists}
+            onShortlist={(entry, listed) =>
+              listPlayer(entry, "shortlist", listed)
+            }
           />
         )}
         {section === "contracts" && (
@@ -198,15 +208,30 @@ export function TransfersTab({
             tag: t.transferLiveDeals ?? "Live deals",
             desc: t.noNegotiations ?? "Negotiations and offers awaiting action.",
             action: t.openNegotiations ?? "Open Negotiations",
-            value: String(store.negotiations.length),
+            value: String(
+              store.negotiations.filter(
+                (negotiation) => negotiation.status !== "contract_pending"
+              ).length
+            ),
           },
           {
             id: "lists",
-            title: t.trLists ?? "Lists",
+            title: t.transferShortlist ?? "Shortlist",
             tag: t.shortList ?? "Shortlist",
-            desc: t.transferListsCard ?? "Players listed for sale, loan, or follow-up.",
-            action: t.openLists ?? "Open Lists",
+            desc:
+              t.transferListsCard ??
+              "Review players added from Search Player.",
+            action: t.transferOpenShortlist ?? "Open Shortlist",
             value: String(store.lists.length),
+          },
+          {
+            id: "player_search",
+            title: t.transferSearchTitle ?? "Search Player",
+            tag: t.transferSearchTag ?? "Scouting",
+            desc:
+              t.transferSearchDescription ??
+              "Find players by club, position, rating, and age.",
+            action: t.transferSearchAction ?? "Search Players",
           },
           {
             id: "contracts",

@@ -10,6 +10,7 @@ interface ActiveNegotiationsViewProps {
   onProceed: (id: string) => void;
   onCounter: (id: string, fee: number) => void;
   onClose: (id: string, status: "rejected" | "withdrawn") => void;
+  onOpenContracts: () => void;
 }
 
 function formatFee(value: number): string {
@@ -30,11 +31,13 @@ function NegotiationCard({
   onProceed,
   onCounter,
   onClose,
+  onOpenContracts,
 }: {
   negotiation: TransferNegotiation;
   onProceed: () => void;
   onCounter: (fee: number) => void;
   onClose: (status: "rejected" | "withdrawn") => void;
+  onOpenContracts: () => void;
 }) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const [counterFee, setCounterFee] = useState(String(negotiation.fee));
@@ -112,9 +115,13 @@ function NegotiationCard({
           </>
         )}
         {negotiation.status === "contract_pending" && (
-          <span className="text-xs font-semibold text-amber-200">
+          <button
+            type="button"
+            onClick={onOpenContracts}
+            className="rounded-menu bg-accent px-3 py-2 text-xs font-bold text-canvas hover:bg-accent-bright"
+          >
             {t.transferAwaitingContract ?? "Continue in Contract & Clauses."}
-          </span>
+          </button>
         )}
       </div>
     </article>
@@ -126,6 +133,7 @@ export function ActiveNegotiationsView({
   onProceed,
   onCounter,
   onClose,
+  onOpenContracts,
 }: ActiveNegotiationsViewProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
   return (
@@ -146,6 +154,7 @@ export function ActiveNegotiationsView({
                 onProceed={() => onProceed(negotiation.id)}
                 onCounter={(fee) => onCounter(negotiation.id, fee)}
                 onClose={(status) => onClose(negotiation.id, status)}
+                onOpenContracts={onOpenContracts}
               />
             </li>
           ))}

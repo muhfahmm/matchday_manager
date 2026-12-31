@@ -241,6 +241,191 @@ async function getPlayersByClub(clubId) {
   return rows;
 }
 
+async function searchPlayers(filters, databasePool = pool) {
+  if (!filters || typeof filters !== "object" || Array.isArray(filters)) {
+    throw new Error("Player search filters are invalid.");
+  }
+
+  const query =
+    filters.query === undefined ? "" : filters.query;
+  const clubId =
+    filters.clubId === undefined ? "" : filters.clubId;
+  const excludeClubId =
+    filters.excludeClubId === undefined ? "" : filters.excludeClubId;
+  const position =
+    filters.position === undefined ? "" : filters.position;
+  const role = filters.role === undefined ? "" : filters.role;
+  const nationality =
+    filters.nationality === undefined ? "" : filters.nationality;
+  const country = filters.country === undefined ? "" : filters.country;
+  const league = filters.league === undefined ? "" : filters.league;
+  const minimumAge =
+    filters.minimumAge === undefined || filters.minimumAge === null
+      ? null
+      : filters.minimumAge;
+  const minimumOvr =
+    filters.minimumOvr === undefined || filters.minimumOvr === null
+      ? null
+      : filters.minimumOvr;
+  const maximumAge =
+    filters.maximumAge === undefined || filters.maximumAge === null
+      ? null
+      : filters.maximumAge;
+  const maximumOvr =
+    filters.maximumOvr === undefined || filters.maximumOvr === null
+      ? null
+      : filters.maximumOvr;
+
+  if (
+    typeof query !== "string" ||
+    query.length > 100 ||
+    typeof clubId !== "string" ||
+    typeof excludeClubId !== "string" ||
+    typeof position !== "string" ||
+    typeof role !== "string" ||
+    typeof nationality !== "string" ||
+    nationality.length > 64 ||
+    typeof country !== "string" ||
+    country.length > 64 ||
+    typeof league !== "string" ||
+    league.length > 100 ||
+    (minimumAge !== null &&
+      (!Number.isInteger(minimumAge) || minimumAge < 15 || minimumAge > 100)) ||
+    (minimumOvr !== null &&
+      (!Number.isInteger(minimumOvr) || minimumOvr < 0 || minimumOvr > 100)) ||
+    (maximumAge !== null &&
+      (!Number.isInteger(maximumAge) || maximumAge < 15 || maximumAge > 100)) ||
+    (maximumOvr !== null &&
+      (!Number.isInteger(maximumOvr) || maximumOvr < 0 || maximumOvr > 100)) ||
+    (minimumAge !== null && maximumAge !== null && minimumAge > maximumAge) ||
+    (minimumOvr !== null && maximumOvr !== null && minimumOvr > maximumOvr)
+  ) {
+    throw new Error("Player search filters contain invalid values.");
+  }
+
+  const normalizedQuery = query.trim();
+  const normalizedClubId = clubId.trim();
+  const normalizedExcludeClubId = excludeClubId.trim();
+  const normalizedPosition = position.trim();
+  const normalizedRole = role.trim();
+  const normalizedNationality = nationality.trim();
+  const normalizedCountry = country.trim();
+  const normalizedLeague = league.trim();
+  const rolePositions = {
+    goalkeeper: ["GK"],
+    defender: ["LB", "LCB", "CB", "RCB", "RB", "LWB", "RWB"],
+    midfielder: [
+      "DM",
+      "CDM",
+      "CM",
+      "LCM",
+      "RCM",
+      "CAM",
+      "LM",
+      "RM",
+    ],
+    forward: ["LW", "RW", "CF", "ST", "FW"],
+  };
+  if (
+    normalizedRole &&
+    !Object.prototype.hasOwnProperty.call(rolePositions, normalizedRole)
+  ) {
+    throw new Error("Player search filters contain invalid values.");
+  }
+  if (
+    !normalizedQuery &&
+    !normalizedClubId &&
+    !normalizedPosition &&
+    !normalizedRole &&
+    !normalizedNationality &&
+    !normalizedCountry &&
+    !normalizedLeague &&
+    minimumAge === null &&
+    minimumOvr === null &&
+    maximumAge === null &&
+    maximumOvr === null
+  ) {
+    throw new Error("Enter at least one player search filter.");
+  }
+
+  const conditions = [];
+  const parameters = [];
+  if (normalizedQuery) {
+    conditions.push(
+      "(INSTR(LOWER(p.name), LOWER(?)) > 0 OR INSTR(LOWER(p.nationality), LOWER(?)) > 0)"
+    );
+    parameters.push(normalizedQuery, normalizedQuery);
+  }
+  if (normalizedClubId) {
+    conditions.push("p.club_id = ?");
+    parameters.push(normalizedClubId);
+  }
+  if (normalizedExcludeClubId) {
+    conditions.push("p.club_id <> ?");
+    parameters.push(normalizedExcludeClubId);
+  }
+  if (normalizedCountry) {
+    conditions.push("l.country = ?");
+    parameters.push(normalizedCountry);
+  }
+  if (normalizedLeague) {
+    conditions.push("l.league = ?");
+    parameters.push(normalizedLeague);
+  }
+  if (normalizedPosition) {
+    conditions.push(
+      "(p.primary_position = ? OR p.secondary_position = ? OR p.tertiary_position = ?)"
+    );
+    parameters.push(
+      normalizedPosition,
+      normalizedPosition,
+      normalizedPosition
+    );
+  }
+  if (normalizedRole) {
+    const positions = rolePositions[normalizedRole];
+    const placeholders = positions.map(() => "?").join(", ");
+    conditions.push(
+      `(p.primary_position IN (${placeholders}) OR p.secondary_position IN (${placeholders}) OR p.tertiary_position IN (${placeholders}))`
+    );
+    parameters.push(...positions, ...positions, ...positions);
+  }
+  if (normalizedNationality) {
+    conditions.push("INSTR(LOWER(p.nationality), LOWER(?)) > 0");
+    parameters.push(normalizedNationality);
+  }
+  if (minimumAge !== null) {
+    conditions.push("p.age >= ?");
+    parameters.push(minimumAge);
+  }
+  if (maximumAge !== null) {
+    conditions.push("p.age <= ?");
+    parameters.push(maximumAge);
+  }
+  if (minimumOvr !== null) {
+    conditions.push("p.ovr >= ?");
+    parameters.push(minimumOvr);
+  }
+  if (maximumOvr !== null) {
+    conditions.push("p.ovr <= ?");
+    parameters.push(maximumOvr);
+  }
+
+  const [rows] = await databasePool.query(
+    `SELECT p.id, p.club_id, l.club_name, l.country, l.league,
+            p.name, p.nationality, p.nationality_iso,
+            p.primary_position AS position, p.primary_position, p.secondary_position,
+            p.tertiary_position, p.age, p.ovr, p.pot, p.wage
+     FROM tb_players p
+     LEFT JOIN tb_league l ON l.id = p.club_id
+     WHERE ${conditions.join(" AND ")}
+     ORDER BY p.ovr DESC, p.name ASC
+     LIMIT 100`,
+    parameters
+  );
+  return rows;
+}
+
 async function updateTeamImage(clubId, field, imageData) {
   const allowed = new Set([
     "logo_image",
@@ -263,6 +448,7 @@ module.exports = {
   getTeams,
   getContinentalTeams,
   getPlayersByClub,
+  searchPlayers,
   updateTeamImage,
   seedLeagueTeams,
   seedPlayers,

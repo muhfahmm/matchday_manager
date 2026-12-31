@@ -1,24 +1,20 @@
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
 import type { TeamOption } from "../../../2team-picker/TeamPickerScreen";
 import type { PlayerRow } from "../../home/HomeTab";
 import {
-  applyTransferRoster,
   getTransferWindow,
   type StartNegotiationInput,
   type TransferKind,
-  type TransferCareerStore,
   type TransferListCategory,
   type TransferListItem,
 } from "../transferStore";
+import { estimateTransferFee } from "../transferPlayerUtils";
 
 interface TransferListsViewProps {
-  saveId: string;
   team: TeamOption;
   clubs: TeamOption[];
-  players: PlayerRow[];
   listItems: TransferListItem[];
-  transferStore: TransferCareerStore;
   currentDate: string;
   onList: (
     entry: { player: PlayerRow; clubId: string; clubName: string },
@@ -28,95 +24,27 @@ interface TransferListsViewProps {
   onStartNegotiation: (input: StartNegotiationInput) => void;
 }
 
-function parsePlayerRow(value: unknown): PlayerRow | null {
-  if (!value || typeof value !== "object") return null;
-  const row = value as Record<string, unknown>;
-  const age = Number(row.age);
-  const ovr = Number(row.ovr);
-  const pot = Number(row.pot);
-  const wage = Number(row.wage);
-  if (
-    (typeof row.id !== "string" && typeof row.id !== "number") ||
-    !String(row.id) ||
-    typeof row.name !== "string" ||
-    typeof row.position !== "string" ||
-    !Number.isFinite(age) ||
-    !Number.isFinite(ovr) ||
-    !Number.isFinite(pot) ||
-    !Number.isFinite(wage)
-  ) {
-    return null;
-  }
-  return {
-    id: String(row.id),
-    name: row.name,
-    nationality: typeof row.nationality === "string" ? row.nationality : "",
-    nationality_iso:
-      typeof row.nationality_iso === "string" ? row.nationality_iso : "",
-    position: row.position,
-    primary_position:
-      typeof row.primary_position === "string" ? row.primary_position : undefined,
-    age,
-    ovr,
-    pot,
-    wage,
-  };
-}
-
-function estimatedFee(player: PlayerRow): number {
-  return Math.round(
-    Math.max(1.5, (player.ovr - 65) * 3.2 + (player.pot - player.ovr) * 2.5) *
-      1_000_000
-  );
-}
-
-function formatFee(value: number): string {
-  return `€${new Intl.NumberFormat(undefined, {
-    maximumFractionDigits: 0,
-  }).format(value)}`;
-}
-
 function TransferOfferForm({
   entry,
   team,
   clubs,
-  direction,
   currentDate,
   onStart,
 }: {
   entry: { player: PlayerRow; clubId: string; clubName: string };
   team: TeamOption;
   clubs: TeamOption[];
-  direction: "incoming" | "outgoing";
   currentDate: string;
   onStart: (input: StartNegotiationInput) => void;
 }) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
-  const otherClubs = clubs.filter((club) => club.id !== team.id);
-  const [targetClubId, setTargetClubId] = useState(otherClubs[0]?.id ?? "");
-  const [fee, setFee] = useState(String(estimatedFee(entry.player)));
+  const [fee, setFee] = useState(String(estimateTransferFee(entry.player)));
   const [kind, setKind] = useState<TransferKind>("permanent");
-  const targetClub = otherClubs.find((club) => club.id === targetClubId);
   const windowOpen = Boolean(getTransferWindow(currentDate));
+  const playerClub = clubs.find((club) => club.id === entry.clubId) ?? team;
 
   return (
-    <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-hairline pt-3">
-      {direction === "incoming" && (
-        <label className="flex min-w-48 flex-col gap-1 text-[11px] text-ink-muted">
-          {t.transferOfferClub ?? "Offering club"}
-          <select
-            value={targetClubId}
-            onChange={(event) => setTargetClubId(event.target.value)}
-            className="rounded-menu border border-hairline bg-surface px-2 py-1.5 text-xs text-ink"
-          >
-            {otherClubs.map((club) => (
-              <option key={club.id} value={club.id}>
-                {club.club_name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+    <div className="mt-4 flex flex-wrap items-end gap-2 border-t border-hairline pt-4">
       <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
         {t.transferOfferFee ?? "Offer fee (€)"}
         <input
@@ -135,422 +63,224 @@ function TransferOfferForm({
           onChange={(event) => setKind(event.target.value as TransferKind)}
           className="rounded-menu border border-hairline bg-surface px-2 py-1.5 text-xs text-ink"
         >
-          <option value="permanent">{t.transferPermanent ?? "Permanent"}</option>
+          <option value="permanent">
+            {t.transferPermanent ?? "Permanent transfer"}
+          </option>
           <option value="loan">{t.transferLoan ?? "Loan"}</option>
         </select>
       </label>
       <button
         type="button"
-        disabled={
-          !windowOpen ||
-          !Number.isFinite(Number(fee)) ||
-          Number(fee) < 0 ||
-          (direction === "incoming" && !targetClub)
+        disabled={!windowOpen || !Number.isFinite(Number(fee)) || Number(fee) < 0}
+        onClick={() =>
+          onStart({
+            player: entry.player,
+            playerClub,
+            otherClub: team,
+            direction: "outgoing",
+            kind,
+            fee: Number(fee),
+            date: currentDate,
+          })
         }
-        onClick={() => {
-          if (direction === "outgoing") {
-            onStart({
-              player: entry.player,
-              playerClub: clubs.find((club) => club.id === entry.clubId) ?? team,
-              otherClub: team,
-              direction,
-              kind,
-              fee: Number(fee),
-              date: currentDate,
-            });
-          } else if (targetClub) {
-            onStart({
-              player: entry.player,
-              playerClub: team,
-              otherClub: targetClub,
-              direction,
-              kind,
-              fee: Number(fee),
-              date: currentDate,
-            });
-          }
-        }}
         className="rounded-menu bg-accent px-3 py-2 text-xs font-bold text-canvas hover:bg-accent-bright disabled:cursor-not-allowed disabled:opacity-50"
       >
-        {direction === "incoming"
-          ? t.transferReceiveOffer ?? "Record incoming offer"
-          : t.transferProposeDeal ?? "Propose deal"}
+        {t.transferProposeDeal ?? "Propose deal"}
       </button>
     </div>
   );
 }
 
-function ListEntryCard({
-  item,
-  team,
-  clubs,
-  currentDate,
-  onList,
-  onStartNegotiation,
-}: {
-  item: TransferListItem;
-  team: TeamOption;
-  clubs: TeamOption[];
-  currentDate: string;
-  onList: TransferListsViewProps["onList"];
-  onStartNegotiation: TransferListsViewProps["onStartNegotiation"];
-}) {
-  const t = useTranslation("career-hub") as unknown as Record<string, string>;
-  return (
-    <article className="rounded-menu border border-hairline bg-elevated p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 className="text-sm font-bold text-ink">{item.player.name}</h3>
-          <p className="mt-1 text-xs text-ink-muted">
-            {item.player.position} · OVR {item.player.ovr} · {item.clubName}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {item.transferListed && (
-            <span className="rounded bg-amber-500/15 px-2 py-1 text-[10px] font-bold text-amber-200">
-              {t.transferListed ?? "Transfer listed"}
-            </span>
-          )}
-          {item.loanListed && (
-            <span className="rounded bg-sky-500/15 px-2 py-1 text-[10px] font-bold text-sky-200">
-              {t.transferLoanListed ?? "Loan listed"}
-            </span>
-          )}
-          {item.shortlisted && (
-            <span className="rounded bg-accent/15 px-2 py-1 text-[10px] font-bold text-accent-bright">
-              {t.transferShortlisted ?? "Shortlisted"}
-            </span>
-          )}
-        </div>
-      </div>
-      {item.clubId === team.id ? (
-        <>
-          <div className="mt-3 flex flex-wrap gap-2 border-t border-hairline pt-3">
-            <button
-              type="button"
-              onClick={() =>
-                onList(item, "transfer", !item.transferListed)
-              }
-              className="rounded-menu border border-hairline px-3 py-2 text-xs font-semibold text-ink hover:border-accent"
-            >
-              {item.transferListed
-                ? t.transferRemoveFromList ?? "Remove from transfer list"
-                : t.transferAddToList ?? "Add to transfer list"}
-            </button>
-            <button
-              type="button"
-              onClick={() => onList(item, "loan", !item.loanListed)}
-              className="rounded-menu border border-hairline px-3 py-2 text-xs font-semibold text-ink hover:border-accent"
-            >
-              {item.loanListed
-                ? t.transferRemoveFromLoanList ?? "Remove from loan list"
-                : t.transferAddToLoanList ?? "Add to loan list"}
-            </button>
-          </div>
-          {(item.transferListed || item.loanListed) && (
-            <TransferOfferForm
-              entry={item}
-              team={team}
-              clubs={clubs}
-              direction="incoming"
-              currentDate={currentDate}
-              onStart={onStartNegotiation}
-            />
-          )}
-        </>
-      ) : (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3">
-          <button
-            type="button"
-            onClick={() => onList(item, "shortlist", false)}
-            className="rounded-menu border border-hairline px-3 py-2 text-xs font-semibold text-ink-muted hover:border-accent hover:text-ink"
-          >
-            {t.transferRemoveShortlist ?? "Remove from shortlist"}
-          </button>
-          <TransferOfferForm
-            entry={item}
-            team={team}
-            clubs={clubs}
-            direction="outgoing"
-            currentDate={currentDate}
-            onStart={onStartNegotiation}
-          />
-        </div>
-      )}
-    </article>
-  );
-}
-
 export function TransferListsView({
-  saveId,
   team,
   clubs,
-  players,
   listItems,
-  transferStore,
   currentDate,
   onList,
   onStartNegotiation,
 }: TransferListsViewProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
-  const availableClubs = useMemo(
-    () =>
-      clubs
-        .filter((club) => club.id !== team.id)
-        .sort((first, second) =>
-          first.club_name.localeCompare(second.club_name)
-        ),
-    [clubs, team.id]
-  );
-  const [selectedClubId, setSelectedClubId] = useState(
-    availableClubs[0]?.id ?? ""
-  );
-  const [targetPlayers, setTargetPlayers] = useState<PlayerRow[]>([]);
-  const [playerSearch, setPlayerSearch] = useState("");
-  const [loadingPlayers, setLoadingPlayers] = useState(false);
-  const [playerLoadError, setPlayerLoadError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!selectedClubId) {
-      setTargetPlayers([]);
-      return;
-    }
-    let active = true;
-    setLoadingPlayers(true);
-    setPlayerLoadError(null);
-    const getPlayersByClub = window.matchdayApi?.getPlayersByClub;
-    if (!getPlayersByClub) {
-      setPlayerLoadError(
-        t.transferPlayerApiUnavailable ?? "Player database is unavailable."
-      );
-      setLoadingPlayers(false);
-      return () => {
-        active = false;
-      };
-    }
-    getPlayersByClub(selectedClubId)
-      .then((rows) => {
-        if (!active) return;
-        const validRows = rows.flatMap((row) => {
-          const parsed = parsePlayerRow(row);
-          return parsed ? [parsed] : [];
-        });
-        setTargetPlayers(validRows);
-        const invalidCount = rows.length - validRows.length;
-        if (invalidCount > 0) {
-          setPlayerLoadError(
-            (t.transferInvalidPlayers ??
-              "{count} invalid player records were excluded.")
-              .replace("{count}", String(invalidCount))
-          );
-        }
-      })
-      .catch((cause: unknown) => {
-        if (!active) return;
-        setPlayerLoadError(
-          cause instanceof Error
-            ? cause.message
-            : t.transferPlayerLoadError ?? "Could not load players."
-        );
-      })
-      .finally(() => {
-        if (active) setLoadingPlayers(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [selectedClubId, saveId, t]);
-
-  const ownList: TransferListItem[] = players.map((player) => {
-    const saved = listItems.find(
-      (item) => item.clubId === team.id && item.player.id === player.id
-    );
-    return {
-      player,
-      playerId: player.id,
-      clubId: team.id,
-      clubName: team.club_name,
-      transferListed: saved?.transferListed ?? false,
-      loanListed: saved?.loanListed ?? false,
-      shortlisted: false,
-    };
-  });
-  const listedCount = ownList.filter(
-    (item) => item.transferListed || item.loanListed
-  ).length;
+  const [selectedShortlistId, setSelectedShortlistId] = useState("");
   const shortlisted = listItems.filter(
     (item) => item.shortlisted && item.clubId !== team.id
   );
-  const listedPlayerIds = new Set(
-    listItems.map((item) => `${item.clubId}:${item.player.id}`)
-  );
-  const visibleTargets = useMemo(
-    () =>
-      applyTransferRoster(
-        targetPlayers,
-        selectedClubId,
-        currentDate,
-        transferStore
-      ).filter(
-        (player) =>
-          player.name.toLowerCase().includes(playerSearch.toLowerCase()) &&
-          !listedPlayerIds.has(`${selectedClubId}:${player.id}`)
-      ),
-    [
-      currentDate,
-      listedPlayerIds,
-      playerSearch,
-      selectedClubId,
-      targetPlayers,
-      transferStore,
-    ]
-  );
-
-  const toggleOwn = (
-    player: PlayerRow,
-    category: TransferListCategory,
-    listed: boolean
-  ) => onList({ player, clubId: team.id, clubName: team.club_name }, category, listed);
+  const selectedShortlisted =
+    shortlisted.find(
+      (item) => `${item.clubId}:${item.player.id}` === selectedShortlistId
+    ) ?? shortlisted[0];
+  const otherClubs = clubs
+    .filter((club) => club.id !== team.id)
+    .sort((first, second) => first.club_name.localeCompare(second.club_name));
 
   return (
     <section className="rounded-menu border border-hairline bg-surface p-5">
       <h2 className="mb-4 border-b border-hairline pb-3 text-sm font-bold text-accent-bright">
-        {t.trLists ?? "Lists"}
+        {t.transferShortlist ?? "Shortlist"} ({shortlisted.length})
       </h2>
-      <div className="grid gap-5 xl:grid-cols-2">
-        <div>
-          <h3 className="mb-3 text-sm font-bold text-ink">
-            {t.transferMyLists ?? "My listed players"}
-          </h3>
-          {players.length === 0 ? (
-            <p className="rounded-menu border border-dashed border-hairline p-4 text-xs text-ink-muted">
-              {t.transferNoSquadPlayers ?? "Squad data is not available."}
-            </p>
-          ) : (
-            <ul className="space-y-3">
-              {ownList.map((item) => (
-                <li key={`${item.clubId}:${item.player.id}`}>
-                  <ListEntryCard
-                    item={item}
-                    team={team}
-                    clubs={availableClubs}
-                    currentDate={currentDate}
-                    onList={onList}
-                    onStartNegotiation={onStartNegotiation}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-          {players.length > 0 && listedCount === 0 && (
-            <p className="mt-3 text-xs text-ink-muted">
-              {t.transferNoListedPlayers ??
-                "List a player for a permanent transfer or loan to receive offers."}
-            </p>
-          )}
-        </div>
 
-        <div>
-          <h3 className="mb-3 text-sm font-bold text-ink">
-            {t.transferPlayerPool ?? "Player pool"}
-          </h3>
-          <div className="flex flex-wrap gap-2">
-            <select
-              value={selectedClubId}
-              onChange={(event) => setSelectedClubId(event.target.value)}
-              className="min-w-52 flex-1 rounded-menu border border-hairline bg-elevated px-3 py-2 text-xs text-ink"
-            >
-              {availableClubs.map((club) => (
-                <option key={club.id} value={club.id}>
-                  {club.club_name} · {club.league}
-                </option>
-              ))}
-            </select>
-            <input
-              value={playerSearch}
-              onChange={(event) => setPlayerSearch(event.target.value)}
-              placeholder={t.transferSearchPlayers ?? "Search players"}
-              className="min-w-40 flex-1 rounded-menu border border-hairline bg-elevated px-3 py-2 text-xs text-ink"
-            />
+      <div className="grid gap-3 xl:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)]">
+        <section className="min-w-0 overflow-hidden rounded-menu border border-hairline bg-elevated/50">
+          <div className="overflow-x-auto">
+            <div className="grid min-w-[560px] grid-cols-[34px_52px_minmax(100px,1fr)_48px_52px_minmax(90px,auto)] gap-2 border-b border-hairline px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-ink-muted">
+              <span className="text-center text-base" aria-hidden="true">
+                ⌕
+              </span>
+              <span>{t.transferShortlistPosition ?? "POS"}</span>
+              <span>{t.transferShortlistName ?? "Name"}</span>
+              <span>{t.transferShortlistAge ?? "Age"}</span>
+              <span>{t.transferShortlistOvr ?? "OVR"}</span>
+              <span>{t.transferShortlistTeam ?? "Team"}</span>
+            </div>
+            {shortlisted.length === 0 ? (
+              <p className="p-4 text-xs text-ink-muted">
+                {t.transferShortlistEmpty ??
+                  "Shortlisted players from Search Player will appear here."}
+              </p>
+            ) : (
+              <ul className="max-h-[28rem] min-w-[560px] overflow-y-auto">
+                {shortlisted.map((item) => {
+                  const itemId = `${item.clubId}:${item.player.id}`;
+                  const active =
+                    itemId ===
+                    (selectedShortlisted
+                      ? `${selectedShortlisted.clubId}:${selectedShortlisted.player.id}`
+                      : "");
+                  return (
+                    <li
+                      key={itemId}
+                      className="border-b border-hairline/70 last:border-b-0"
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setSelectedShortlistId(itemId)}
+                        className={`grid w-full grid-cols-[34px_52px_minmax(100px,1fr)_48px_52px_minmax(90px,auto)] items-center gap-2 px-3 py-2 text-left text-xs transition hover:bg-accent/5 focus-visible:outline-2 focus-visible:outline-accent-bright ${
+                          active
+                            ? "bg-accent/10 ring-1 ring-inset ring-accent"
+                            : ""
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="text-center text-base text-accent-bright"
+                        >
+                          ⌕
+                        </span>
+                        <span className="text-ink-muted">
+                          {item.player.position}
+                        </span>
+                        <span className="truncate font-semibold text-ink">
+                          {item.player.name}
+                        </span>
+                        <span className="text-ink-muted">{item.player.age}</span>
+                        <span className="font-bold text-ink">
+                          {item.player.ovr}
+                        </span>
+                        <span className="truncate text-ink-muted">
+                          {item.clubName}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </div>
-          {playerLoadError && (
-            <p role="alert" className="mt-3 text-xs text-red-300">
-              {playerLoadError}
-            </p>
-          )}
-          {loadingPlayers ? (
-            <p className="mt-3 text-xs text-ink-muted">
-              {t.transferLoadingPlayers ?? "Loading players..."}
-            </p>
-          ) : (
-            <ul className="mt-3 max-h-80 space-y-2 overflow-y-auto">
-              {visibleTargets.slice(0, 40).map((player) => (
-                <li
-                  key={player.id}
-                  className="flex items-center justify-between gap-3 rounded-menu border border-hairline bg-elevated p-3"
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate text-xs font-semibold text-ink">
-                      {player.name}
-                    </span>
-                    <span className="text-[11px] text-ink-muted">
-                      {player.position} · OVR {player.ovr} · {player.age}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const club = availableClubs.find(
-                        (candidate) => candidate.id === selectedClubId
-                      );
-                      if (club) {
-                        onList(
-                          { player, clubId: club.id, clubName: club.club_name },
-                          "shortlist",
-                          true
-                        );
-                      }
-                    }}
-                    className="shrink-0 rounded-menu border border-hairline px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:border-accent"
-                  >
-                    {t.transferShortlist ?? "Shortlist"}
-                  </button>
-                </li>
-              ))}
-              {visibleTargets.length === 0 && !loadingPlayers && (
-                <li className="rounded-menu border border-dashed border-hairline p-4 text-xs text-ink-muted">
-                  {t.transferNoTargetPlayers ?? "No players match this search."}
-                </li>
-              )}
-            </ul>
-          )}
-        </div>
+        </section>
 
-        <div className="xl:col-span-2">
-          <h3 className="mb-3 text-sm font-bold text-ink">
-            {t.transferShortlist ?? "Shortlist"} ({shortlisted.length})
-          </h3>
-          {shortlisted.length === 0 ? (
-            <p className="rounded-menu border border-dashed border-hairline p-4 text-xs text-ink-muted">
-              {t.transferShortlistEmpty ?? "Shortlisted targets will appear here."}
-            </p>
+        <section className="min-w-0 rounded-menu border border-hairline bg-elevated/50 p-4">
+          {selectedShortlisted ? (
+            <>
+              <div className="flex items-start justify-between gap-3 border-b border-hairline pb-4">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                    {selectedShortlisted.player.nationality_iso ||
+                      selectedShortlisted.player.nationality}{" "}
+                    · {selectedShortlisted.player.position}
+                  </p>
+                  <h3 className="mt-1 truncate text-lg font-extrabold text-ink">
+                    {selectedShortlisted.player.name}
+                  </h3>
+                  <p className="mt-1 text-xs text-ink-muted">
+                    {selectedShortlisted.clubName}
+                  </p>
+                </div>
+                <div className="shrink-0 rounded-menu border border-accent/40 bg-accent/10 px-3 py-2 text-center">
+                  <span className="block text-[10px] font-bold text-ink-muted">
+                    {t.transferShortlistOvr ?? "OVR"}
+                  </span>
+                  <span className="text-lg font-extrabold text-accent-bright">
+                    {selectedShortlisted.player.ovr}
+                  </span>
+                </div>
+              </div>
+
+              <dl className="grid grid-cols-2 gap-2 py-4 text-xs sm:grid-cols-3">
+                <div className="rounded-menu bg-surface p-2.5">
+                  <dt className="text-ink-muted">
+                    {t.transferShortlistPosition ?? "Position"}
+                  </dt>
+                  <dd className="mt-1 font-semibold text-ink">
+                    {selectedShortlisted.player.position}
+                  </dd>
+                </div>
+                <div className="rounded-menu bg-surface p-2.5">
+                  <dt className="text-ink-muted">
+                    {t.transferShortlistAge ?? "Age"}
+                  </dt>
+                  <dd className="mt-1 font-semibold text-ink">
+                    {selectedShortlisted.player.age}
+                  </dd>
+                </div>
+                <div className="rounded-menu bg-surface p-2.5">
+                  <dt className="text-ink-muted">
+                    {t.transferSearchNationality ?? "Nationality"}
+                  </dt>
+                  <dd className="mt-1 truncate font-semibold text-ink">
+                    {selectedShortlisted.player.nationality || "—"}
+                  </dd>
+                </div>
+                <div className="rounded-menu bg-surface p-2.5">
+                  <dt className="text-ink-muted">
+                    {t.transferPotential ?? "Potential"}
+                  </dt>
+                  <dd className="mt-1 font-semibold text-ink">
+                    {selectedShortlisted.player.pot}
+                  </dd>
+                </div>
+                <div className="rounded-menu bg-surface p-2.5">
+                  <dt className="text-ink-muted">
+                    {t.transferWeeklyWage ?? "Weekly wage (€)"}
+                  </dt>
+                  <dd className="mt-1 font-semibold text-ink">
+                    {selectedShortlisted.player.wage.toLocaleString()}
+                  </dd>
+                </div>
+              </dl>
+
+              <button
+                type="button"
+                onClick={() => onList(selectedShortlisted, "shortlist", false)}
+                className="rounded-menu border border-hairline px-3 py-2 text-xs font-semibold text-ink-muted hover:border-accent hover:text-ink"
+              >
+                {t.transferRemoveShortlist ?? "Remove from shortlist"}
+              </button>
+              <TransferOfferForm
+                key={`${selectedShortlisted.clubId}:${selectedShortlisted.player.id}`}
+                entry={selectedShortlisted}
+                team={team}
+                clubs={otherClubs}
+                currentDate={currentDate}
+                onStart={onStartNegotiation}
+              />
+            </>
           ) : (
-            <ul className="grid gap-3 lg:grid-cols-2">
-              {shortlisted.map((item) => (
-                <li key={`${item.clubId}:${item.player.id}`}>
-                  <ListEntryCard
-                    item={item}
-                    team={team}
-                    clubs={availableClubs}
-                    currentDate={currentDate}
-                    onList={onList}
-                    onStartNegotiation={onStartNegotiation}
-                  />
-                </li>
-              ))}
-            </ul>
+            <p className="flex min-h-48 items-center justify-center text-center text-xs text-ink-muted">
+              {t.transferShortlistSelectPrompt ??
+                "Select a shortlisted player to view details."}
+            </p>
           )}
-        </div>
+        </section>
       </div>
     </section>
   );

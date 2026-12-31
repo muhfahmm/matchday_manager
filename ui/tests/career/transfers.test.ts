@@ -18,6 +18,10 @@ import {
   saveNegotiationTerms,
   updateTransferStore,
 } from "../../src/menus/4career-hub/transfers/transferStore.ts";
+import {
+  estimateTransferFee,
+  parseTransferPlayer,
+} from "../../src/menus/4career-hub/transfers/transferPlayerUtils.ts";
 
 const userClub = {
   id: "club-user",
@@ -46,6 +50,18 @@ const contractTerms = {
   appearanceBonus: 0,
   loanMonths: 0,
 };
+
+test("player search parses database rows and skips invalid players", () => {
+  const parsed = parseTransferPlayer({
+    ...player,
+    id: 12,
+    nationality: undefined,
+  });
+  assert.equal(parsed?.id, "12");
+  assert.equal(parsed?.nationality, "");
+  assert.equal(estimateTransferFee(player), 44_500_000);
+  assert.equal(parseTransferPlayer({ id: "missing-name" }), null);
+});
 
 function createOutgoingOffer(kind: "permanent" | "loan" = "permanent") {
   return createNegotiation(createEmptyTransferStore(), {

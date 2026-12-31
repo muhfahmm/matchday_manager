@@ -128,6 +128,20 @@ declare global {
         }[]
       >;
       getPlayersByClub: (clubId: string) => Promise<unknown[]>;
+      searchPlayers: (filters: {
+        query: string;
+        clubId?: string;
+        excludeClubId: string;
+        position?: string;
+        role?: string;
+        nationality?: string;
+        country?: string;
+        league?: string;
+        minimumAge?: number;
+        minimumOvr?: number;
+        maximumAge?: number;
+        maximumOvr?: number;
+      }) => Promise<unknown[]>;
       updateTeamImage: (
         clubId: string,
         field: "logo_image" | "kit_home_image" | "kit_away_image" | "kit_third_image",
