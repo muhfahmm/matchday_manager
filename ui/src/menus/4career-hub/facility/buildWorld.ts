@@ -7,16 +7,18 @@ import { MAX_LEVEL, STAND_NAMES } from "./stadium/stadiumModel";
 import { addStadium } from "./stadium/stadiumExterior";
 import { addTrainingCenter } from "./training_center/trainingCenter";
 import { createKit } from "./world/kit";
-import { addParking, addPines } from "./world/scenery";
+import { addParking, addPines, PARKING_LOTS } from "./world/scenery";
+import { createTrees, type TreePlacement } from "./world/trees";
+import { addApartments, APARTMENT_FOOTPRINT, APARTMENT_SITES } from "./world/apartments";
 
 const WATER_LEVEL = -0.45;
 const canalX = (z: number) => -23 + 3 * Math.sin(z * 0.13);
 const coastZ = (x: number) => -19 + 2.6 * Math.sin(x * 0.16) + 1.3 * Math.sin(x * 0.47);
 const ROADS = [
-  [[-40, -5], [-20, -4], [-6, -6.5], [8, -5], [22, -3], [42, -8]],
-  [[-40, 17], [-18, 14], [0, 13], [18, 15], [42, 11]],
-  [[-8, -15], [-8.5, -4], [-8, 6], [-7, 14], [-10, 34]],
-  [[9, -15], [8.5, -5], [9, 5], [8, 14], [12, 34]],
+  [[-40, -5], [42, -5]],
+  [[-40, 13], [42, 13]],
+  [[-8, -15], [-8, 34]],
+  [[9, -15], [9, 34]],
 ];
 
 interface BuildWorldOptions {
@@ -63,8 +65,9 @@ export function buildWorld(scene: THREE.Scene, options: BuildWorldOptions = {}):
   addAcademy(kit);
   addClubHouse(kit);
   addScoutNetwork(kit);
-  addParking(kit);
-  addTrees(scene, paint("#ffffff"), roadPoints);
+  addParking(scene, kit);
+  addApartments(scene, terrainHeight);
+  addTrees(scene, roadPoints);
   addPines(scene, terrainHeight);
 
   const boatDefinitions: [number, number, string][] = [
@@ -143,31 +146,30 @@ function addWater(scene: THREE.Scene): (seconds: number) => void {
   };
 }
 
-function addTrees(scene: THREE.Scene, material: THREE.Material, roadPoints: THREE.Vector3[]) {
+function addTrees(scene: THREE.Scene, roadPoints: THREE.Vector3[]) {
   const random = createRandom(42);
-  const total = 850;
-  const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.55, 1), material, total);
-  const placement = new THREE.Object3D();
-  const color = new THREE.Color();
-  let count = 0;
-  for (let attempt = 0; attempt < 9000 && count < total; attempt++) {
+  const total = 520;
+  const placements: TreePlacement[] = [];
+  for (let attempt = 0; attempt < 9000 && placements.length < total; attempt++) {
     const x = random() * 100 - 50;
     const z = random() * 68 - 22;
     const height = terrainHeight(x, z);
     const isReserved = Math.abs(x) < 23 && z > -15 && z < 12 && !(x > -7 && x < 8 && z > 8);
     const isOnRoad = roadPoints.some((point) => Math.hypot(point.x - x, point.z - z) < 1.6);
-    if (height < 0 || isReserved || isOnRoad) continue;
+    const isNearParking = PARKING_LOTS.some(([parkingX, parkingZ]) =>
+      Math.abs(x - parkingX) < 6.5 && Math.abs(z - parkingZ) < 4.5);
+    const isNearApartment = APARTMENT_SITES.some((site) =>
+      Math.abs(x - site.x) < APARTMENT_FOOTPRINT.width / 2 + 2.8
+      && Math.abs(z - site.z) < APARTMENT_FOOTPRINT.depth / 2 + 2.8);
+    if (height < 0 || isReserved || isOnRoad || isNearParking || isNearApartment) continue;
     const size = 0.55 + random() * 0.7;
-    placement.position.set(x, height + size * 0.7, z);
-    placement.scale.set(size, size * (1.2 + random() * 0.8), size);
-    placement.rotation.y = random() * Math.PI;
-    placement.updateMatrix();
-    crowns.setMatrixAt(count, placement.matrix);
-    crowns.setColorAt(count++, color.setHSL(0.22 + random() * 0.1, 0.35, 0.22 + random() * 0.16));
+    placements.push({
+      position: new THREE.Vector3(x, height - 0.08, z),
+      size,
+      turn: random() * Math.PI * 2,
+    });
   }
-  crowns.count = count;
-  crowns.castShadow = true;
-  scene.add(crowns);
+  scene.add(createTrees("broadleaf", placements));
 }
 
 export function disposeWorld(scene: THREE.Scene) {

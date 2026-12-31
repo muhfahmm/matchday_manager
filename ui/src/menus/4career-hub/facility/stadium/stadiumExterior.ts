@@ -1,13 +1,12 @@
 import * as THREE from "three";
 import { DEFAULT_ROOF_STYLE, type RoofStyleId } from "./roofModel";
 import { buildStadium, canvasTexture, getSegments, getShell, MAX_LEVEL, STAND_NAMES } from "./stadiumModel";
+import { createTrees, type TreePlacement } from "../world/trees";
 
 // Skala agar model stadion bagian dalam pas di lahan stadion pada peta.
 export const STADIUM_SCALE = 0.063;
 // Digeser ke selatan agar tidak menabrak jalan utara.
 export const STADIUM_Z = 1.8;
-
-const GREENS = ["#2f6b3a", "#3b7d3f", "#4a8a45", "#5a9a4e", "#2a5d41"];
 
 // Paving pelataran: bintik halus dan garis sambungan tiap 3 m (satu tekstur = 12 m).
 function pavingTexture() {
@@ -97,27 +96,14 @@ export function buildFacade(levels: number[]) {
   plaza.receiveShadow = true;
   facade.add(plaza);
 
+  const treePlacements: TreePlacement[] = trees.map((point, i) => ({
+    position: new THREE.Vector3(point.x, -0.3, point.z),
+    size: 0.8 + (((i * 37) % 10) / 10) * 0.8,
+    turn: i * 2.4,
+  }));
+  facade.add(createTrees("broadleaf", treePlacements));
+
   const dummy = new THREE.Object3D();
-  const tint = new THREE.Color();
-  if (trees.length) {
-    const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.22, 1.6, 6), new THREE.MeshStandardMaterial({ color: "#5b4636", roughness: 0.9 }), trees.length);
-    const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.4, 0), new THREE.MeshStandardMaterial({ roughness: 0.85, flatShading: true }), trees.length);
-    trees.forEach((point, i) => {
-      const size = 0.8 + (((i * 37) % 10) / 10) * 0.8;
-      dummy.rotation.set(0, i, 0);
-      dummy.position.set(point.x, -0.3 + 0.8 * size, point.z);
-      dummy.scale.setScalar(size);
-      dummy.updateMatrix();
-      trunks.setMatrixAt(i, dummy.matrix);
-      dummy.position.y = -0.3 + 2.5 * size;
-      dummy.scale.set(size, size * 1.15, size);
-      dummy.updateMatrix();
-      crowns.setMatrixAt(i, dummy.matrix);
-      crowns.setColorAt(i, tint.set(GREENS[i % GREENS.length]));
-    });
-    trunks.castShadow = crowns.castShadow = true;
-    facade.add(trunks, crowns);
-  }
   if (lamps.length) {
     const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.08, 0.1, 6, 6), new THREE.MeshStandardMaterial({ color: "#c9ced8", roughness: 0.6 }), lamps.length);
     const headMaterial = new THREE.MeshStandardMaterial({ color: "#fff3c4", emissive: "#fff3c4", emissiveIntensity: 0.15 });

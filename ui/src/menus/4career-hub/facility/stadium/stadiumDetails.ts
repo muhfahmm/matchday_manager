@@ -87,7 +87,10 @@ export function setNightMode(scene: THREE.Scene, night: boolean): void {
 export function setCrowdDensity(scene: THREE.Scene, ratio: number): void {
   const rig = getRig(scene);
   if (!rig) return;
-  if (ratio > 0) rig.ensureCrowd();
+  if (ratio > 0) {
+    rig.ensureCrowd();
+    upgradeCrowd(scene);
+  }
   const fill = ratio > 0 ? FULL_HOUSE : 0;
   rig.crowd.forEach((mesh) => {
     mesh.count = Math.floor(((mesh.userData.total as number | undefined) ?? rig.crowdSeats) * fill);

@@ -32,8 +32,6 @@ import chAcademyEn from "../../../databases/bahasa/career-hub/academy/en.json";
 import chAcademyId from "../../../databases/bahasa/career-hub/academy/id.json";
 import chOfficeEn from "../../../databases/bahasa/career-hub/office/en.json";
 import chOfficeId from "../../../databases/bahasa/career-hub/office/id.json";
-import chFacilitiesEn from "../../../databases/bahasa/career-hub/facilities/en.json";
-import chFacilitiesId from "../../../databases/bahasa/career-hub/facilities/id.json";
 import chLeagueCoefficientsEn from "../../../databases/bahasa/career-hub/league_coefficients/en.json";
 import chLeagueCoefficientsId from "../../../databases/bahasa/career-hub/league_coefficients/id.json";
 
@@ -47,6 +45,7 @@ const matchMenuId = { ...mmPrematchId, ...mmStartingId };
 
 const careerHubEn = {
   home: "Home",
+  facilities: "Facilities",
   continue: "Continue",
   mainMenu: "Main Menu",
   settings: "Settings",
@@ -70,7 +69,6 @@ const careerHubEn = {
   ...chScoutingEn,
   ...chAcademyEn,
   ...chOfficeEn,
-  ...chFacilitiesEn,
   ...chLeagueCoefficientsEn,
   tacticsTab: chTacticsEn,
   profileTab: chProfileEn,
@@ -78,6 +76,7 @@ const careerHubEn = {
 
 const careerHubId = {
   home: "Beranda",
+  facilities: "Fasilitas",
   continue: "Lanjutkan",
   mainMenu: "Menu Utama",
   settings: "Pengaturan",
@@ -101,7 +100,6 @@ const careerHubId = {
   ...chScoutingId,
   ...chAcademyId,
   ...chOfficeId,
-  ...chFacilitiesId,
   ...chLeagueCoefficientsId,
   tacticsTab: chTacticsId,
   profileTab: chProfileId,
