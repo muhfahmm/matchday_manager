@@ -3,10 +3,12 @@ import test from "node:test";
 import {
   aggregatePlayerStats,
   buildPlayerMatchLines,
+  createScoreBasedRecordedLeagueMatch,
   createScoreBasedPlayerMatchRecord,
   getPlayerCareerSeasonStats,
   getPlayerSeasonStats,
   parsePlayerMatchRecords,
+  rebalanceScoreEstimateRecord,
   upsertPlayerMatchRecord,
   type PlayerMatchRecord,
 } from "../../src/menus/4career-hub/office/player_stats/playerStatsLogic.ts";
@@ -93,6 +95,7 @@ test("builds player match lines from the live match engine IDs and tallies", () 
 
   assert.equal(lines.length, 1);
   assert.equal(lines[0].minutes, 90);
+  assert.equal(lines[0].started, true);
   assert.equal(lines[0].goals, 1);
   assert.equal(lines[0].yellowCards, 1);
   assert.equal(lines[0].rating, 8.2);
@@ -114,6 +117,25 @@ test("aggregates season totals and replaces duplicate fixture records", () => {
   assert.equal(totals[0].minutes, 180);
   assert.equal(totals[0].averageRating, 8);
   assert.equal(totals[0].cleanSheets, 2);
+});
+
+test("counts appearances from playing minutes and keeps substitute starts separate", () => {
+  const record = sampleRecord("minutes-test", 0);
+  record.players = [
+    { ...record.players[0], playerId: "starter", started: true, minutes: 90 },
+    { ...record.players[0], playerId: "sub", started: false, minutes: 25 },
+    { ...record.players[0], playerId: "unused", started: false, minutes: 0 },
+  ];
+  const totals = aggregatePlayerStats([record]);
+  const statsByPlayer = new Map(
+    totals.map((stat) => [stat.player.id, stat])
+  );
+
+  assert.equal(statsByPlayer.get("starter")?.appearances, 1);
+  assert.equal(statsByPlayer.get("starter")?.starts, 1);
+  assert.equal(statsByPlayer.get("sub")?.appearances, 1);
+  assert.equal(statsByPlayer.get("sub")?.starts, 0);
+  assert.equal(statsByPlayer.has("unused"), false);
 });
 
 test("player profile season stats match only the selected club and season", () => {
@@ -188,6 +210,36 @@ test("player profile table includes every career season even when one has no sta
   );
 });
 
+test("transfer profile reuses saved player records regardless of current club", () => {
+  const player = {
+    id: "ars-01",
+    name: "Player One",
+    position: "ST",
+    primary_position: "ST",
+    nationality: "England",
+    nationality_iso: "ENG",
+    age: 25,
+    ovr: 80,
+    pot: 85,
+    wage: 1_000,
+  };
+  const stats = getPlayerCareerSeasonStats(
+    [
+      {
+        ...sampleRecord("former-club-fixture", 2),
+        teamId: "former-club",
+      },
+    ],
+    player,
+    undefined,
+    2026,
+    2026
+  );
+
+  assert.equal(stats[0].stats.appearances, 1);
+  assert.equal(stats[0].stats.goals, 2);
+});
+
 test("includes the database roster when no player match stats have been recorded", () => {
   const roster = [{
     id: "ars-01",
@@ -215,6 +267,44 @@ test("does not display saved match players that are absent from the database ros
   const totals = aggregatePlayerStats([sampleRecord("fixture-1", 1)], []);
 
   assert.deepEqual(totals, []);
+});
+
+test("creates league player estimates for clubs outside the user's career team", () => {
+  const roster = [
+    "GK", "LB", "CB", "CB", "RB", "CM", "CDM", "CM", "LW", "ST", "RW",
+  ].map((position, index) => ({
+    id: `ars-${String(index + 1).padStart(2, "0")}`,
+    name: `Player ${index + 1}`,
+    position,
+    primary_position: position,
+    nationality: "England",
+    nationality_iso: "ENG",
+    age: 25,
+    ovr: 75 + index,
+    pot: 80 + index,
+    wage: 1_000,
+  }));
+
+  const record = createScoreBasedRecordedLeagueMatch(
+    "eng-epl-ars",
+    roster,
+    "other-ars-2026",
+    "2026-08-15",
+    2026,
+    "Premier League",
+    "Arsenal",
+    "Chelsea",
+    true,
+    "3-1"
+  );
+
+  assert.ok(record);
+  assert.equal(record.teamId, "eng-epl-ars");
+  assert.equal(record.players.length, 11);
+  assert.equal(
+    record.players.reduce((sum, line) => sum + line.minutes, 0),
+    990
+  );
 });
 
 test("creates deterministic player estimates for completed skipped fixtures", () => {
@@ -273,7 +363,222 @@ test("creates deterministic player estimates for completed skipped fixtures", ()
   assert.equal(first?.players.reduce((sum, line) => sum + line.goals, 0), 1);
   assert.equal(first?.players.reduce((sum, line) => sum + line.goalsConceded, 0), 22);
   assert.equal(first?.players.every((line) => line.minutes === 90), true);
+  assert.equal(first?.players.every((line) => line.started), true);
   assert.equal(first?.players.every((line) => line.passesCompleted > 0), true);
+});
+
+test("estimates match contributions according to the player's starting position", () => {
+  const positions = [
+    "GK", "LB", "CB", "CB", "RB", "CM", "CDM", "CM", "LW", "ST", "RW",
+  ];
+  const roster = positions.map((position, index) => ({
+    id: `club-${String(index + 1).padStart(2, "0")}`,
+    name: `Player ${index + 1}`,
+    position,
+    primary_position: position,
+    nationality: "England",
+    nationality_iso: "ENG",
+    age: 25,
+    ovr: 75 + index,
+    pot: 80 + index,
+    wage: 1_000,
+  }));
+  const goalsByRole = { goalkeeper: 0, defender: 0, midfielder: 0, forward: 0 };
+  const assistsByRole = { goalkeeper: 0, defender: 0, midfielder: 0, forward: 0 };
+  const tacklesByRole = { goalkeeper: 0, defender: 0, midfielder: 0, forward: 0 };
+  const passesByRole = { goalkeeper: 0, defender: 0, midfielder: 0, forward: 0 };
+  let goalkeeperSaves = 0;
+  const classify = (position: string) => {
+    if (position === "GK") return "goalkeeper";
+    if (["ST", "CF", "LW", "RW", "FW"].includes(position)) return "forward";
+    if (["CM", "CDM", "CAM", "LM", "RM", "DM", "LCM", "RCM", "MF"].includes(position)) {
+      return "midfielder";
+    }
+    return "defender";
+  };
+
+  for (let index = 0; index < 40; index += 1) {
+    const fixture: FixtureItem = {
+      id: `position-fixture-${index}`,
+      date: "2026-08-01",
+      time: "15:00",
+      comp: "league",
+      compName: "League",
+      round: "Week",
+      homeTeam: "Club",
+      awayTeam: "Opponent",
+      isHome: true,
+      opponent: "Opponent",
+      opponentPos: 1,
+      venue: "Stadium",
+      status: "played",
+      score: "4-1",
+      restDays: 7,
+      daysFromNow: 0,
+      badges: [],
+      weather: "clear",
+    };
+    const record = createScoreBasedPlayerMatchRecord(
+      "club",
+      roster,
+      fixture,
+      2026
+    );
+    assert.ok(record);
+    for (const line of record.players) {
+      const role = classify(line.position);
+      goalsByRole[role] += line.goals;
+      assistsByRole[role] += line.assists;
+      tacklesByRole[role] += line.tackles;
+      passesByRole[role] += line.passesCompleted;
+      if (role === "goalkeeper") goalkeeperSaves += line.saves;
+    }
+  }
+
+  assert.ok(goalsByRole.forward > goalsByRole.defender);
+  assert.ok(goalsByRole.midfielder > goalsByRole.goalkeeper);
+  assert.ok(assistsByRole.midfielder > assistsByRole.goalkeeper);
+  assert.ok(tacklesByRole.defender > tacklesByRole.forward);
+  assert.ok(passesByRole.midfielder > passesByRole.forward);
+  assert.ok(goalkeeperSaves > 0);
+});
+
+test("higher OVR increases estimated goals and assists among players in the same role", () => {
+  const positions = [
+    "GK", "LB", "CB", "CB", "RB", "LM", "CM", "CM", "RM", "ST", "ST",
+  ];
+  const roster = positions.map((position, index) => {
+    const id =
+      position === "ST" && index === 9
+        ? "high-ovr-striker"
+        : position === "ST"
+          ? "low-ovr-striker"
+          : `player-${index}`;
+    return {
+      id,
+      name: id,
+      position,
+      primary_position: position,
+      nationality: "England",
+      nationality_iso: "ENG",
+      age: 25,
+      ovr: id === "high-ovr-striker" ? 95 : id === "low-ovr-striker" ? 55 : 75,
+      pot: 80,
+      wage: 1_000,
+    };
+  });
+  const records: PlayerMatchRecord[] = [];
+
+  for (let index = 0; index < 200; index += 1) {
+    const record = createScoreBasedPlayerMatchRecord(
+      "club",
+      roster,
+      {
+        id: `ovr-fixture-${index}`,
+        date: "2026-08-01",
+        time: "15:00",
+        comp: "league",
+        compName: "League",
+        round: "Week",
+        homeTeam: "Club",
+        awayTeam: "Opponent",
+        isHome: true,
+        opponent: "Opponent",
+        opponentPos: 1,
+        venue: "Stadium",
+        status: "played",
+        score: "4-0",
+        restDays: 7,
+        daysFromNow: 0,
+        badges: [],
+        weather: "clear",
+      },
+      2026,
+      "4-4-2"
+    );
+    assert.ok(record);
+    records.push(record);
+  }
+
+  const statsByPlayer = new Map(
+    aggregatePlayerStats(records).map((stats) => [stats.player.id, stats])
+  );
+  const highOvrStats = statsByPlayer.get("high-ovr-striker");
+  const lowOvrStats = statsByPlayer.get("low-ovr-striker");
+  assert.ok(highOvrStats);
+  assert.ok(lowOvrStats);
+  assert.ok(highOvrStats.goals > lowOvrStats.goals);
+  assert.ok(highOvrStats.assists > lowOvrStats.assists);
+});
+
+test("rotates comparable squad players into estimated starting lineups", () => {
+  const positions = [
+    "GK", "GK", "LB", "LB", "CB", "CB", "CB", "RB", "RB",
+    "CM", "CM", "CM", "CDM", "CDM", "LW", "LW", "ST", "ST",
+    "RW", "RW", "CAM", "CAM",
+  ];
+  const roster = positions.map((position, index) => ({
+    id: `rotation-${String(index + 1).padStart(2, "0")}`,
+    name: `Player ${index + 1}`,
+    position,
+    primary_position: position,
+    nationality: "England",
+    nationality_iso: "ENG",
+    age: 25,
+    ovr: 78 + (index % 4),
+    pot: 82,
+    wage: 1_000,
+  }));
+  const startersAcrossMatches = new Set<string>();
+
+  for (let index = 0; index < 20; index += 1) {
+    const record = createScoreBasedPlayerMatchRecord(
+      "club",
+      roster,
+      {
+        id: `rotation-fixture-${index}`,
+        date: "2026-08-01",
+        time: "15:00",
+        comp: "league",
+        compName: "League",
+        round: "Week",
+        homeTeam: "Club",
+        awayTeam: "Opponent",
+        isHome: true,
+        opponent: "Opponent",
+        opponentPos: 1,
+        venue: "Stadium",
+        status: "played",
+        score: "1-0",
+        restDays: 7,
+        daysFromNow: 0,
+        badges: [],
+        weather: "clear",
+      },
+      2026
+    );
+    assert.ok(record);
+    for (const line of record.players) {
+      startersAcrossMatches.add(line.playerId);
+    }
+  }
+
+  assert.ok(startersAcrossMatches.size > 11);
+});
+
+test("rebalances saved estimates while preserving their match starters", () => {
+  const record = {
+    ...sampleRecord("estimate-rebalance", 1),
+    source: "score_estimate" as const,
+  };
+  const rebalanced = rebalanceScoreEstimateRecord(record);
+
+  assert.equal(rebalanced.players.length, record.players.length);
+  assert.equal(rebalanced.players[0].started, true);
+  assert.equal(rebalanced.players[0].minutes, record.players[0].minutes);
+  assert.equal(rebalanced.players.reduce((sum, line) => sum + line.goals, 0), 2);
+  assert.equal(rebalanced.players[0].goals, 2);
+  assert.deepEqual(rebalanceScoreEstimateRecord(rebalanced), rebalanced);
 });
 
 test("rejects malformed saved player statistics", () => {

@@ -1,8 +1,12 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
 import type { PlayerRow } from "../../home/HomeTab";
 import { ContractSourceBadge } from "../ContractSourceBadge";
+import { getSeasonStartYear } from "../../office/fixtures/fixturesData";
+import { PlayerCareerStatsTable } from "../../office/player_stats/PlayerCareerStatsTable";
+import { getPlayerCareerSeasonStats } from "../../office/player_stats/playerStatsLogic";
+import { usePlayerMatchRecords } from "../../office/player_stats/usePlayerMatchRecords";
 import {
   estimateTransferFee,
   formatContractRemainingDuration,
@@ -22,17 +26,35 @@ type DetailTab = "profile" | "attributes" | "stats" | "contract";
 
 interface PlayerSearchDetailViewProps {
   result: PlayerSearchDetail;
+  saveId: string;
+  careerStartDate: string;
   currentDate: string;
   onBack: () => void;
 }
 
 export function PlayerSearchDetailView({
   result,
+  saveId,
+  careerStartDate,
   currentDate,
   onBack,
 }: PlayerSearchDetailViewProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const [activeTab, setActiveTab] = useState<DetailTab>("profile");
+  const { records, loadError } = usePlayerMatchRecords(saveId);
+  const seasonStats = useMemo(
+    () =>
+      records === null
+        ? null
+        : getPlayerCareerSeasonStats(
+            records,
+            result.player,
+            undefined,
+            getSeasonStartYear(careerStartDate),
+            getSeasonStartYear(currentDate)
+          ),
+    [careerStartDate, currentDate, records, result.player]
+  );
   const positions = Array.from(
     new Set(
       [
@@ -164,11 +186,26 @@ export function PlayerSearchDetailView({
         )}
 
         {activeTab === "stats" && (
-          <div className="flex min-h-48 items-center justify-center">
-            <p className="max-w-lg rounded-menu border border-dashed border-hairline p-5 text-center text-sm text-ink-muted">
-              {t.transferPlayerStatsUnavailable ??
-                "Match statistics for players at other clubs are not tracked in this career yet."}
-            </p>
+          <div className="space-y-4 py-3">
+            {loadError && (
+              <p
+                role="alert"
+                className="rounded-menu border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-200"
+              >
+                {t.playerStatsLoadError ??
+                  "Player statistics could not be loaded. Check the error details."}{" "}
+                {loadError}
+              </p>
+            )}
+            {!loadError && records === null && (
+              <p className="rounded-menu border border-hairline bg-elevated p-3 text-center text-sm text-ink-muted">
+                {t.playerMatchStatsLoading ??
+                  "Loading player match statistics..."}
+              </p>
+            )}
+            {seasonStats && !loadError && (
+              <PlayerCareerStatsTable seasons={seasonStats} translations={t} />
+            )}
           </div>
         )}
 

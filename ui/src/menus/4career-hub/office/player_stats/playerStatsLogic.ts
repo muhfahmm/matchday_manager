@@ -11,6 +11,7 @@ export interface PlayerMatchLine {
   position: string;
   ovr: number;
   minutes: number;
+  started?: boolean;
   goals: number;
   ownGoals: number;
   assists: number;
@@ -89,6 +90,7 @@ export function buildPlayerMatchLines(
       position: player.primary_position ?? player.position,
       ovr: player.ovr,
       minutes: Math.round(tally.seconds),
+      started: true,
       goals: tally.goals,
       ownGoals: tally.ownGoals,
       assists: tally.assists,
@@ -116,12 +118,202 @@ function hashValue(value: string): number {
   return hash;
 }
 
-function isForward(position: string): boolean {
-  return ["ST", "CF", "LW", "RW", "LM", "RM"].includes(position.toUpperCase());
+function isMidfielder(position: string): boolean {
+  return ["CM", "CDM", "CAM", "LM", "RM", "DM", "LCM", "RCM", "MF"].includes(
+    position.toUpperCase()
+  );
 }
 
-function isMidfielder(position: string): boolean {
-  return ["CM", "CDM", "CAM", "LM", "RM"].includes(position.toUpperCase());
+interface EstimatedStarter {
+  player: Pick<PlayerRow, "id" | "name" | "position" | "ovr">;
+  position: string;
+}
+
+function performanceWeight(ovr: number): number {
+  return Math.max(40, Math.min(150, Math.round((ovr / 70) * 100)));
+}
+
+function positionGroup(position: string): "goalkeeper" | "defender" | "midfielder" | "forward" {
+  const normalized = position.toUpperCase();
+  if (normalized === "GK") return "goalkeeper";
+  if (["ST", "CF", "LW", "RW", "FW"].includes(normalized)) return "forward";
+  if (isMidfielder(normalized)) return "midfielder";
+  return "defender";
+}
+
+function pickWeightedPlayer(
+  players: EstimatedStarter[],
+  weights: Readonly<Record<ReturnType<typeof positionGroup>, number>>,
+  seed: string,
+  excludedPlayerId?: string
+): EstimatedStarter | undefined {
+  const candidates = players.filter(
+    ({ player }) => player.id !== excludedPlayerId
+  );
+  const weightOf = ({ player, position }: EstimatedStarter) =>
+    weights[positionGroup(position)] * performanceWeight(player.ovr);
+  const totalWeight = candidates.reduce(
+    (total, candidate) => total + weightOf(candidate),
+    0
+  );
+  if (totalWeight <= 0) return undefined;
+
+  let target = hashValue(seed) % totalWeight;
+  for (const candidate of candidates) {
+    target -= weightOf(candidate);
+    if (target < 0) return candidate;
+  }
+  return candidates[candidates.length - 1];
+}
+
+function buildEstimatedMatchLines(
+  lineup: EstimatedStarter[],
+  fixtureId: string,
+  isHome: boolean,
+  homeScore: number,
+  awayScore: number
+): PlayerMatchLine[] {
+  if (lineup.length === 0) return [];
+  const goalsFor = isHome ? homeScore : awayScore;
+  const goalsAgainst = isHome ? awayScore : homeScore;
+  const goals = new Map<string, number>();
+  const assists = new Map<string, number>();
+  for (let goal = 0; goal < goalsFor; goal += 1) {
+    const scorer = pickWeightedPlayer(
+      lineup,
+      { goalkeeper: 1, defender: 2, midfielder: 7, forward: 15 },
+      `${fixtureId}:scorer:${goal}`
+    );
+    if (!scorer) continue;
+    goals.set(scorer.player.id, (goals.get(scorer.player.id) ?? 0) + 1);
+    if (hashValue(`${fixtureId}:assist-chance:${goal}`) % 100 < 72) {
+      const assistant = pickWeightedPlayer(
+        lineup,
+        { goalkeeper: 0, defender: 2, midfielder: 10, forward: 6 },
+        `${fixtureId}:assistant:${goal}`,
+        scorer.player.id
+      );
+      if (assistant) {
+        assists.set(
+          assistant.player.id,
+          (assists.get(assistant.player.id) ?? 0) + 1
+        );
+      }
+    }
+  }
+
+  return lineup.map(({ player, position }) => {
+    const playerHash = hashValue(`${fixtureId}:player:${player.id}`);
+    const role = positionGroup(position);
+    const isKeeper = role === "goalkeeper";
+    const defending = role === "defender";
+    const scored = goals.get(player.id) ?? 0;
+    const assisted = assists.get(player.id) ?? 0;
+    const tackles =
+      role === "goalkeeper"
+        ? 0
+        : role === "defender"
+          ? 2 + (playerHash % 4)
+          : role === "midfielder"
+            ? 1 + (playerHash % 3)
+            : playerHash % 2;
+    const interceptions =
+      role === "goalkeeper"
+        ? 0
+        : role === "defender"
+          ? 1 + ((playerHash >>> 4) % 4)
+          : role === "midfielder"
+            ? 1 + ((playerHash >>> 4) % 3)
+            : (playerHash >>> 4) % 2;
+    const passesCompleted =
+      (role === "goalkeeper"
+        ? 20
+        : role === "defender"
+          ? 30
+          : role === "midfielder"
+            ? 35
+            : 15) +
+      ((playerHash >>> 8) %
+        (role === "midfielder" ? 35 : role === "defender" ? 25 : 20));
+    const passesLost = 2 + ((playerHash >>> 12) % 9);
+    const saves = isKeeper
+      ? goalsAgainst + 1 + ((playerHash >>> 23) % 5)
+      : 0;
+    const rating = Math.max(
+      4,
+      Math.min(
+        10,
+        Math.round(
+          (6.3 +
+            (player.ovr - 70) * 0.025 +
+            scored * 0.75 +
+            assisted * 0.35 +
+            saves * 0.06 +
+            (goalsAgainst === 0
+              ? role === "goalkeeper" || defending
+                ? 0.35
+                : 0.08
+              : 0) -
+            goalsAgainst *
+              (role === "goalkeeper" || defending
+                ? 0.14
+                : role === "midfielder"
+                  ? 0.08
+                  : 0.04) +
+            ((playerHash >>> 16) % 9 - 4) * 0.1) *
+            10
+        ) / 10
+      )
+    );
+
+    return {
+      playerId: player.id,
+      name: player.name,
+      position,
+      ovr: player.ovr,
+      minutes: 90,
+      started: true,
+      goals: scored,
+      ownGoals: 0,
+      assists: assisted,
+      shots:
+        scored +
+        (role === "goalkeeper"
+          ? 0
+          : role === "forward"
+            ? (playerHash >>> 20) % 4
+            : role === "midfielder"
+              ? (playerHash >>> 20) % 3
+              : (playerHash >>> 20) % 2),
+      saves,
+      goalsConceded: goalsAgainst,
+      tackles,
+      interceptions,
+      passesCompleted,
+      passesLost,
+      fouls: playerHash % 13 === 0 ? 1 : 0,
+      yellowCards: playerHash % 19 === 0 ? 1 : 0,
+      redCards: playerHash % 173 === 0 ? 1 : 0,
+      cleanSheet: goalsAgainst === 0,
+      rating,
+    };
+  });
+}
+
+function buildEstimatedStartingLineup(
+  players: PlayerRow[],
+  formation: string,
+  fixtureId: string
+): EstimatedStarter[] {
+  const originalPlayers = new Map(players.map((player) => [player.id, player]));
+  const rotatedPlayers = players.map((player) => ({
+    ...player,
+    ovr: player.ovr + (hashValue(`${fixtureId}:rotation:${player.id}`) % 6),
+  }));
+  return buildLineup(rotatedPlayers, formation).starters.flatMap((entry) => {
+    const player = originalPlayers.get(entry.player.id);
+    return player ? [{ player, position: entry.slot.slot }] : [];
+  });
 }
 
 export function createScoreBasedPlayerMatchRecord(
@@ -136,105 +328,8 @@ export function createScoreBasedPlayerMatchRecord(
 
   const homeScore = Number(score[1]);
   const awayScore = Number(score[2]);
-  const goalsFor = fixture.isHome ? homeScore : awayScore;
-  const goalsAgainst = fixture.isHome ? awayScore : homeScore;
-  const lineup = buildLineup(players, formation).starters.map((entry) => entry.player);
+  const lineup = buildEstimatedStartingLineup(players, formation, fixture.id);
   if (lineup.length === 0) return null;
-
-  const goals = new Map<string, number>();
-  const assists = new Map<string, number>();
-  const attackers = lineup
-    .filter((player) => isForward(player.primary_position ?? player.position))
-    .sort(
-      (first, second) =>
-        second.ovr - first.ovr ||
-        hashValue(`${fixture.id}:${first.id}`) -
-          hashValue(`${fixture.id}:${second.id}`)
-    );
-  const playmakers = lineup
-    .filter((player) => isMidfielder(player.primary_position ?? player.position))
-    .sort(
-      (first, second) =>
-        second.ovr - first.ovr ||
-        hashValue(`${fixture.id}:assist:${first.id}`) -
-          hashValue(`${fixture.id}:assist:${second.id}`)
-    );
-  const scorers = attackers.length > 0 ? attackers : lineup;
-  const helpers = [...playmakers, ...attackers].filter(
-    (player, index, list) =>
-      list.findIndex((candidate) => candidate.id === player.id) === index
-  );
-  for (let goal = 0; goal < goalsFor; goal += 1) {
-    const scorer = scorers[goal % scorers.length];
-    goals.set(scorer.id, (goals.get(scorer.id) ?? 0) + 1);
-    if (helpers.length > 1 && hashValue(`${fixture.id}:assist:${goal}`) % 4 !== 0) {
-      const candidates = helpers.filter((player) => player.id !== scorer.id);
-      if (candidates.length > 0) {
-        const assistant =
-          candidates[hashValue(`${fixture.id}:helper:${goal}`) % candidates.length];
-        assists.set(assistant.id, (assists.get(assistant.id) ?? 0) + 1);
-      }
-    }
-  }
-
-  const lines = lineup.map((player) => {
-    const position = player.primary_position ?? player.position;
-    const playerHash = hashValue(`${fixture.id}:player:${player.id}`);
-    const isKeeper = position.toUpperCase() === "GK";
-    const defending = !isForward(position);
-    const scored = goals.get(player.id) ?? 0;
-    const assisted = assists.get(player.id) ?? 0;
-    const tackles = isKeeper ? 0 : (defending ? 1 : 0) + (playerHash % 5);
-    const interceptions = isKeeper
-      ? 0
-      : (isMidfielder(position) || position.toUpperCase().includes("B")
-          ? 1
-          : 0) +
-        ((playerHash >>> 4) % 4);
-    const passesCompleted =
-      (isKeeper ? 18 : isForward(position) ? 18 : isMidfielder(position) ? 42 : 30) +
-      ((playerHash >>> 8) % 35);
-    const passesLost = 2 + ((playerHash >>> 12) % 9);
-    const rating = Math.max(
-      4,
-      Math.min(
-        10,
-        Math.round(
-          (6.2 +
-            (player.ovr - 70) * 0.025 +
-            scored * 0.75 +
-            assisted * 0.35 +
-            (goalsAgainst === 0 ? (isKeeper || defending ? 0.3 : 0.05) : 0) -
-            goalsAgainst * (isKeeper || defending ? 0.16 : 0.05) +
-            ((playerHash >>> 16) % 9 - 4) * 0.1) *
-            10
-        ) / 10
-      )
-    );
-
-    return {
-      playerId: player.id,
-      name: player.name,
-      position,
-      ovr: player.ovr,
-      minutes: 90,
-      goals: scored,
-      ownGoals: 0,
-      assists: assisted,
-      shots: scored + ((playerHash >>> 20) % (isForward(position) ? 4 : 2)),
-      saves: isKeeper ? goalsAgainst + 1 + ((playerHash >>> 23) % 5) : 0,
-      goalsConceded: goalsAgainst,
-      tackles,
-      interceptions,
-      passesCompleted,
-      passesLost,
-      fouls: playerHash % 13 === 0 ? 1 : 0,
-      yellowCards: playerHash % 19 === 0 ? 1 : 0,
-      redCards: playerHash % 173 === 0 ? 1 : 0,
-      cleanSheet: goalsAgainst === 0,
-      rating,
-    };
-  });
 
   return {
     fixtureId: fixture.id,
@@ -247,9 +342,83 @@ export function createScoreBasedPlayerMatchRecord(
     isHome: fixture.isHome,
     homeScore,
     awayScore,
-    players: lines,
+    players: buildEstimatedMatchLines(
+      lineup,
+      fixture.id,
+      fixture.isHome,
+      homeScore,
+      awayScore
+    ),
     source: "score_estimate",
   };
+}
+
+export function rebalanceScoreEstimateRecord(
+  record: PlayerMatchRecord
+): PlayerMatchRecord {
+  if (record.source !== "score_estimate" || record.players.length === 0) {
+    return record;
+  }
+  return {
+    ...record,
+    players: buildEstimatedMatchLines(
+      record.players.map((line) => ({
+        player: {
+          id: line.playerId,
+          name: line.name,
+          position: line.position,
+          ovr: line.ovr,
+        },
+        position: line.position,
+      })),
+      record.fixtureId,
+      record.isHome,
+      record.homeScore,
+      record.awayScore
+    ),
+  };
+}
+
+export function createScoreBasedRecordedLeagueMatch(
+  teamId: string,
+  players: PlayerRow[],
+  fixtureId: string,
+  date: string,
+  seasonYear: number,
+  competitionName: string,
+  homeClub: string,
+  awayClub: string,
+  isHome: boolean,
+  score: string,
+  formation = "4-3-3"
+): PlayerMatchRecord | null {
+  const fixture: FixtureItem = {
+    id: fixtureId,
+    date,
+    time: "15:00",
+    comp: "league",
+    compName: competitionName,
+    round: "",
+    homeTeam: homeClub,
+    awayTeam: awayClub,
+    isHome,
+    opponent: isHome ? awayClub : homeClub,
+    opponentPos: 0,
+    venue: "",
+    status: "played",
+    score,
+    restDays: 7,
+    daysFromNow: 0,
+    badges: [],
+    weather: "clear",
+  };
+  return createScoreBasedPlayerMatchRecord(
+    teamId,
+    players,
+    fixture,
+    seasonYear,
+    formation
+  );
 }
 
 export function upsertPlayerMatchRecord(
@@ -317,6 +486,7 @@ export function aggregatePlayerStats(
   for (const record of records) {
     for (const line of record.players) {
       if (roster && !totals.has(line.playerId)) continue;
+      if (line.minutes <= 0) continue;
       let total = totals.get(line.playerId);
       if (!total) {
         total = createEmptyStats({
@@ -329,7 +499,7 @@ export function aggregatePlayerStats(
       }
 
       total.appearances += 1;
-      total.starts += 1;
+      if (line.started !== false) total.starts += 1;
       total.minutes += line.minutes;
       total.goals += line.goals;
       total.ownGoals += line.ownGoals;
@@ -353,7 +523,9 @@ export function aggregatePlayerStats(
     .map((total) => ({
       ...total,
       averageRating:
-        Math.round((total.ratingTotal / total.appearances) * 10) / 10,
+        total.appearances > 0
+          ? Math.round((total.ratingTotal / total.appearances) * 10) / 10
+          : 0,
     }))
     .sort(
       (first, second) =>
@@ -367,12 +539,14 @@ export function aggregatePlayerStats(
 export function getPlayerSeasonStats(
   records: PlayerMatchRecord[],
   player: PlayerRow,
-  teamId: string,
+  teamId: string | undefined,
   seasonYear: number
 ): AggregatedPlayerStats {
   const [stats] = aggregatePlayerStats(
     records.filter(
-      (record) => record.teamId === teamId && record.seasonYear === seasonYear
+      (record) =>
+        (teamId === undefined || record.teamId === teamId) &&
+        record.seasonYear === seasonYear
     ),
     [player]
   );
@@ -391,7 +565,7 @@ export interface PlayerCareerSeasonStats {
 export function getPlayerCareerSeasonStats(
   records: PlayerMatchRecord[],
   player: PlayerRow,
-  teamId: string,
+  teamId: string | undefined,
   firstSeasonYear: number,
   currentSeasonYear: number
 ): PlayerCareerSeasonStats[] {
@@ -438,6 +612,7 @@ function isPlayerMatchRecord(value: unknown): value is PlayerMatchRecord {
       typeof line.position === "string" &&
       Number.isFinite(line.ovr) &&
       Number.isFinite(line.minutes) &&
+      (line.started === undefined || typeof line.started === "boolean") &&
       Number.isFinite(line.goals) &&
       Number.isFinite(line.ownGoals) &&
       Number.isFinite(line.assists) &&

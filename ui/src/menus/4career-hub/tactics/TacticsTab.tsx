@@ -1035,51 +1035,59 @@ export function TacticsTab({
             <div className="flex flex-col gap-3">
               <div>
                 <span className="mb-1 block text-ink-muted">{(tt as unknown as Record<string,string>).attackingWidth ?? "Attacking Width"}</span>
-                <select
+                <CustomSelect
                   value={width}
-                  onChange={(e) => { setWidth(e.target.value); }}
-                  className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
-                >
-                  {INSTRUCTION_OPTIONS.width.map((option) => (
-                    <option key={option} value={option}>{localizedInstructionOption(option, tacticTranslations)}</option>
-                  ))}
-                </select>
+                  onChange={(value) => setWidth(value)}
+                  ariaLabel={(tt as unknown as Record<string,string>).attackingWidth ?? "Attacking Width"}
+                  className="w-full"
+                  menuWidthClass="w-full"
+                  options={INSTRUCTION_OPTIONS.width.map((option) => ({
+                    value: option,
+                    label: localizedInstructionOption(option, tacticTranslations),
+                  }))}
+                />
               </div>
               <div>
                 <span className="mb-1 block text-ink-muted">{(tt as unknown as Record<string,string>).tempo ?? "Tempo"}</span>
-                <select
+                <CustomSelect
                   value={tempo}
-                  onChange={(e) => { setTempo(e.target.value); }}
-                  className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
-                >
-                  {INSTRUCTION_OPTIONS.tempo.map((option) => (
-                    <option key={option} value={option}>{localizedInstructionOption(option, tacticTranslations)}</option>
-                  ))}
-                </select>
+                  onChange={(value) => setTempo(value)}
+                  ariaLabel={(tt as unknown as Record<string,string>).tempo ?? "Tempo"}
+                  className="w-full"
+                  menuWidthClass="w-full"
+                  options={INSTRUCTION_OPTIONS.tempo.map((option) => ({
+                    value: option,
+                    label: localizedInstructionOption(option, tacticTranslations),
+                  }))}
+                />
               </div>
               <div>
                 <span className="mb-1 block text-ink-muted">{(tt as unknown as Record<string,string>).passingDirectness ?? "Passing Directness"}</span>
-                <select
+                <CustomSelect
                   value={passing}
-                  onChange={(e) => { setPassing(e.target.value); }}
-                  className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
-                >
-                  {INSTRUCTION_OPTIONS.passing.map((option) => (
-                    <option key={option} value={option}>{localizedInstructionOption(option, tacticTranslations)}</option>
-                  ))}
-                </select>
+                  onChange={(value) => setPassing(value)}
+                  ariaLabel={(tt as unknown as Record<string,string>).passingDirectness ?? "Passing Directness"}
+                  className="w-full"
+                  menuWidthClass="w-full"
+                  options={INSTRUCTION_OPTIONS.passing.map((option) => ({
+                    value: option,
+                    label: localizedInstructionOption(option, tacticTranslations),
+                  }))}
+                />
               </div>
               <div>
                 <span className="mb-1 block text-ink-muted">{(tt as unknown as Record<string,string>).buildUpDistribution ?? "Build-Up / Distribution"}</span>
-                <select
+                <CustomSelect
                   value={buildUp}
-                  onChange={(e) => { setBuildUp(e.target.value); }}
-                  className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
-                >
-                  {INSTRUCTION_OPTIONS.buildUp.map((option) => (
-                    <option key={option} value={option}>{localizedInstructionOption(option, tacticTranslations)}</option>
-                  ))}
-                </select>
+                  onChange={(value) => setBuildUp(value)}
+                  ariaLabel={(tt as unknown as Record<string,string>).buildUpDistribution ?? "Build-Up"}
+                  className="w-full"
+                  menuWidthClass="w-full"
+                  options={INSTRUCTION_OPTIONS.buildUp.map((option) => ({
+                    value: option,
+                    label: localizedInstructionOption(option, tacticTranslations),
+                  }))}
+                />
               </div>
               <div>
                 <span className="mb-1 block text-ink-muted">{(tt as unknown as Record<string,string>).passingRisk ?? "Passing Focus / Risk"}</span>
@@ -1107,50 +1115,58 @@ export function TacticsTab({
                     {(tt as unknown as Record<string,string>).shootOnSight ?? "Shoot On Sight"}
                   </button>
                 </div>
-                <select
+                <CustomSelect
                   value={creativity}
-                  onChange={(e) => { setCreativity(e.target.value); }}
-                  className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
-                >
-                  {INSTRUCTION_OPTIONS.creativity.map((option) => (
-                    <option key={option} value={option}>{localizedInstructionOption(option, tacticTranslations)}</option>
-                  ))}
-                </select>
+                  onChange={(value) => setCreativity(value)}
+                  ariaLabel={(tt as unknown as Record<string,string>).passingRisk ?? "Passing Risk"}
+                  className="w-full"
+                  menuWidthClass="w-full"
+                  options={INSTRUCTION_OPTIONS.creativity.map((option) => ({
+                    value: option,
+                    label: localizedInstructionOption(option, tacticTranslations),
+                  }))}
+                />
               </div>
               <div>
                 <span className="mb-1 block text-ink-muted">{(tt as unknown as Record<string,string>).attackingArea ?? "Attacking Area"}</span>
                 <div className="grid grid-cols-2 gap-2">
-                  <select
+                  <CustomSelect
                     value={attackingArea}
-                    onChange={(e) => { setAttackingArea(e.target.value); }}
-                    className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
-                  >
-                    {INSTRUCTION_OPTIONS.attackingArea.map((option) => (
-                    <option key={option} value={option}>{localizedInstructionOption(option, tacticTranslations)}</option>
-                  ))}
-                  </select>
-                  <select
+                    onChange={(value) => setAttackingArea(value)}
+                    ariaLabel={(tt as unknown as Record<string,string>).attackingArea ?? "Attacking Area"}
+                    className="w-full"
+                    menuWidthClass="w-full"
+                    options={INSTRUCTION_OPTIONS.attackingArea.map((option) => ({
+                      value: option,
+                      label: localizedInstructionOption(option, tacticTranslations),
+                    }))}
+                  />
+                  <CustomSelect
                     value={flankRun}
-                    onChange={(e) => { setFlankRun(e.target.value); }}
-                    className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
-                  >
-                    {INSTRUCTION_OPTIONS.flankRun.map((option) => (
-                    <option key={option} value={option}>{localizedInstructionOption(option, tacticTranslations)}</option>
-                  ))}
-                  </select>
+                    onChange={(value) => setFlankRun(value)}
+                    ariaLabel={(tt as unknown as Record<string,string>).flankRun ?? "Flank Run"}
+                    className="w-full"
+                    menuWidthClass="w-full"
+                    options={INSTRUCTION_OPTIONS.flankRun.map((option) => ({
+                      value: option,
+                      label: localizedInstructionOption(option, tacticTranslations),
+                    }))}
+                  />
                 </div>
               </div>
               <div>
                 <span className="mb-1 block text-ink-muted">{(tt as unknown as Record<string,string>).finalThirdDelivery ?? "Final Third Delivery"}</span>
-                <select
+                <CustomSelect
                   value={finalThirdDelivery}
-                  onChange={(e) => { setFinalThirdDelivery(e.target.value); }}
-                  className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
-                >
-                  {INSTRUCTION_OPTIONS.finalThirdDelivery.map((option) => (
-                    <option key={option} value={option}>{localizedInstructionOption(option, tacticTranslations)}</option>
-                  ))}
-                </select>
+                  onChange={(value) => setFinalThirdDelivery(value)}
+                  ariaLabel={(tt as unknown as Record<string,string>).finalThirdDelivery ?? "Final Third Delivery"}
+                  className="w-full"
+                  menuWidthClass="w-full"
+                  options={INSTRUCTION_OPTIONS.finalThirdDelivery.map((option) => ({
+                    value: option,
+                    label: localizedInstructionOption(option, tacticTranslations),
+                  }))}
+                />
               </div>
             </div>
           </div>
@@ -1159,27 +1175,31 @@ export function TacticsTab({
             <h3 className="mb-3 font-bold text-accent-bright">{tt.transition}</h3>
             <div>
               <span className="mb-1 block text-ink-muted">{tt.whenPossessionLost}</span>
-              <select
+              <CustomSelect
                 value={pressing}
-                onChange={(e) => { setPressing(e.target.value); }}
-                className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
-              >
-                {INSTRUCTION_OPTIONS.pressing.map((option) => (
-                    <option key={option} value={option}>{localizedInstructionOption(option, tacticTranslations)}</option>
-                  ))}
-              </select>
+                onChange={(value) => setPressing(value)}
+                ariaLabel={tt.whenPossessionLost}
+                className="w-full"
+                menuWidthClass="w-full"
+                options={INSTRUCTION_OPTIONS.pressing.map((option) => ({
+                  value: option,
+                  label: localizedInstructionOption(option, tacticTranslations),
+                }))}
+              />
             </div>
             <div className="mt-3">
               <span className="mb-1 block text-ink-muted">{tt.whenPossessionWon}</span>
-              <select
+              <CustomSelect
                 value={transitionWin}
-                onChange={(e) => updateTeamInstructions({ transitionWin: e.target.value })}
-                className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
-              >
-                {INSTRUCTION_OPTIONS.transitionWin.map((option) => (
-                  <option key={option} value={option}>{localizedInstructionOption(option, tacticTranslations)}</option>
-                ))}
-              </select>
+                onChange={(value) => updateTeamInstructions({ transitionWin: value })}
+                ariaLabel={tt.whenPossessionWon}
+                className="w-full"
+                menuWidthClass="w-full"
+                options={INSTRUCTION_OPTIONS.transitionWin.map((option) => ({
+                  value: option,
+                  label: localizedInstructionOption(option, tacticTranslations),
+                }))}
+              />
             </div>
           </div>
 
@@ -1187,27 +1207,31 @@ export function TacticsTab({
             <h3 className="mb-3 font-bold text-accent-bright">{tt.outOfPossession}</h3>
             <div>
               <span className="mb-1 block text-ink-muted">{tt.defensiveLine}</span>
-              <select
+              <CustomSelect
                 value={defLine}
-                onChange={(e) => { setDefLine(e.target.value); }}
-                className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
-              >
-                {INSTRUCTION_OPTIONS.defLine.map((option) => (
-                    <option key={option} value={option}>{localizedInstructionOption(option, tacticTranslations)}</option>
-                  ))}
-              </select>
+                onChange={(value) => setDefLine(value)}
+                ariaLabel={tt.defensiveLine}
+                className="w-full"
+                menuWidthClass="w-full"
+                options={INSTRUCTION_OPTIONS.defLine.map((option) => ({
+                  value: option,
+                  label: localizedInstructionOption(option, tacticTranslations),
+                }))}
+              />
             </div>
             <div className="mt-3">
               <span className="mb-1 block text-ink-muted">{tt.defendingBlock}</span>
-              <select
+              <CustomSelect
                 value={defendingBlock}
-                onChange={(e) => { setDefendingBlock(e.target.value); }}
-                className="w-full rounded-menu border border-hairline bg-elevated px-3 py-2 font-semibold text-ink"
-              >
-                {INSTRUCTION_OPTIONS.defendingBlock.map((option) => (
-                    <option key={option} value={option}>{localizedInstructionOption(option, tacticTranslations)}</option>
-                  ))}
-              </select>
+                onChange={(value) => setDefendingBlock(value)}
+                ariaLabel={tt.defendingBlock}
+                className="w-full"
+                menuWidthClass="w-full"
+                options={INSTRUCTION_OPTIONS.defendingBlock.map((option) => ({
+                  value: option,
+                  label: localizedInstructionOption(option, tacticTranslations),
+                }))}
+              />
             </div>
           </div>
           </div>

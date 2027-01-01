@@ -185,6 +185,7 @@ export function TransfersTab({
         )}
         {section === "player_search" && (
           <PlayerSearchView
+            saveId={saveId}
             team={team}
             clubs={availableClubs}
             listItems={store.lists}

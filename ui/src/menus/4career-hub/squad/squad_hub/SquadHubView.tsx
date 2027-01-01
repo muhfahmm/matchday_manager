@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { SquadPlayerActionsMenu } from "../../../../components/SquadPlayerActionsMenu";
 import { useTranslation } from "../../../../i18n/useTranslation";
 import type { PlayerRow } from "../../home/HomeTab";
 import { PlayerProfileScreen } from "./menu/PlayerProfileScreen";
@@ -156,6 +157,97 @@ export function SquadTab({
     { key: "financial", label: t.tabFinancial ?? "Financial" },
     { key: "development", label: t.tabDevelopment ?? "Development" },
   ];
+  const contextMenuItems = contextMenu
+    ? (() => {
+        const player = contextMenu.player;
+        if (contextMenu.mode === "financial") {
+          return [
+            {
+              id: "transfer-list",
+              label: t.ctxFinTransfer ?? "Add to Transfer List",
+              tone: "primary" as const,
+              onSelect: () =>
+                transferCareerStore.update((store) =>
+                  setListedPlayer(
+                    store,
+                    { player, clubId, clubName },
+                    "transfer",
+                    !transferListedIds[player.id]
+                  )
+                ),
+            },
+            {
+              id: "loan-list",
+              label: t.ctxFinLoan ?? "Add to Loan List",
+              onSelect: () =>
+                transferCareerStore.update((store) =>
+                  setListedPlayer(
+                    store,
+                    { player, clubId, clubName },
+                    "loan",
+                    !loanListedIds[player.id]
+                  )
+                ),
+            },
+            {
+              id: "release",
+              label: t.ctxFinRelease ?? "Release Player",
+              tone: "danger" as const,
+              onSelect: () => setReleaseAlertPlayer(player),
+            },
+            {
+              id: "extend-contract",
+              label: t.ctxFinExtend ?? "Extend Contract",
+              tone: "accent" as const,
+              onSelect: () => setExtendContractPlayer(player),
+            },
+          ];
+        }
+
+        return [
+          {
+            id: "profile",
+            label: t.ctxProfile ?? "Player Profile",
+            tone: "primary" as const,
+            onSelect: () => {
+              setProfilePlayer(player);
+              onProfileViewChange?.(true);
+            },
+          },
+          {
+            id: "squad-role",
+            label: t.ctxSquadRole ?? "Set Squad Role",
+            onSelect: () => setRoleModalPlayer(player),
+          },
+          {
+            id: "shirt-number",
+            label: t.ctxShirtNumber ?? "Change Shirt Number",
+            onSelect: () => {
+              setShirtInput(
+                shirtNumbers[player.id] ?? player.id.split("-")[1] ?? "1"
+              );
+              setShirtModalPlayer(player);
+            },
+          },
+          {
+            id: "youth-team",
+            label: u21Ids[player.id]
+              ? t.ctxPromoteSenior ?? "Promote to Senior"
+              : t.ctxU21 ?? "Move to U-21",
+            onSelect: () =>
+              setU21Ids((previous) => ({
+                ...previous,
+                [player.id]: !previous[player.id],
+              })),
+          },
+          {
+            id: "interaction",
+            label: t.ctxInteraction ?? "Player Interaction",
+            onSelect: () => setInteractionModalPlayer(player),
+          },
+        ];
+      })()
+    : [];
 
   if (profilePlayer) {
     return (
@@ -418,133 +510,13 @@ export function SquadTab({
       </div>
 
       {contextMenu && (
-        <div
-          style={{ left: contextMenu.x, top: contextMenu.y }}
-          className="fixed z-50 w-48 rounded-menu border border-hairline bg-surface p-1.5 text-xs shadow-lg"
-        >
-          <div className="border-b border-hairline px-2.5 py-1.5 font-bold text-accent-bright">
-            {contextMenu.player.name}
-          </div>
-          {contextMenu.mode === "financial" ? (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  const id = contextMenu.player.id;
-                  transferCareerStore.update((store) =>
-                    setListedPlayer(
-                      store,
-                      { player: contextMenu.player, clubId, clubName },
-                      "transfer",
-                      !transferListedIds[id]
-                    )
-                  );
-                  setContextMenu(null);
-                }}
-                className="mt-1 w-full cursor-pointer rounded px-2.5 py-1.5 text-left font-semibold text-ink hover:bg-elevated"
-              >
-                {t.ctxFinTransfer ?? "Add to Transfer List"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const id = contextMenu.player.id;
-                  transferCareerStore.update((store) =>
-                    setListedPlayer(
-                      store,
-                      { player: contextMenu.player, clubId, clubName },
-                      "loan",
-                      !loanListedIds[id]
-                    )
-                  );
-                  setContextMenu(null);
-                }}
-                className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left text-ink-muted hover:bg-elevated hover:text-ink"
-              >
-                {t.ctxFinLoan ?? "Add to Loan List"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setReleaseAlertPlayer(contextMenu.player);
-                  setContextMenu(null);
-                }}
-                className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left text-red-400 hover:bg-elevated"
-              >
-                {t.ctxFinRelease ?? "Release Player"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setExtendContractPlayer(contextMenu.player);
-                  setContextMenu(null);
-                }}
-                className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left font-semibold text-accent-bright hover:bg-elevated"
-              >
-                {t.ctxFinExtend ?? "Extend Contract"}
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setProfilePlayer(contextMenu.player);
-                  onProfileViewChange?.(true);
-                  setContextMenu(null);
-                }}
-                className="mt-1 w-full cursor-pointer rounded px-2.5 py-1.5 text-left font-semibold text-ink hover:bg-elevated"
-              >
-                {t.ctxProfile ?? "Player Profile"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setRoleModalPlayer(contextMenu.player);
-                  setContextMenu(null);
-                }}
-                className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left text-ink-muted hover:bg-elevated hover:text-ink"
-              >
-                {t.ctxSquadRole ?? "Set Squad Role"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const p = contextMenu.player;
-                  setShirtInput(shirtNumbers[p.id] ?? p.id.split("-")[1] ?? "1");
-                  setShirtModalPlayer(p);
-                  setContextMenu(null);
-                }}
-                className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left text-ink-muted hover:bg-elevated hover:text-ink"
-              >
-                {t.ctxShirtNumber ?? "Change Shirt Number"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const id = contextMenu.player.id;
-                  setU21Ids((prev) => ({ ...prev, [id]: !prev[id] }));
-                  setContextMenu(null);
-                }}
-                className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left text-ink-muted hover:bg-elevated hover:text-ink"
-              >
-                {u21Ids[contextMenu.player.id]
-                  ? t.ctxPromoteSenior ?? "Promote to Senior"
-                  : t.ctxU21 ?? "Move to U-21"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setInteractionModalPlayer(contextMenu.player);
-                  setContextMenu(null);
-                }}
-                className="w-full cursor-pointer rounded px-2.5 py-1.5 text-left text-ink-muted hover:bg-elevated hover:text-ink"
-              >
-                {t.ctxInteraction ?? "Player Interaction"}
-              </button>
-            </>
-          )}
-        </div>
+        <SquadPlayerActionsMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          title={contextMenu.player.name}
+          items={contextMenuItems}
+          onClose={() => setContextMenu(null)}
+        />
       )}
 
       {releaseAlertPlayer && (

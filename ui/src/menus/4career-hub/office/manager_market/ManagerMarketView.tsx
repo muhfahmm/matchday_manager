@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
+import { CustomSelect } from "../../../../components/CustomSelect";
 import type { TeamOption } from "../../../2team-picker/TeamPickerScreen";
 import type { FixtureItem } from "../fixtures/fixturesData";
 import { getLeagueStandings } from "../standings/standingsData";
@@ -585,17 +586,17 @@ export function ManagerMarketView({
     ["local", t.marketRepLocal ?? "Local"],
   ];
   const reputationSelect = (
-    <select
-      aria-label={t.marketReputationFilter ?? "Reputation"}
+    <CustomSelect
+      ariaLabel={t.marketReputationFilter ?? "Reputation"}
       value={reputationFilter}
-      onChange={(event) => setReputationFilter(event.target.value)}
-      className={selectClass}
-    >
-      <option value="all">{t.marketAllReputations ?? "All reputations"}</option>
-      {reputationOptions.map(([value, label]) => (
-        <option key={value} value={value}>{label}</option>
-      ))}
-    </select>
+      onChange={setReputationFilter}
+      className="w-40"
+      menuWidthClass="w-48"
+      options={[
+        { value: "all", label: t.marketAllReputations ?? "All reputations" },
+        ...reputationOptions.map(([value, label]) => ({ value, label })),
+      ]}
+    />
   );
 
   const renderHotSeatRadar = () => {
@@ -720,54 +721,58 @@ export function ManagerMarketView({
             <div className="space-y-4">
               {/* Filters: one compact row */}
               <div className="flex flex-wrap items-center gap-2">
-                <select
-                  aria-label={t.marketCountryFilter ?? "Country"}
+                <CustomSelect
+                  ariaLabel={t.marketCountryFilter ?? "Country"}
                   value={countryFilter}
-                  onChange={(event) => {
-                    setCountryFilter(event.target.value);
+                  onChange={(value) => {
+                    setCountryFilter(value);
                     setLeagueFilter("all");
                   }}
-                  className={selectClass}
-                >
-                  <option value="all">{t.marketAllCountries ?? "All countries"}</option>
-                  {countries.map((country) => (
-                    <option key={country} value={country}>{country}</option>
-                  ))}
-                </select>
-                <select
-                  aria-label={t.marketLeagueFilter ?? "League"}
+                  className="w-40"
+                  menuWidthClass="w-48"
+                  options={[
+                    { value: "all", label: t.marketAllCountries ?? "All countries" },
+                    ...countries.map((country) => ({ value: country, label: country })),
+                  ]}
+                />
+                <CustomSelect
+                  ariaLabel={t.marketLeagueFilter ?? "League"}
                   value={leagueFilter}
-                  onChange={(event) => setLeagueFilter(event.target.value)}
-                  className={selectClass}
-                >
-                  <option value="all">{t.marketAllLeagues ?? "All leagues"}</option>
-                  {leagues.map((league) => (
-                    <option key={league} value={league}>{league}</option>
-                  ))}
-                </select>
-                <select
-                  aria-label={t.marketTierFilter ?? "Tier"}
+                  onChange={setLeagueFilter}
+                  className="w-40"
+                  menuWidthClass="w-48"
+                  options={[
+                    { value: "all", label: t.marketAllLeagues ?? "All leagues" },
+                    ...leagues.map((league) => ({ value: league, label: league })),
+                  ]}
+                />
+                <CustomSelect
+                  ariaLabel={t.marketTierFilter ?? "Tier"}
                   value={tierFilter}
-                  onChange={(event) => setTierFilter(event.target.value)}
-                  className={selectClass}
-                >
-                  <option value="all">{t.marketAllTiers ?? "All tiers"}</option>
-                  <option value="1">{t.marketTierOne ?? "Tier 1"}</option>
-                  <option value="2">{t.marketTierTwo ?? "Tier 2"}</option>
-                  <option value="3">{t.marketTierThree ?? "Tier 3"}</option>
-                  <option value="4+">{t.marketTierFourPlus ?? "Tier 4+"}</option>
-                </select>
+                  onChange={setTierFilter}
+                  className="w-32"
+                  menuWidthClass="w-36"
+                  options={[
+                    { value: "all", label: t.marketAllTiers ?? "All tiers" },
+                    { value: "1", label: t.marketTierOne ?? "Tier 1" },
+                    { value: "2", label: t.marketTierTwo ?? "Tier 2" },
+                    { value: "3", label: t.marketTierThree ?? "Tier 3" },
+                    { value: "4+", label: t.marketTierFourPlus ?? "Tier 4+" },
+                  ]}
+                />
                 {reputationSelect}
-                <select
-                  aria-label={t.marketRoleFilter ?? "Role"}
+                <CustomSelect
+                  ariaLabel={t.marketRoleFilter ?? "Role"}
                   value={roleFilter}
-                  onChange={(event) => setRoleFilter(event.target.value as ClubRoleFilter)}
-                  className={selectClass}
-                >
-                  <option value="all">{t.marketAllRoles ?? "All roles"}</option>
-                  <option value="club">{t.marketClubRole ?? "Club"}</option>
-                  <option value="national">{t.marketNationalRole ?? "National team"}</option>
-                </select>
+                  onChange={(value) => setRoleFilter(value as ClubRoleFilter)}
+                  className="w-36"
+                  menuWidthClass="w-44"
+                  options={[
+                    { value: "all", label: t.marketAllRoles ?? "All roles" },
+                    { value: "club", label: t.marketClubRole ?? "Club" },
+                    { value: "national", label: t.marketNationalRole ?? "National team" },
+                  ]}
+                />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-muted">

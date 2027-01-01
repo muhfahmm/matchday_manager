@@ -38,6 +38,8 @@ import {
   normalizeFixtureClubName,
   PLAYOFF_FIXTURES_UPDATED_EVENT,
   getRecordedEuropeanFixtureResults,
+  getOtherMatchesForDate,
+  getRecordedFixtureResult,
   type BackgroundLeagueRoster,
 } from "./office/fixtures/fixturesData";
 import {
@@ -52,8 +54,10 @@ import { HubNav } from "./HubNav";
 import { MatchMenuScreen } from "../match_menu/MatchMenuScreen";
 import {
   createScoreBasedPlayerMatchRecord,
+  createScoreBasedRecordedLeagueMatch,
   parsePlayerMatchRecords,
   PLAYER_STATS_UPDATED_EVENT,
+  rebalanceScoreEstimateRecord,
   upsertPlayerMatchRecord,
 } from "./office/player_stats/playerStatsLogic";
 import type { CustomManagerProfile } from "../3custom-manager/CustomManagerScreen";
@@ -2258,53 +2262,194 @@ export function CareerHubScreen({
   }, [careerTeam.id, startDate]);
 
   useEffect(() => {
-    if (playersLoading || players.length === 0) return;
+    if (playersLoading || databasePlayers.length === 0) return;
+    let active = true;
+    const fillMissingPlayerMatchStats = async () => {
+      try {
+        const key = `matchday_player_stats_v1:${saveId}`;
+        let records = parsePlayerMatchRecords(window.localStorage.getItem(key));
+        let changed = false;
 
-    try {
-      const key = `matchday_player_stats_v1:${saveId}`;
-      let records = parsePlayerMatchRecords(window.localStorage.getItem(key));
-      let changed = false;
-      for (const fixture of seasonFixtures) {
-        if (fixture.status !== "played" || !fixture.score) continue;
-        const existing = records.find(
-          (record) =>
-            record.teamId === careerTeam.id &&
-            record.seasonYear === seasonYear &&
-            record.fixtureId === fixture.id
-        );
-        if (existing?.players.length) continue;
+        records = records.map((record) => {
+          const rebalanced = rebalanceScoreEstimateRecord(record);
+          if (JSON.stringify(rebalanced) !== JSON.stringify(record)) {
+            changed = true;
+          }
+          return rebalanced;
+        });
 
-        const estimate = createScoreBasedPlayerMatchRecord(
-          careerTeam.id,
-          players,
-          fixture,
-          seasonYear,
-          manager?.formation
-        );
-        if (!estimate) continue;
-        records = upsertPlayerMatchRecord(records, estimate);
-        changed = true;
+        for (const fixture of seasonFixtures) {
+          if (fixture.status !== "played" || !fixture.score) continue;
+          const fixtureRoster = transferCareerStore.error
+            ? databasePlayers
+            : applyTransferRoster(
+                databasePlayers,
+                careerTeam.id,
+                fixture.date,
+                transferCareerStore.store
+              );
+          const existing = records.find(
+            (record) =>
+              record.teamId === careerTeam.id &&
+              record.seasonYear === seasonYear &&
+              record.fixtureId === fixture.id
+          );
+          if (existing?.players.length) continue;
+
+          const estimate = createScoreBasedPlayerMatchRecord(
+            careerTeam.id,
+            fixtureRoster,
+            fixture,
+            seasonYear,
+            manager?.formation
+          );
+          if (!estimate) continue;
+          records = upsertPlayerMatchRecord(records, estimate);
+          changed = true;
+        }
+
+        const getTeams = window.matchdayApi?.getTeams;
+        const getPlayersByClub = window.matchdayApi?.getPlayersByClub;
+        if (getTeams && getPlayersByClub) {
+          const teamRows = await getTeams();
+          if (!active) return;
+          const teamByName = new Map(
+            teamRows
+              .filter((team) => team.club_name)
+              .map((team) => [normalizeFixtureClubName(team.club_name), team])
+          );
+          const leagueTeamNames =
+            allLeagueTeams.length > 0
+              ? allLeagueTeams
+                  .filter((team) => team.league === careerTeam.league)
+                  .map((team) => team.club_name)
+              : Array.from(teamByName.values())
+                  .filter((team) => team.league === careerTeam.league)
+                  .map((team) => team.club_name);
+
+          const rosterCache = new Map<
+            string,
+            PlayerRow[]
+          >();
+          await Promise.all(
+            leagueTeamNames.map(async (clubName) => {
+              const team = teamByName.get(normalizeFixtureClubName(clubName));
+              if (!team) return;
+              const rows = await getPlayersByClub(team.id, startDate);
+              if (!active) return;
+              rosterCache.set(
+                normalizeFixtureClubName(clubName),
+                rows as PlayerRow[]
+              );
+            })
+          );
+
+          const processedMatchIds = new Set<string>();
+          for (const fixture of seasonFixtures) {
+            if (fixture.status !== "played" || !fixture.date) continue;
+            const matches = getOtherMatchesForDate(
+              fixture.date,
+              careerTeam.club_name,
+              fixture.opponent,
+              false,
+              leagueTeamNames
+            );
+            for (const match of matches) {
+              if (processedMatchIds.has(match.id)) continue;
+              processedMatchIds.add(match.id);
+              const recorded = getRecordedFixtureResult(match.id);
+              const score = recorded?.score ?? match.score;
+              if (!score) continue;
+
+              for (const side of [
+                {
+                  clubName: match.home,
+                  isHome: true,
+                  opponent: match.away,
+                },
+                {
+                  clubName: match.away,
+                  isHome: false,
+                  opponent: match.home,
+                },
+              ]) {
+                const team = teamByName.get(
+                  normalizeFixtureClubName(side.clubName)
+                );
+                const baseRoster = rosterCache.get(
+                  normalizeFixtureClubName(side.clubName)
+                );
+                if (!team || !baseRoster || baseRoster.length === 0) continue;
+                const roster = transferCareerStore.error
+                  ? baseRoster
+                  : applyTransferRoster(
+                      baseRoster,
+                      team.id,
+                      match.date,
+                      transferCareerStore.store
+                    );
+                const matchSeasonYear = getSeasonStartYear(match.date);
+                const existing = records.find(
+                  (record) =>
+                    record.teamId === team.id &&
+                    record.seasonYear === matchSeasonYear &&
+                    record.fixtureId === match.id
+                );
+                if (existing?.players.length) continue;
+
+                const estimate = createScoreBasedRecordedLeagueMatch(
+                  team.id,
+                  roster,
+                  match.id,
+                  match.date,
+                  matchSeasonYear,
+                  careerTeam.league,
+                  match.home,
+                  match.away,
+                  side.isHome,
+                  score
+                );
+                if (!estimate) continue;
+                records = upsertPlayerMatchRecord(records, estimate);
+                changed = true;
+              }
+            }
+          }
+        }
+
+        if (!active) return;
+        if (changed) {
+          window.localStorage.setItem(key, JSON.stringify(records));
+          setPlayerStatsSaveError(null);
+          window.dispatchEvent(new Event(PLAYER_STATS_UPDATED_EVENT));
+        }
+      } catch (error) {
+        if (!active) return;
+        const message =
+          error instanceof Error
+            ? error.message
+            : "Unknown player stats storage error.";
+        setPlayerStatsSaveError(message);
+        console.error("Could not fill missing player match stats.", error);
       }
+    };
 
-      if (changed) {
-        window.localStorage.setItem(key, JSON.stringify(records));
-        setPlayerStatsSaveError(null);
-        window.dispatchEvent(new Event(PLAYER_STATS_UPDATED_EVENT));
-      }
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Unknown player stats storage error.";
-      setPlayerStatsSaveError(message);
-      console.error("Could not fill missing player match stats.", error);
-    }
+    void fillMissingPlayerMatchStats();
+    return () => {
+      active = false;
+    };
   }, [
+    allLeagueTeams,
     careerTeam.id,
+    careerTeam.league,
+    databasePlayers,
     manager?.formation,
-    players,
     playersLoading,
     saveId,
     seasonFixtures,
     seasonYear,
+    transferCareerStore.error,
+    transferCareerStore.store,
   ]);
 
   const dict = t as unknown as Record<string, string>;

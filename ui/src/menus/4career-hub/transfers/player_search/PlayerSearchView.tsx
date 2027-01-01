@@ -5,6 +5,8 @@ import type { TeamOption } from "../../../2team-picker/TeamPickerScreen";
 import type { PlayerRow } from "../../home/HomeTab";
 import type { TransferListItem } from "../transferStore";
 import { parseTransferPlayer } from "../transferPlayerUtils";
+import { CustomSelect } from "../../../../components/CustomSelect";
+import { CustomInput } from "../../../../components/CustomInput";
 import {
   PlayerSearchDetailView,
   type PlayerSearchDetail,
@@ -39,6 +41,7 @@ type TransferStatusFilter =
   | "unlisted";
 
 interface PlayerSearchViewProps {
+  saveId: string;
   team: TeamOption;
   clubs: TeamOption[];
   listItems: TransferListItem[];
@@ -183,9 +186,6 @@ const KNOWN_POSITIONS = [
   "FW",
 ];
 
-const SEARCH_CONTROL_CLASS =
-  "w-full rounded-menu border border-hairline bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none";
-
 function SearchFilterCard({
   title,
   children,
@@ -202,6 +202,7 @@ function SearchFilterCard({
 }
 
 export function PlayerSearchView({
+  saveId,
   team,
   clubs,
   listItems,
@@ -447,6 +448,8 @@ export function PlayerSearchView({
       >
         <PlayerSearchDetailView
           result={viewingPlayer}
+          saveId={saveId}
+          careerStartDate={careerStartDate}
           currentDate={currentDate}
           onBack={() => setViewingPlayer(null)}
         />
@@ -470,7 +473,7 @@ export function PlayerSearchView({
               <span aria-hidden="true" className="text-4xl text-accent-bright">
                 ◉
               </span>
-              <input
+              <CustomInput
                 aria-label={t.transferSearchName ?? "Player Name"}
                 value={search}
                 maxLength={100}
@@ -478,7 +481,7 @@ export function PlayerSearchView({
                   updateFilter(() => setSearch(event.target.value))
                 }
                 placeholder={t.transferSearchAny ?? "Any"}
-                className={`${SEARCH_CONTROL_CLASS} text-center`}
+                className="text-center"
               />
             </label>
           </SearchFilterCard>
@@ -486,44 +489,53 @@ export function PlayerSearchView({
           <SearchFilterCard title={t.transferSearchPosition ?? "Position"}>
             <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
               {t.transferSearchPosition ?? "Position"}
-              <select
+              <CustomSelect
                 value={position}
-                onChange={(event) =>
-                  updateFilter(() => setPosition(event.target.value))
+                onChange={(value) =>
+                  updateFilter(() => setPosition(value))
                 }
-                className={SEARCH_CONTROL_CLASS}
-              >
-                <option value="">{t.transferSearchAny ?? "Any"}</option>
-                {availablePositions.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
+                ariaLabel={t.transferSearchPosition ?? "Position"}
+                className="w-full"
+                menuWidthClass="w-full"
+                options={[
+                  { value: "", label: t.transferSearchAny ?? "Any" },
+                  ...availablePositions.map((item) => ({
+                    value: item,
+                    label: item,
+                  })),
+                ]}
+              />
             </label>
             <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
               {t.transferSearchRole ?? "Role"}
-              <select
+              <CustomSelect
                 value={role}
-                onChange={(event) =>
-                  updateFilter(() => setRole(event.target.value))
+                onChange={(value) =>
+                  updateFilter(() => setRole(value))
                 }
-                className={SEARCH_CONTROL_CLASS}
-              >
-                <option value="">{t.transferSearchAny ?? "Any"}</option>
-                <option value="goalkeeper">
-                  {t.transferSearchRoleGoalkeeper ?? "Goalkeeper"}
-                </option>
-                <option value="defender">
-                  {t.transferSearchRoleDefender ?? "Defender"}
-                </option>
-                <option value="midfielder">
-                  {t.transferSearchRoleMidfielder ?? "Midfielder"}
-                </option>
-                <option value="forward">
-                  {t.transferSearchRoleForward ?? "Forward"}
-                </option>
-              </select>
+                ariaLabel={t.transferSearchRole ?? "Role"}
+                className="w-full"
+                menuWidthClass="w-full"
+                options={[
+                  { value: "", label: t.transferSearchAny ?? "Any" },
+                  {
+                    value: "goalkeeper",
+                    label: t.transferSearchRoleGoalkeeper ?? "Goalkeeper",
+                  },
+                  {
+                    value: "defender",
+                    label: t.transferSearchRoleDefender ?? "Defender",
+                  },
+                  {
+                    value: "midfielder",
+                    label: t.transferSearchRoleMidfielder ?? "Midfielder",
+                  },
+                  {
+                    value: "forward",
+                    label: t.transferSearchRoleForward ?? "Forward",
+                  },
+                ]}
+              />
             </label>
           </SearchFilterCard>
 
@@ -534,7 +546,7 @@ export function PlayerSearchView({
               <span aria-hidden="true" className="text-3xl text-accent-bright">
                 ⚑
               </span>
-              <input
+              <CustomInput
                 aria-label={t.transferSearchNationality ?? "Nationality/Region"}
                 value={nationality}
                 maxLength={64}
@@ -542,7 +554,7 @@ export function PlayerSearchView({
                   updateFilter(() => setNationality(event.target.value))
                 }
                 placeholder={t.transferSearchAny ?? "Any"}
-                className={`${SEARCH_CONTROL_CLASS} text-center`}
+                className="text-center"
               />
             </label>
           </SearchFilterCard>
@@ -551,7 +563,7 @@ export function PlayerSearchView({
             <div className="flex flex-col gap-2">
               <label className="flex items-center justify-between gap-2 rounded-menu border border-hairline bg-surface px-3 py-2 text-xs text-ink-muted">
                 <span>{t.transferSearchMin ?? "MIN"}</span>
-                <input
+                <CustomInput
                   aria-label={t.transferSearchMinimumAge ?? "Minimum age"}
                   type="number"
                   min="15"
@@ -560,12 +572,13 @@ export function PlayerSearchView({
                   onChange={(event) =>
                     updateFilter(() => setMinimumAge(event.target.value))
                   }
-                  className="w-16 bg-transparent text-right text-ink outline-none"
+                  variant="bare"
+                  className="w-16 text-right"
                 />
               </label>
               <label className="flex items-center justify-between gap-2 rounded-menu border border-hairline bg-surface px-3 py-2 text-xs text-ink-muted">
                 <span>{t.transferSearchMax ?? "MAX"}</span>
-                <input
+                <CustomInput
                   aria-label={t.transferSearchMaximumAge ?? "Maximum age"}
                   type="number"
                   min="15"
@@ -574,7 +587,8 @@ export function PlayerSearchView({
                   onChange={(event) =>
                     updateFilter(() => setMaximumAge(event.target.value))
                   }
-                  className="w-16 bg-transparent text-right text-ink outline-none"
+                  variant="bare"
+                  className="w-16 text-right"
                 />
               </label>
             </div>
@@ -585,61 +599,64 @@ export function PlayerSearchView({
           >
             <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
               {t.transferSearchCountry ?? "Country/Region"}
-              <select
+              <CustomSelect
                 value={country}
-                onChange={(event) =>
+                onChange={(value) =>
                   updateFilter(() => {
-                    setCountry(event.target.value);
+                    setCountry(value);
                     setLeague("");
                     setSelectedClubId("");
                   })
                 }
-                className={SEARCH_CONTROL_CLASS}
-              >
-                <option value="">{t.transferSearchAny ?? "Any"}</option>
-                {countries.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
+                ariaLabel={t.transferSearchCountry ?? "Country/Region"}
+                className="w-full"
+                menuWidthClass="w-full"
+                options={[
+                  { value: "", label: t.transferSearchAny ?? "Any" },
+                  ...countries.map((item) => ({ value: item, label: item })),
+                ]}
+              />
             </label>
             <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
               {t.transferSearchLeague ?? "League"}
-              <select
+              <CustomSelect
                 value={league}
-                onChange={(event) =>
+                onChange={(value) =>
                   updateFilter(() => {
-                    setLeague(event.target.value);
+                    setLeague(value);
                     setSelectedClubId("");
                   })
                 }
-                className={SEARCH_CONTROL_CLASS}
-              >
-                <option value="">{t.transferSearchAny ?? "Any"}</option>
-                {availableLeagues.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
+                ariaLabel={t.transferSearchLeague ?? "League"}
+                className="w-full"
+                menuWidthClass="w-full"
+                options={[
+                  { value: "", label: t.transferSearchAny ?? "Any" },
+                  ...availableLeagues.map((item) => ({
+                    value: item,
+                    label: item,
+                  })),
+                ]}
+              />
             </label>
             <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
               {t.transferSearchTeam ?? "Team"}
-              <select
+              <CustomSelect
                 value={selectedClubId}
-                onChange={(event) =>
-                  updateFilter(() => setSelectedClubId(event.target.value))
+                onChange={(value) =>
+                  updateFilter(() => setSelectedClubId(value))
                 }
-                className={SEARCH_CONTROL_CLASS}
-              >
-                <option value="">{t.transferSearchAny ?? "Any"}</option>
-                {availableClubs.map((club) => (
-                  <option key={club.id} value={club.id}>
-                    {club.club_name}
-                  </option>
-                ))}
-              </select>
+                ariaLabel={t.transferSearchTeam ?? "Team"}
+                className="w-full"
+                menuWidthClass="w-full"
+                options={[
+                  { value: "", label: t.transferSearchAny ?? "Any" },
+                  ...availableClubs.map((club) => ({
+                    value: club.id,
+                    label: club.club_name,
+                  })),
+                ]}
+              />
             </label>
           </SearchFilterCard>
 
@@ -647,7 +664,7 @@ export function PlayerSearchView({
             <div className="flex flex-col gap-2">
               <label className="flex items-center justify-between gap-2 rounded-menu border border-hairline bg-surface px-3 py-2 text-xs text-ink-muted">
                 <span>{t.transferSearchMin ?? "MIN"}</span>
-                <input
+                <CustomInput
                   aria-label={t.transferSearchMinimumOvr ?? "Minimum OVR"}
                   type="number"
                   min="0"
@@ -656,12 +673,13 @@ export function PlayerSearchView({
                   onChange={(event) =>
                     updateFilter(() => setMinimumOvr(event.target.value))
                   }
-                  className="w-16 bg-transparent text-right text-ink outline-none"
+                  variant="bare"
+                  className="w-16 text-right"
                 />
               </label>
               <label className="flex items-center justify-between gap-2 rounded-menu border border-hairline bg-surface px-3 py-2 text-xs text-ink-muted">
                 <span>{t.transferSearchMax ?? "MAX"}</span>
-                <input
+                <CustomInput
                   aria-label={t.transferSearchMaximumOvr ?? "Maximum OVR"}
                   type="number"
                   min="0"
@@ -670,7 +688,8 @@ export function PlayerSearchView({
                   onChange={(event) =>
                     updateFilter(() => setMaximumOvr(event.target.value))
                   }
-                  className="w-16 bg-transparent text-right text-ink outline-none"
+                  variant="bare"
+                  className="w-16 text-right"
                 />
               </label>
             </div>
@@ -683,24 +702,21 @@ export function PlayerSearchView({
               <span aria-hidden="true" className="text-4xl text-accent-bright">
                 ⇄
               </span>
-              <select
+              <CustomSelect
                 aria-label={t.transferSearchTransferStatus ?? "Transfer Status"}
                 value={transferStatus}
-                onChange={(event) =>
+                onChange={(value) =>
                   updateFilter(() =>
-                    setTransferStatus(
-                      event.target.value as TransferStatusFilter
-                    )
+                    setTransferStatus(value as TransferStatusFilter)
                   )
                 }
-                className={`${SEARCH_CONTROL_CLASS} text-center`}
-              >
-                {transferStatusOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
+                className="w-full"
+                menuWidthClass="w-full"
+                options={transferStatusOptions.map((option) => ({
+                  value: option.value,
+                  label: option.label,
+                }))}
+              />
             </label>
           </SearchFilterCard>
         </div>

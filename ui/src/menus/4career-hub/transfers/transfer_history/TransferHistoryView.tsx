@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
+import { CustomSelect } from "../../../../components/CustomSelect";
 import type { TransferRecord } from "../transferStore";
 
 type HistoryFilter = "all" | "incoming" | "outgoing" | "loans" | "failed";
@@ -45,18 +46,14 @@ export function TransferHistoryView({ history }: TransferHistoryViewProps) {
         <label className="sr-only" htmlFor="transfer-history-filter">
           {t.transferHistoryFilter ?? "Filter history"}
         </label>
-        <select
-          id="transfer-history-filter"
+        <CustomSelect
+          ariaLabel={t.transferHistoryFilter ?? "Filter history"}
           value={filter}
-          onChange={(event) => setFilter(event.target.value as HistoryFilter)}
-          className="rounded-menu border border-hairline bg-elevated px-3 py-2 text-xs text-ink"
-        >
-          {filters.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+          onChange={(value) => setFilter(value as HistoryFilter)}
+          className="w-40"
+          menuWidthClass="w-44"
+          options={filters.map((option) => ({ value: option.id, label: option.label }))}
+        />
       </div>
       {filteredHistory.length === 0 ? (
         <p className="rounded-menu border border-dashed border-hairline p-4 text-xs text-ink-muted">

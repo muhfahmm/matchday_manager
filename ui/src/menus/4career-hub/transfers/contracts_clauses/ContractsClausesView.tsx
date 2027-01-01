@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
+import { CustomSelect } from "../../../../components/CustomSelect";
 import type { TeamOption } from "../../../2team-picker/TeamPickerScreen";
 import type { PlayerRow } from "../../home/HomeTab";
 import { ContractSourceBadge } from "../ContractSourceBadge";
@@ -337,17 +338,17 @@ export function ContractsClausesView({
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
                 {t.transferPlayer ?? "Player"}
-                <select
+                <CustomSelect
                   value={selectedPlayer.id}
-                  onChange={(event) => setSelectedPlayerId(event.target.value)}
-                  className={fieldClass}
-                >
-                  {renewalPlayers.map((player) => (
-                    <option key={player.id} value={player.id}>
-                      {player.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setSelectedPlayerId}
+                  ariaLabel={t.transferPlayer ?? "Player"}
+                  className="w-full"
+                  menuWidthClass="w-full"
+                  options={renewalPlayers.map((player) => ({
+                    value: player.id,
+                    label: player.name,
+                  }))}
+                />
               </label>
               <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
                 {t.transferWeeklyWage ?? "Weekly wage (€)"}

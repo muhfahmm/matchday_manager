@@ -1,14 +1,13 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { PlayerRow } from "../../../home/HomeTab";
 import { useTranslation } from "../../../../../i18n/useTranslation";
 import { ContractSourceBadge } from "../../../transfers/ContractSourceBadge";
 import { getSeasonStartYear } from "../../../office/fixtures/fixturesData";
 import {
   getPlayerCareerSeasonStats,
-  parsePlayerMatchRecords,
-  PLAYER_STATS_UPDATED_EVENT,
-  type PlayerMatchRecord,
 } from "../../../office/player_stats/playerStatsLogic";
+import { PlayerCareerStatsTable } from "../../../office/player_stats/PlayerCareerStatsTable";
+import { usePlayerMatchRecords } from "../../../office/player_stats/usePlayerMatchRecords";
 import {
   estimateTransferFee,
   formatContractRemainingDuration,
@@ -43,38 +42,10 @@ export function PlayerProfileScreen({
 }: PlayerProfileScreenProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const [activeTab, setActiveTab] = useState<DetailTab>("profile");
-  const [matchRecords, setMatchRecords] = useState<PlayerMatchRecord[] | null>(
-    null
-  );
-  const [matchStatsLoadError, setMatchStatsLoadError] = useState<string | null>(
-    null
-  );
-  useEffect(() => {
-    const loadRecords = () => {
-      try {
-        setMatchRecords(
-          parsePlayerMatchRecords(
-            window.localStorage.getItem(`matchday_player_stats_v1:${saveId}`)
-          )
-        );
-        setMatchStatsLoadError(null);
-      } catch (error) {
-        const message =
-          error instanceof Error ? error.message : "Unknown player stats error.";
-        setMatchRecords(null);
-        setMatchStatsLoadError(message);
-        console.error("Could not load player profile statistics.", error);
-      }
-    };
-
-    loadRecords();
-    window.addEventListener(PLAYER_STATS_UPDATED_EVENT, loadRecords);
-    window.addEventListener("storage", loadRecords);
-    return () => {
-      window.removeEventListener(PLAYER_STATS_UPDATED_EVENT, loadRecords);
-      window.removeEventListener("storage", loadRecords);
-    };
-  }, [saveId]);
+  const {
+    records: matchRecords,
+    loadError: matchStatsLoadError,
+  } = usePlayerMatchRecords(saveId);
   const seasonStats = useMemo(
     () =>
       matchRecords === null
@@ -231,64 +202,7 @@ export function PlayerProfileScreen({
               </p>
             )}
             {seasonStats && !matchStatsLoadError && (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-hairline text-[11px] text-ink-muted">
-                      <th className="py-2 pr-3">
-                        {t.playerStatsSeason ?? "Season"}
-                      </th>
-                      <th className="py-2 pr-3 text-center">
-                        {t.colApp ?? "App"}
-                      </th>
-                      <th className="py-2 pr-3 text-center">
-                        {t.colMinutes ?? "Minutes"}
-                      </th>
-                      <th className="py-2 pr-3 text-center">
-                        {t.colGoals ?? "Goals"}
-                      </th>
-                      <th className="py-2 pr-3 text-center">
-                        {t.colAssists ?? "Assists"}
-                      </th>
-                      <th className="py-2 pr-3 text-center">
-                        {t.colAvg ?? "Avg"}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {seasonStats.map(({ seasonNumber, stats }) => (
-                      <tr
-                        key={seasonNumber}
-                        className="border-b border-hairline/50"
-                      >
-                        <td className="py-2.5 pr-3 font-semibold text-ink">
-                          {(t.playerStatsSeasonNumber ?? "Season {season}").replace(
-                            "{season}",
-                            String(seasonNumber)
-                          )}
-                        </td>
-                        <td className="tabular py-2.5 pr-3 text-center text-ink">
-                          {stats.appearances}
-                        </td>
-                        <td className="tabular py-2.5 pr-3 text-center text-ink">
-                          {stats.minutes.toLocaleString()}
-                        </td>
-                        <td className="tabular py-2.5 pr-3 text-center text-ink">
-                          {stats.goals}
-                        </td>
-                        <td className="tabular py-2.5 pr-3 text-center text-ink">
-                          {stats.assists}
-                        </td>
-                        <td className="tabular py-2.5 pr-3 text-center font-bold text-accent-bright">
-                          {stats.appearances > 0
-                            ? stats.averageRating.toFixed(2)
-                            : "0.00"}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <PlayerCareerStatsTable seasons={seasonStats} translations={t} />
             )}
           </div>
         )}

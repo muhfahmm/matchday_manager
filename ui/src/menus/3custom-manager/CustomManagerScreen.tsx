@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "../../i18n/useTranslation";
+import { CustomSelect } from "../../components/CustomSelect";
 
 export interface CustomManagerProfile {
   seed: number;
@@ -394,68 +395,56 @@ export function CustomManagerScreen({
                     <label className="mb-2 block text-xs font-bold text-accent-bright">
                       {t.playStyle.transition}
                     </label>
-                    <select
+                    <CustomSelect
                       value={transition}
-                      onChange={(e) => setTransition(e.target.value)}
-                      className="w-full cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-2 text-xs font-semibold text-ink focus:border-accent focus:outline-none"
-                    >
-                      {t.playStyle.transitions.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setTransition}
+                      ariaLabel={t.playStyle.transition}
+                      className="w-full"
+                      menuWidthClass="w-full"
+                      options={t.playStyle.transitions.map((opt) => ({ value: opt, label: opt }))}
+                    />
                   </div>
 
                   <div className="rounded-menu border border-hairline bg-surface p-4">
                     <label className="mb-2 block text-xs font-bold text-accent-bright">
                       {t.playStyle.tempo}
                     </label>
-                    <select
+                    <CustomSelect
                       value={tempo}
-                      onChange={(e) => setTempo(e.target.value)}
-                      className="w-full cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-2 text-xs font-semibold text-ink focus:border-accent focus:outline-none"
-                    >
-                      {t.playStyle.tempos.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setTempo}
+                      ariaLabel={t.playStyle.tempo}
+                      className="w-full"
+                      menuWidthClass="w-full"
+                      options={t.playStyle.tempos.map((opt) => ({ value: opt, label: opt }))}
+                    />
                   </div>
 
                   <div className="rounded-menu border border-hairline bg-surface p-4">
                     <label className="mb-2 block text-xs font-bold text-accent-bright">
                       {t.playStyle.risk}
                     </label>
-                    <select
+                    <CustomSelect
                       value={risk}
-                      onChange={(e) => setRisk(e.target.value)}
-                      className="w-full cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-2 text-xs font-semibold text-ink focus:border-accent focus:outline-none"
-                    >
-                      {t.playStyle.risks.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setRisk}
+                      ariaLabel={t.playStyle.risk}
+                      className="w-full"
+                      menuWidthClass="w-full"
+                      options={t.playStyle.risks.map((opt) => ({ value: opt, label: opt }))}
+                    />
                   </div>
 
                   <div className="rounded-menu border border-hairline bg-surface p-4">
                     <label className="mb-2 block text-xs font-bold text-accent-bright">
                       {t.playStyle.squadPolicy}
                     </label>
-                    <select
+                    <CustomSelect
                       value={squadPolicy}
-                      onChange={(e) => setSquadPolicy(e.target.value)}
-                      className="w-full cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-2 text-xs font-semibold text-ink focus:border-accent focus:outline-none"
-                    >
-                      {t.playStyle.policies.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setSquadPolicy}
+                      ariaLabel={t.playStyle.squadPolicy}
+                      className="w-full"
+                      menuWidthClass="w-full"
+                      options={t.playStyle.policies.map((opt) => ({ value: opt, label: opt }))}
+                    />
                   </div>
                 </div>
 
@@ -490,18 +479,14 @@ export function CustomManagerScreen({
                   <span className="text-xs font-bold text-accent-bright">
                     2D Tactical Pitch
                   </span>
-                  <select
+                  <CustomSelect
                     value={formation}
-                    onChange={(e) => setFormation(e.target.value)}
-                    aria-label="Formation"
-                    className="cursor-pointer rounded-menu border border-hairline bg-elevated px-2.5 py-1 text-xs font-bold text-ink focus:border-accent focus:outline-none"
-                  >
-                    {Object.keys(FORMATIONS).map((f) => (
-                      <option key={f} value={f}>
-                        {f}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setFormation}
+                    ariaLabel="Formation"
+                    className="w-32"
+                    menuWidthClass="w-32"
+                    options={Object.keys(FORMATIONS).map((f) => ({ value: f, label: f }))}
+                  />
                 </div>
 
                 <div className="relative flex h-72 w-full flex-col justify-between overflow-hidden rounded-menu border border-hairline bg-elevated p-3">
@@ -544,17 +529,14 @@ export function CustomManagerScreen({
                   <label className="mb-1.5 block text-xs font-bold text-accent-bright">
                     {t.attributes.background}
                   </label>
-                  <select
+                  <CustomSelect
                     value={background}
-                    onChange={(e) => handleBackgroundChange(e.target.value)}
-                    className="w-full max-w-xs cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-2 text-xs font-semibold text-ink focus:border-accent focus:outline-none"
-                  >
-                    {t.attributes.backgrounds.map((bg) => (
-                      <option key={bg} value={bg}>
-                        {bg}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={handleBackgroundChange}
+                    ariaLabel={t.attributes.background}
+                    className="w-full max-w-xs"
+                    menuWidthClass="w-full"
+                    options={t.attributes.backgrounds.map((bg) => ({ value: bg, label: bg }))}
+                  />
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -620,17 +602,14 @@ export function CustomManagerScreen({
                 <label className="mb-2 block text-xs font-bold text-accent-bright">
                   {t.ethics.license}
                 </label>
-                <select
+                <CustomSelect
                   value={license}
-                  onChange={(e) => setLicense(e.target.value)}
-                  className="mb-3 w-full cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-2 text-xs font-semibold text-ink focus:border-accent focus:outline-none"
-                >
-                  {t.ethics.licenses.map((lic) => (
-                    <option key={lic} value={lic}>
-                      {lic}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setLicense}
+                  ariaLabel={t.ethics.license}
+                  className="mb-3 w-full"
+                  menuWidthClass="w-full"
+                  options={t.ethics.licenses.map((lic) => ({ value: lic, label: lic }))}
+                />
                 <div className="rounded-menu border border-hairline bg-elevated p-3 text-[11px] text-ink-muted">
                   <span className="block font-bold text-ink">License Impact</span>
                   <span>

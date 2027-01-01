@@ -3,6 +3,7 @@ import {
   getActiveLang,
   useTranslation,
 } from "../../../../i18n/useTranslation";
+import { CustomSelect } from "../../../../components/CustomSelect";
 import type { TeamOption } from "../../../2team-picker/TeamPickerScreen";
 import type { PlayerRow } from "../../home/HomeTab";
 import {
@@ -304,18 +305,17 @@ export function PlayerStatsView({
         </div>
         <label className="flex items-center gap-2 text-xs text-ink-muted">
           <span>{tr("playerStatsSeason", "Season")}</span>
-          <select
+          <CustomSelect
             value={selectedSeason}
-            onChange={(event) => setSelectedSeason(event.target.value)}
-            disabled={seasons.length === 0}
-            className="rounded-menu border border-hairline bg-elevated px-2 py-1.5 text-ink disabled:opacity-60"
-          >
-            {(seasons.length > 0 ? seasons : [String(seasonYear)]).map((year) => (
-              <option key={year} value={year}>
-                {year}/{String(Number(year) + 1).slice(-2)}
-              </option>
-            ))}
-          </select>
+            onChange={setSelectedSeason}
+            ariaLabel={tr("playerStatsSeason", "Season")}
+            className="w-32"
+            menuWidthClass="w-36"
+            options={(seasons.length > 0 ? seasons : [String(seasonYear)]).map((year) => ({
+              value: year,
+              label: `${year}/${String(Number(year) + 1).slice(-2)}`,
+            }))}
+          />
         </label>
       </div>
 
@@ -342,21 +342,17 @@ export function PlayerStatsView({
           <label className="sr-only" htmlFor="player-stats-competition">
             {tr("playerStatsCompetition", "Competition")}
           </label>
-          <select
-            id="player-stats-competition"
+          <CustomSelect
             value={competition}
-            onChange={(event) =>
-              setCompetition(event.target.value as CompetitionFilter)
-            }
-            className="rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs text-ink"
-          >
-            <option value="all">{tr("playerStatsAllCompetitions", "All competitions")}</option>
-            {competitionOptions.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
+            onChange={(value) => setCompetition(value as CompetitionFilter)}
+            ariaLabel={tr("playerStatsCompetition", "Competition")}
+            className="w-48"
+            menuWidthClass="w-56"
+            options={[
+              { value: "all", label: tr("playerStatsAllCompetitions", "All competitions") },
+              ...competitionOptions.map((option) => ({ value: option, label: option })),
+            ]}
+          />
           <label className="sr-only" htmlFor="player-stats-search">
             {tr("playerStatsSearch", "Search players")}
           </label>

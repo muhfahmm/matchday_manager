@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
+import { CustomSelect } from "../../../../components/CustomSelect";
+import { CustomInput } from "../../../../components/CustomInput";
 import type { TeamOption } from "../../../2team-picker/TeamPickerScreen";
 import type { PlayerRow } from "../../home/HomeTab";
 import {
@@ -55,27 +57,28 @@ function TransferOfferForm({
     <div className="mt-4 flex flex-wrap items-end gap-2 border-t border-hairline pt-4">
       <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
         {t.transferOfferFee ?? "Offer fee (€)"}
-        <input
+        <CustomInput
           type="number"
           min="0"
           step="50000"
           value={fee}
           onChange={(event) => setFee(event.target.value)}
-          className="w-40 rounded-menu border border-hairline bg-surface px-2 py-1.5 text-xs text-ink"
+          className="w-44"
         />
       </label>
       <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
         {t.transferType ?? "Deal type"}
-        <select
+        <CustomSelect
           value={kind}
-          onChange={(event) => setKind(event.target.value as TransferKind)}
-          className="rounded-menu border border-hairline bg-surface px-2 py-1.5 text-xs text-ink"
-        >
-          <option value="permanent">
-            {t.transferPermanent ?? "Permanent transfer"}
-          </option>
-          <option value="loan">{t.transferLoan ?? "Loan"}</option>
-        </select>
+          onChange={(value) => setKind(value as TransferKind)}
+          ariaLabel={t.transferType ?? "Deal type"}
+          className="w-44"
+          menuWidthClass="w-48"
+          options={[
+            { value: "permanent", label: t.transferPermanent ?? "Permanent transfer" },
+            { value: "loan", label: t.transferLoan ?? "Loan" },
+          ]}
+        />
       </label>
       <button
         type="button"
