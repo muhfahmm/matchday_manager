@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { TeamOption } from "../2team-picker/TeamPickerScreen";
 import type { PlayerRow } from "../4career-hub/home/HomeTab";
 import type { FixtureItem } from "../4career-hub/office/fixtures/fixturesData";
-import { buildLineup, normalizeClub, placeholderSquad } from "./matchLineup";
+import { normalizeClub, placeholderSquad } from "./matchLineup";
 import { PrematchStarting } from "./prematch_starting/PrematchStarting";
 import { StartingMatch } from "./starting_match/StartingMatch";
 import type { CompletedMatchResult } from "../4career-hub/office/player_stats/playerStatsLogic";
@@ -11,6 +11,8 @@ import {
   applyTransferRoster,
   loadTransferStore,
 } from "../4career-hub/transfers/transferStore";
+import { usePlayerMatchRecords } from "../4career-hub/office/player_stats/usePlayerMatchRecords";
+import { buildWeeklyRotatedLineup } from "./rotation_squad/weeklyRotation";
 
 interface MatchMenuScreenProps {
   saveId: string;
@@ -38,6 +40,7 @@ export function MatchMenuScreen({
   const [opponentShort, setOpponentShort] = useState(
     fixture.opponent.slice(0, 3).toUpperCase()
   );
+  const { records } = usePlayerMatchRecords(saveId);
 
   useEffect(() => {
     let active = true;
@@ -100,17 +103,27 @@ export function MatchMenuScreen({
       name: team.club_name,
       shortname: team.shortname,
       isHome: fixture.isHome,
-      lineup: buildLineup(players, userFormation),
+      lineup: buildWeeklyRotatedLineup(
+        players,
+        userFormation,
+        records ?? [],
+        fixture.date
+      ),
     };
     const opp = {
       name: fixture.opponent,
       shortname: opponentShort,
       isHome: !fixture.isHome,
-      lineup: buildLineup(oppSquad, "4-2-3-1"),
+      lineup: buildWeeklyRotatedLineup(
+        oppSquad,
+        "4-2-3-1",
+        records ?? [],
+        fixture.date
+      ),
     };
     // Tuan rumah selalu di posisi pertama (kiri).
     return (fixture.isHome ? [user, opp] : [opp, user]) as [typeof user, typeof opp];
-  }, [opponentPlayers, players, team, fixture, userFormation, opponentShort]);
+  }, [opponentPlayers, players, team, fixture, userFormation, opponentShort, records]);
 
   return (
     <div className="fixed inset-0 z-50 bg-canvas text-ink">

@@ -8,6 +8,7 @@ import type { TeamOption } from "../../../2team-picker/TeamPickerScreen";
 import type { PlayerRow } from "../../home/HomeTab";
 import {
   aggregatePlayerStats,
+  formatAppearanceBreakdown,
   parsePlayerMatchRecords,
   PLAYER_STATS_UPDATED_EVENT,
   type AggregatedPlayerStats,
@@ -199,7 +200,10 @@ export function PlayerStatsView({
   const headers: { key: string; label: string }[] =
     category === "attack"
       ? [
-          { key: "appearances", label: tr("playerStatsApps", "Apps") },
+          {
+            key: "appearances",
+            label: tr("playerStatsApps", "Apps (Start/Sub)"),
+          },
           { key: "minutes", label: tr("playerStatsMinutes", "Min") },
           { key: "goals", label: tr("playerStatsGoals", "Goals") },
           { key: "assists", label: tr("playerStatsAssists", "Assists") },
@@ -207,7 +211,10 @@ export function PlayerStatsView({
         ]
       : category === "defense"
         ? [
-            { key: "appearances", label: tr("playerStatsApps", "Apps") },
+            {
+              key: "appearances",
+              label: tr("playerStatsApps", "Apps (Start/Sub)"),
+            },
             { key: "minutes", label: tr("playerStatsMinutes", "Min") },
             { key: "tackles", label: tr("playerStatsTackles", "Tackles") },
             {
@@ -225,7 +232,10 @@ export function PlayerStatsView({
           ]
         : category === "goalkeeper"
           ? [
-              { key: "appearances", label: tr("playerStatsApps", "Apps") },
+              {
+                key: "appearances",
+                label: tr("playerStatsApps", "Apps (Start/Sub)"),
+              },
               { key: "minutes", label: tr("playerStatsMinutes", "Min") },
               { key: "saves", label: tr("playerStatsSaves", "Saves") },
               {
@@ -239,8 +249,10 @@ export function PlayerStatsView({
               { key: "averageRating", label: tr("playerStatsRating", "Rating") },
             ]
           : [
-              { key: "appearances", label: tr("playerStatsApps", "Apps") },
-              { key: "starts", label: tr("playerStatsStarts", "Starts") },
+              {
+                key: "appearances",
+                label: tr("playerStatsApps", "Apps (Start/Sub)"),
+              },
               { key: "minutes", label: tr("playerStatsMinutes", "Min") },
               { key: "goals", label: tr("playerStatsGoals", "Goals") },
               { key: "assists", label: tr("playerStatsAssists", "Assists") },
@@ -255,9 +267,7 @@ export function PlayerStatsView({
   ): string | number => {
     switch (key) {
       case "appearances":
-        return number(stat.appearances);
-      case "starts":
-        return number(stat.starts);
+        return formatAppearanceBreakdown(stat);
       case "minutes":
         return number(stat.minutes);
       case "goals":
@@ -469,7 +479,7 @@ export function PlayerStatsView({
           </span>
         )}
       </p>
-      {filteredRecords.some((record) => record.source === "score_estimate") && (
+      {filteredRecords.some((record) => record.source !== "match_engine") && (
         <p className="mt-2 text-[11px] leading-relaxed text-amber-300">
           {tr(
             "playerStatsEstimatedNote",

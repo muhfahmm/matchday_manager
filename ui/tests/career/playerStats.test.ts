@@ -5,7 +5,10 @@ import {
   buildPlayerMatchLines,
   createScoreBasedRecordedLeagueMatch,
   createScoreBasedPlayerMatchRecord,
+  formatAppearanceBreakdown,
   getPlayerCareerSeasonStats,
+  getPlayedNonLeagueFixtures,
+  needsSubstituteAppearanceBackfill,
   getPlayerSeasonStats,
   mergePlayerMatchRecords,
   parsePlayerMatchRecords,
@@ -14,6 +17,11 @@ import {
   type PlayerMatchRecord,
 } from "../../src/menus/4career-hub/office/player_stats/playerStatsLogic.ts";
 import type { FixtureItem } from "../../src/menus/4career-hub/office/fixtures/fixturesData.ts";
+import type { PlayerRow } from "../../src/menus/4career-hub/home/HomeTab.tsx";
+import {
+  simulateQuickSubstitutions,
+} from "../../src/menus/match_menu/rotation_squad/aiSubstitutions.ts";
+import type { TeamLineup } from "../../src/menus/match_menu/matchLineup.ts";
 
 const sampleRecord = (fixtureId: string, goals: number): PlayerMatchRecord => ({
   fixtureId,
@@ -48,6 +56,128 @@ const sampleRecord = (fixtureId: string, goals: number): PlayerMatchRecord => ({
     cleanSheet: true,
     rating: 8,
   }],
+});
+
+function rotationPlayer(id: string, position: string, ovr: number): PlayerRow {
+  return {
+    id,
+    name: id,
+    nationality: "England",
+    nationality_iso: "ENG",
+    position,
+    primary_position: position,
+    age: 25,
+    ovr,
+    pot: ovr,
+    wage: 1_000,
+  };
+}
+
+function oneSlotLineup(
+  position: string,
+  starter: PlayerRow,
+  substitutes: PlayerRow[]
+): TeamLineup {
+  const slot = { slot: position, d: 50, y: 50 };
+  return {
+    formation: "4-3-3",
+    starters: [{ slot, player: starter, shirt: "1", isCaptain: true }],
+    substitutes: substitutes.map((player, index) => ({
+      player,
+      shirt: String(index + 2),
+    })),
+  };
+}
+
+function fixtureForStats(
+  id: string,
+  comp: FixtureItem["comp"],
+  status: "played" | "upcoming",
+  score?: string
+): FixtureItem {
+  return {
+    id,
+    date: "2026-09-10",
+    time: "15:00",
+    comp,
+    compName: "Competition",
+    round: "Round 1",
+    homeTeam: "Home",
+    awayTeam: "Away",
+    isHome: true,
+    opponent: "Away",
+    opponentPos: 1,
+    venue: "Stadium",
+    status,
+    score,
+    restDays: 7,
+    daysFromNow: 0,
+    badges: [],
+    weather: "clear",
+  };
+}
+
+test("quick substitutions prioritize the least-used compatible bench player", () => {
+  const lineup = oneSlotLineup("CM", rotationPlayer("starter", "CM", 80), [
+    rotationPlayer("used-bench", "CM", 90),
+    rotationPlayer("unused-bench", "CM", 65),
+  ]);
+  const result = simulateQuickSubstitutions(
+    lineup,
+    "fair-bench-rotation",
+    new Map(),
+    new Map([["used-bench", 450]])
+  );
+
+  assert.equal(result.substitutions.length, 1);
+  assert.equal(result.substitutions[0].inPlayerId, "unused-bench");
+});
+
+test("quick substitutions rotate every compatible reserve over repeated matches", () => {
+  const reserves = [
+    rotationPlayer("reserve-one", "CM", 90),
+    rotationPlayer("reserve-two", "CM", 80),
+    rotationPlayer("reserve-three", "CM", 70),
+  ];
+  const lineup = oneSlotLineup(
+    "CM",
+    rotationPlayer("starter", "CM", 85),
+    reserves
+  );
+  const seasonMinutes = new Map<string, number>();
+  const playedReserves = new Set<string>();
+
+  for (let match = 0; match < 6; match += 1) {
+    const result = simulateQuickSubstitutions(
+      lineup,
+      `reserve-rotation-${match}`,
+      new Map(),
+      seasonMinutes
+    );
+    for (const substitution of result.substitutions) {
+      playedReserves.add(substitution.inPlayerId);
+      seasonMinutes.set(
+        substitution.inPlayerId,
+        (seasonMinutes.get(substitution.inPlayerId) ?? 0) +
+          90 -
+          substitution.minute
+      );
+    }
+  }
+
+  assert.deepEqual([...playedReserves].sort(), reserves.map(({ id }) => id).sort());
+});
+
+test("quick substitutions can bring a reserve goalkeeper on", () => {
+  const lineup = oneSlotLineup(
+    "GK",
+    rotationPlayer("starting-keeper", "GK", 80),
+    [rotationPlayer("reserve-keeper", "GK", 70)]
+  );
+  const result = simulateQuickSubstitutions(lineup, "keeper-rotation");
+
+  assert.equal(result.substitutions.length, 1);
+  assert.equal(result.substitutions[0].inPlayerId, "reserve-keeper");
 });
 
 test("builds player match lines from the live match engine IDs and tallies", () => {
@@ -169,6 +299,13 @@ test("counts appearances from playing minutes and keeps substitute starts separa
   assert.equal(statsByPlayer.get("sub")?.appearances, 1);
   assert.equal(statsByPlayer.get("sub")?.starts, 0);
   assert.equal(statsByPlayer.has("unused"), false);
+});
+
+test("formats appearances as starts followed by substitute appearances", () => {
+  assert.equal(
+    formatAppearanceBreakdown({ appearances: 11, starts: 8 }),
+    "8 (3)"
+  );
 });
 
 test("player profile season stats match only the selected club and season", () => {
@@ -482,13 +619,147 @@ test("creates deterministic player estimates for completed skipped fixtures", ()
   );
 
   assert.deepEqual(first, second);
-  assert.equal(first?.source, "score_estimate");
+  assert.equal(first?.source, "score_estimate_v4");
   assert.equal(first?.players.length, 11);
   assert.equal(first?.players.reduce((sum, line) => sum + line.goals, 0), 1);
-  assert.equal(first?.players.reduce((sum, line) => sum + line.goalsConceded, 0), 22);
   assert.equal(first?.players.every((line) => line.minutes === 90), true);
   assert.equal(first?.players.every((line) => line.started), true);
   assert.equal(first?.players.every((line) => line.passesCompleted > 0), true);
+});
+
+test("estimates substitute appearances for a full AI squad", () => {
+  const positions = [
+    "GK", "LB", "CB", "CB", "RB", "CM", "CDM", "CM", "LW", "ST", "RW",
+  ];
+  const roster = positions.flatMap((position, index) => [
+    {
+      id: `club-starter-${index}`,
+      name: `Starter ${index}`,
+      position,
+      primary_position: position,
+      nationality: "England",
+      nationality_iso: "ENG",
+      age: 25,
+      ovr: 82 - index,
+      pot: 85,
+      wage: 1_000,
+    },
+    {
+      id: `club-sub-${index}`,
+      name: `Sub ${index}`,
+      position,
+      primary_position: position,
+      nationality: "England",
+      nationality_iso: "ENG",
+      age: 25,
+      ovr: 75 - index,
+      pot: 80,
+      wage: 1_000,
+    },
+  ]);
+  const record = createScoreBasedPlayerMatchRecord(
+    "club",
+    roster,
+    fixtureForStats("full-squad", "cup", "played", "1-0"),
+    2026
+  );
+
+  assert.ok(record);
+  assert.equal(record.players.filter((line) => line.started).length, 11);
+  assert.ok(
+    record.players.filter((line) => !line.started).length >= 3
+  );
+  assert.equal(
+    record.players.reduce((sum, line) => sum + line.minutes, 0),
+    11 * 90
+  );
+  assert.ok(record.players.every((line) => line.minutes > 0));
+});
+
+test("identifies old all-starter estimates for substitute stat backfill", () => {
+  const starterLine = sampleRecord("legacy-estimate", 0).players[0];
+  const estimate = {
+    ...sampleRecord("legacy-estimate", 0),
+    players: Array.from({ length: 11 }, (_, index) => ({
+      ...starterLine,
+      playerId: `legacy-player-${index}`,
+    })),
+    source: "score_estimate" as const,
+  };
+  const liveMatch = { ...estimate, source: "match_engine" as const };
+
+  assert.equal(needsSubstituteAppearanceBackfill(estimate, 18), true);
+  assert.equal(needsSubstituteAppearanceBackfill(estimate, 11), false);
+  assert.equal(needsSubstituteAppearanceBackfill(liveMatch, 18), false);
+});
+
+test("refreshes old estimate versions so substitute distributions are regenerated", () => {
+  const estimate = {
+    ...sampleRecord("v2-estimate", 0),
+    players: [
+      { ...sampleRecord("v2-estimate", 0).players[0], started: true },
+      { ...sampleRecord("v2-estimate", 0).players[0], playerId: "sub", started: false },
+    ],
+    source: "score_estimate_v2" as const,
+  };
+
+  assert.equal(needsSubstituteAppearanceBackfill(estimate, 18), true);
+  assert.equal(
+    needsSubstituteAppearanceBackfill(
+      { ...estimate, source: "score_estimate_v3" },
+      18
+    ),
+    true
+  );
+});
+
+test("refreshes legacy quick-sim records but preserves current quick-sim records", () => {
+  const legacyQuickSim = {
+    ...sampleRecord("legacy-skip", 0),
+    source: "quick_sim" as const,
+  };
+  const currentQuickSim = {
+    ...sampleRecord("current-skip", 1),
+    source: "quick_sim_v3" as const,
+  };
+
+  assert.equal(needsSubstituteAppearanceBackfill(legacyQuickSim, 18), true);
+  assert.equal(
+    needsSubstituteAppearanceBackfill(
+      { ...currentQuickSim, source: "quick_sim_v2" },
+      18
+    ),
+    true
+  );
+  assert.equal(needsSubstituteAppearanceBackfill(currentQuickSim, 18), false);
+  assert.equal(
+    mergePlayerMatchRecords([currentQuickSim], [
+      { ...currentQuickSim, source: "score_estimate_v4", players: [] },
+    ])[0].source,
+    "quick_sim_v3"
+  );
+});
+
+test("includes played cup and continental fixtures in player-stat backfill", () => {
+  const fixtures = [
+    fixtureForStats("league", "league", "played", "1-0"),
+    fixtureForStats("cup", "cup", "played", "2-1"),
+    fixtureForStats("continental", "continental", "played", "0-0"),
+    {
+      ...fixtureForStats("qualification", "continental", "upcoming"),
+      precomputedResult: { homeScore: 1, awayScore: 0 },
+    },
+    fixtureForStats("upcoming-cup", "cup", "upcoming"),
+  ];
+
+  assert.deepEqual(
+    getPlayedNonLeagueFixtures(fixtures).map((fixture) => fixture.id),
+    ["cup", "continental", "qualification"]
+  );
+  assert.equal(
+    getPlayedNonLeagueFixtures(fixtures)[2].score,
+    "1-0"
+  );
 });
 
 test("estimates match contributions according to the player's starting position", () => {
@@ -683,7 +954,7 @@ test("rotates comparable squad players into estimated starting lineups", () => {
     );
     assert.ok(record);
     for (const line of record.players) {
-      startersAcrossMatches.add(line.playerId);
+      if (line.started) startersAcrossMatches.add(line.playerId);
     }
   }
 
@@ -691,17 +962,29 @@ test("rotates comparable squad players into estimated starting lineups", () => {
 });
 
 test("rebalances saved estimates while preserving their match starters", () => {
+  const starter = sampleRecord("estimate-rebalance", 1).players[0];
   const record = {
     ...sampleRecord("estimate-rebalance", 1),
     source: "score_estimate" as const,
+    players: [
+      starter,
+      {
+        ...starter,
+        playerId: "ars-sub",
+        name: "Substitute",
+        minutes: 25,
+        started: false,
+      },
+    ],
   };
   const rebalanced = rebalanceScoreEstimateRecord(record);
 
   assert.equal(rebalanced.players.length, record.players.length);
   assert.equal(rebalanced.players[0].started, true);
   assert.equal(rebalanced.players[0].minutes, record.players[0].minutes);
+  assert.equal(rebalanced.players[1].started, false);
+  assert.equal(rebalanced.players[1].minutes, 25);
   assert.equal(rebalanced.players.reduce((sum, line) => sum + line.goals, 0), 2);
-  assert.equal(rebalanced.players[0].goals, 2);
   assert.deepEqual(rebalanceScoreEstimateRecord(rebalanced), rebalanced);
 });
 

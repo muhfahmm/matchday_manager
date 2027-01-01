@@ -66,7 +66,6 @@ test("two full seasons fit well below the storage quota", () => {
   );
   const legacyLength = JSON.stringify(records).length;
   const compactLength = serializePlayerMatchRecords(records).length;
-  console.log({ legacyLength, compactLength });
   assert.ok(legacyLength > 5_000_000);
   assert.ok(compactLength < 2_000_000);
 });

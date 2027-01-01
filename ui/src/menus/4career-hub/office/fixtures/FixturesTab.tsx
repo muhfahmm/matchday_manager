@@ -21,6 +21,9 @@ import {
   type FixtureStatus,
 } from "./fixturesData";
 import { simulateSkippedMatch } from "./skipMatchSim";
+import { persistPlayerMatchRecord } from "../player_stats/playerStatsLogic";
+import { usePlayerMatchRecords } from "../player_stats/usePlayerMatchRecords";
+import type { PlayerRow } from "../../home/HomeTab";
 import { measureSync } from "./perfMetrics";
 import {
   getEuropeanKnockoutDrawDate,
@@ -73,7 +76,10 @@ import {
 type FixturesSubTab = "all" | "league" | "cup" | "results" | "congestion";
 
 interface FixturesTabProps {
+  saveId: string;
+  players: PlayerRow[];
   team?: {
+    id?: string;
     country?: string;
     name?: string;
     club_name?: string;
@@ -156,6 +162,8 @@ function conductEuropeanKnockoutDraw(
 }
 
 export function FixturesTab({
+  saveId,
+  players,
   team,
   leagueTeams,
   backgroundLeagueRosters,
@@ -172,6 +180,7 @@ export function FixturesTab({
   cupScheduleTarget,
 }: FixturesTabProps) {
   const t = useTranslation("career-hub");
+  const { records: playerMatchRecords } = usePlayerMatchRecords(saveId);
   const [subTab, setSubTab] = useState<FixturesSubTab>("all");
   const [compFilter, setCompFilter] = useState<"all" | FixtureComp>("all");
   const [statusFilter, setStatusFilter] = useState<"all" | FixtureStatus>("all");
@@ -742,15 +751,32 @@ export function FixturesTab({
         (f) => f.status !== "played" && f.date === currentDate
       );
       for (const f of todaysUnplayed) {
+        let simulation: ReturnType<typeof simulateSkippedMatch> | undefined;
         const res =
           f.precomputedResult ??
-          simulateSkippedMatch(f, {
+          (simulation = simulateSkippedMatch(f, {
             requiresWinner:
               f.comp !== "league" &&
               !(f.comp === "continental" && !f.cupId) &&
               !(f.cupId === "domestic_cup") &&
               !(f.cupId === "efl_cup" && f.cupRoundNumber === 6),
-          });
+            myTeamId: team?.id ?? userClub,
+            oppTeamId: f.opponent,
+            myPlayers: players,
+            playerMatchRecords: playerMatchRecords ?? [],
+          }));
+        if (simulation?.playerMatchRecord) {
+          try {
+            persistPlayerMatchRecord(saveId, simulation.playerMatchRecord);
+          } catch (error) {
+            const message =
+              error instanceof Error
+                ? error.message
+                : "Could not save quick-sim player statistics.";
+            setCalendarError(message);
+            console.error("Could not save quick-sim player statistics.", error);
+          }
+        }
         recordFixtureResult(
           f.id,
           res.homeScore,
@@ -773,6 +799,17 @@ export function FixturesTab({
             europeanPlayoffTieId: f.europeanPlayoffTieId,
             europeanKnockoutTieId: f.europeanKnockoutTieId,
             europeanKnockoutRound: f.europeanKnockoutRound,
+            aiSubstitutions: res.substitutions
+              ? f.isHome
+                ? {
+                    home: res.substitutions.my,
+                    away: res.substitutions.opponent,
+                  }
+                : {
+                    home: res.substitutions.opponent,
+                    away: res.substitutions.my,
+                  }
+              : undefined,
           }
         );
         if (f.comp === "league") {

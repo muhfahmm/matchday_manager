@@ -369,6 +369,8 @@ export function OfficeTab({
         {section === "calendar" && (
           <FixturesTab
             key={cupScheduleTarget?.matchId ?? "calendar"}
+            saveId={saveId}
+            players={players}
             team={team}
             leagueTeams={leagueTeams}
             backgroundLeagueRosters={backgroundLeagueRosters}

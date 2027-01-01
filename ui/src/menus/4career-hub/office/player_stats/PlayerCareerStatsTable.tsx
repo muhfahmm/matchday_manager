@@ -1,4 +1,7 @@
-import type { PlayerCareerSeasonStats } from "./playerStatsLogic";
+import {
+  formatAppearanceBreakdown,
+  type PlayerCareerSeasonStats,
+} from "./playerStatsLogic";
 
 interface PlayerCareerStatsTableProps {
   seasons: PlayerCareerSeasonStats[];
@@ -18,7 +21,7 @@ export function PlayerCareerStatsTable({
               {translations.playerStatsSeason ?? "Season"}
             </th>
             <th className="py-2 pr-3 text-center">
-              {translations.colApp ?? "App"}
+              {translations.colApp ?? "Apps (Start/Sub)"}
             </th>
             <th className="py-2 pr-3 text-center">
               {translations.colMinutes ?? "Minutes"}
@@ -44,7 +47,7 @@ export function PlayerCareerStatsTable({
                 )}
               </td>
               <td className="tabular py-2.5 pr-3 text-center text-ink">
-                {stats.appearances}
+                {formatAppearanceBreakdown(stats)}
               </td>
               <td className="tabular py-2.5 pr-3 text-center text-ink">
                 {stats.minutes.toLocaleString()}

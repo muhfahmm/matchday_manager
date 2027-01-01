@@ -128,6 +128,7 @@ export interface FixtureItem {
     homeScore: number;
     awayScore: number;
     penalties?: { home: number; away: number };
+    substitutions?: { my: number; opponent: number };
   };
   europeanFixtureKey?: string;
   europeanPlayoffTieId?: string;
@@ -667,20 +668,46 @@ function simulateBackgroundLeagueFixture(
   fixture: BackgroundLeagueFixture,
   notifyStandings: boolean
 ): void {
-  let seed = 2166136261;
-  for (const char of fixture.id) {
-    seed = Math.imul(seed ^ char.charCodeAt(0), 16777619) >>> 0;
-  }
+  const simulated = simulateSkippedMatch(
+    {
+      id: fixture.id,
+      date: fixture.date,
+      time: "15:00",
+      comp: "league",
+      compName: "League",
+      round: "",
+      homeTeam: fixture.homeTeam,
+      awayTeam: fixture.awayTeam,
+      isHome: true,
+      opponent: fixture.awayTeam,
+      opponentPos: 0,
+      venue: "",
+      status: "upcoming",
+      restDays: 7,
+      daysFromNow: 0,
+      badges: [],
+      weather: "clear",
+    },
+    {
+      saveSeed: fixture.id,
+      myTeamId: fixture.homeTeam,
+      oppTeamId: fixture.awayTeam,
+    }
+  );
   recordFixtureResult(
     fixture.id,
-    seed % 4,
-    (seed >>> 8) % 4,
+    simulated.homeScore,
+    simulated.awayScore,
     true,
     undefined,
     {
       comp: "league",
       homeClub: fixture.homeTeam,
       awayClub: fixture.awayTeam,
+      aiSubstitutions: {
+        home: simulated.substitutions.my,
+        away: simulated.substitutions.opponent,
+      },
       notify: notifyStandings,
     }
   );
@@ -1532,6 +1559,7 @@ const STORAGE_KEY = "matchday_played_results";
 export interface RecordedFixtureResult {
   score: string;
   result: "W" | "D" | "L";
+  aiSubstitutions?: { home: number; away: number };
   comp?: FixtureComp;
   continentalCompetition?: EuropeanLeaguePhaseCompetition;
   europeanPlayoffTieId?: string;
@@ -1831,6 +1859,10 @@ export function simulateEuropeanPlayoffMatchesThroughDate(
             awayClub,
             continentalCompetition: competition,
             europeanPlayoffTieId: tie.id,
+            aiSubstitutions: {
+              home: result.substitutions.my,
+              away: result.substitutions.opponent,
+            },
           }
         );
         simulatedCount += 1;
@@ -1920,6 +1952,10 @@ export function simulateEuropeanKnockoutMatchesThroughDate(
               continentalCompetition: competition,
               europeanKnockoutTieId: tie.id,
               europeanKnockoutRound: round,
+              aiSubstitutions: {
+                home: result.substitutions.my,
+                away: result.substitutions.opponent,
+              },
             }
           );
           simulatedCount += 1;
@@ -1972,6 +2008,10 @@ export function simulateEuropeanKnockoutMatchesThroughDate(
         continentalCompetition: competition,
         europeanKnockoutTieId: "final",
         europeanKnockoutRound: "final",
+        aiSubstitutions: {
+          home: result.substitutions.my,
+          away: result.substitutions.opponent,
+        },
       }
     );
     simulatedCount += 1;
@@ -2347,6 +2387,7 @@ export function recordFixtureResult(
     europeanPlayoffTieId?: string;
     europeanKnockoutTieId?: string;
     europeanKnockoutRound?: EuropeanKnockoutDrawRound | "final";
+    aiSubstitutions?: { home: number; away: number };
     notify?: boolean;
   }
 ): void {
@@ -2500,6 +2541,7 @@ export function recordFixtureResult(
   playedResults.set(fixtureId, {
     score,
     result,
+    aiSubstitutions: meta?.aiSubstitutions,
     comp: meta?.comp,
     continentalCompetition: meta?.continentalCompetition,
     europeanPlayoffTieId: meta?.europeanPlayoffTieId,
@@ -2735,23 +2777,29 @@ export async function syncEuropeanMatchesThroughDate(
 }
 
 function simulatePlayoffFixture(fixture: FixtureItem): void {
-  const seed = Array.from(fixture.id).reduce(
-    (value, char) => (Math.imul(value ^ char.charCodeAt(0), 16777619) >>> 0),
-    2166136261
+  const simulated = simulateSkippedMatch(
+    { ...fixture, isHome: true, opponent: fixture.awayTeam },
+    {
+      saveSeed: fixture.id,
+      myTeamId: fixture.homeTeam,
+      oppTeamId: fixture.awayTeam,
+      requiresWinner: true,
+    }
   );
-  const homeScore = seed % 4;
-  let awayScore = (seed >>> 8) % 4;
-  if (homeScore === awayScore) awayScore = (awayScore + 1) % 4;
   recordFixtureResult(
     fixture.id,
-    homeScore,
-    awayScore,
+    simulated.homeScore,
+    simulated.awayScore,
     true,
-    undefined,
+    simulated.penalties,
     {
       comp: "playoff",
       homeClub: fixture.homeTeam,
       awayClub: fixture.awayTeam,
+      aiSubstitutions: {
+        home: simulated.substitutions.my,
+        away: simulated.substitutions.opponent,
+      },
     }
   );
 }
@@ -3009,12 +3057,40 @@ export function simulateOtherMatchesForDate(
   let simulatedAny = false;
   for (const m of others) {
     if (playedResults.has(m.id)) continue;
-    const homeGoals = Math.floor(Math.random() * 4);
-    const awayGoals = Math.floor(Math.random() * 3);
-    recordFixtureResult(m.id, homeGoals, awayGoals, true, undefined, {
+    const simulated = simulateSkippedMatch(
+      {
+        id: m.id,
+        date: m.date,
+        time: m.time,
+        comp: "league",
+        compName: "League",
+        round: "",
+        homeTeam: m.home,
+        awayTeam: m.away,
+        isHome: true,
+        opponent: m.away,
+        opponentPos: 0,
+        venue: "",
+        status: "upcoming",
+        restDays: 7,
+        daysFromNow: 0,
+        badges: [],
+        weather: "clear",
+      },
+      {
+        saveSeed: m.id,
+        myTeamId: m.home,
+        oppTeamId: m.away,
+      }
+    );
+    recordFixtureResult(m.id, simulated.homeScore, simulated.awayScore, true, undefined, {
       comp: "league",
       homeClub: m.home,
       awayClub: m.away,
+      aiSubstitutions: {
+        home: simulated.substitutions.my,
+        away: simulated.substitutions.opponent,
+      },
       notify: false,
     });
     simulatedAny = true;

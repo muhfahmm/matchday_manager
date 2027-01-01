@@ -88,6 +88,14 @@ function positionsOf(p: PlayerRow): string[] {
   ].filter((x): x is string => Boolean(x));
 }
 
+export function isPlayerCompatibleWithSlot(
+  player: PlayerRow,
+  slot: FormationSlot
+): boolean {
+  const family = SLOT_FAMILY[slot.slot] ?? [slot.slot];
+  return positionsOf(player).some((position) => family.includes(position));
+}
+
 export function shirtOf(p: PlayerRow, fallbackIdx: number): string {
   const raw = p.id.split("-")[1];
   return raw ?? String(fallbackIdx + 1);

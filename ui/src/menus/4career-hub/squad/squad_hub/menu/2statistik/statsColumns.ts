@@ -10,7 +10,12 @@ export interface StatColumnDef {
 
 const COLUMNS_BY_CATEGORY: Record<StatsCategory, StatColumnDef[]> = {
   performance: [
-    { key: "apps", labelKey: "colApp", fallback: "Apps", defaultVal: "0" },
+    {
+      key: "apps",
+      labelKey: "colApp",
+      fallback: "Apps (Start/Sub)",
+      defaultVal: "0 (0)",
+    },
     { key: "mins", labelKey: "colMinutes", fallback: "Minutes", defaultVal: "0" },
     { key: "goals", labelKey: "colGoals", fallback: "Goals", defaultVal: "0" },
     { key: "assists", labelKey: "colAssists", fallback: "Assists", defaultVal: "0" },

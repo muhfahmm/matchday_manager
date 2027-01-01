@@ -6,11 +6,14 @@ import {
 } from "./matchEngine";
 import { DEFAULT_TEAM_INSTRUCTIONS, type TeamInstructions } from "./team_instructions";
 import { useTeamInstructions } from "./team_instructions/instructionStore";
+import { applyAiSubstitutionAtStoppage } from "../rotation_squad/liveAiSubstitution";
+import type { TeamLineup } from "../matchLineup";
 
 const SECONDS_PER_MINUTE = 60;
 
 interface UseMatchSimulationOptions {
   lineups: [LineupSlotInput[], LineupSlotInput[]];
+  aiLineups: [TeamLineup, TeamLineup];
   userTeamIndex: TeamIndex;
   mentality: Mentality;
   shout: Shout;
@@ -18,8 +21,8 @@ interface UseMatchSimulationOptions {
   config?: CompetitionConfig;
 }
 
-export function useMatchSimulation({ lineups, userTeamIndex, mentality, shout, running, config }: UseMatchSimulationOptions) {
-  // Susunan hanya dibaca saat kickoff; pergantian pemain memerlukan aksi terpisah
+export function useMatchSimulation({ lineups, aiLineups, userTeamIndex, mentality, shout, running, config }: UseMatchSimulationOptions) {
+  // The starting XI is fixed at kickoff; AI substitutions update the simulation state.
   const [state, setState] = useState(() => createMatchState(lineups, userTeamIndex, Date.now(), config));
   const userInstructions = useTeamInstructions();
   const isFinished = state.rules.phase === "FullTime";
@@ -31,10 +34,14 @@ export function useMatchSimulation({ lineups, userTeamIndex, mentality, shout, r
         userTeamIndex === 0
           ? [userInstructions, DEFAULT_TEAM_INSTRUCTIONS]
           : [DEFAULT_TEAM_INSTRUCTIONS, userInstructions];
-      setState((current) => stepMatchSimulation(current, SIM_STEP_SECONDS, mentality, shout, instructions));
+      setState((current) => {
+        let next = stepMatchSimulation(current, SIM_STEP_SECONDS, mentality, shout, instructions);
+        next = applyAiSubstitutionAtStoppage(next, 0, aiLineups[0]);
+        return applyAiSubstitutionAtStoppage(next, 1, aiLineups[1]);
+      });
     }, SIM_STEP_SECONDS * 1000);
     return () => window.clearInterval(id);
-  }, [running, isFinished, mentality, shout, userTeamIndex, userInstructions]);
+  }, [running, isFinished, mentality, shout, userTeamIndex, userInstructions, aiLineups]);
 
   const restart = () => setState(createMatchState(lineups, userTeamIndex, Date.now(), config));
   const clockSeconds = Math.round(matchMinute(state.rules) * SECONDS_PER_MINUTE);

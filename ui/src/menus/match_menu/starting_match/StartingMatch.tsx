@@ -162,9 +162,14 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
       depth: e.slot.d,
       lateral: e.slot.y,
     }));
+  const aiLineups = useMemo(
+    () => [home.lineup, away.lineup] as [TeamLineup, TeamLineup],
+    [home.lineup, away.lineup]
+  );
   const { state, restart, isFinished: finished, clockSeconds: seconds } =
     useMatchSimulation({
       lineups: [toSlots(home), toSlots(away)],
+      aiLineups,
       userTeamIndex: away.name.toLowerCase() === userClubName.toLowerCase() ? 1 : 0,
       mentality: mentality as Mentality,
       shout: shout as Shout,
@@ -186,14 +191,79 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
   const liveStamina = useMemo(() => computeLivePlayerStamina(state), [ratingSecond]);
   const userSideIndex = away.name.toLowerCase() === userClubName.toLowerCase() ? 1 : 0;
   const userTeamIndex: 0 | 1 = userSideIndex === 1 ? 1 : 0;
+  const displaySides = useMemo(
+    () =>
+      teams.map((side, sideIndex) => {
+        const allPlayers = [
+          ...side.lineup.starters.map((entry) => entry.player),
+          ...side.lineup.substitutes.map((entry) => entry.player),
+        ];
+        const playerById = new Map(allPlayers.map((player) => [player.id, player]));
+        const activePlayers = state.players.filter(
+          (player) => player.teamIndex === sideIndex
+        );
+        const activeIds = new Set(
+          activePlayers.map((player) =>
+            player.id.startsWith(`${sideIndex}-`)
+              ? player.id.slice(2)
+              : player.id
+          )
+        );
+        const substitutedOut = new Set(
+          state.rules.substitutedOut.map((playerId) =>
+            playerId.startsWith(`${sideIndex}-`)
+              ? playerId.slice(2)
+              : playerId
+          )
+        );
+        const starters = side.lineup.starters.flatMap((entry) => {
+          const depthX = 5 + entry.slot.d * 0.45;
+          const expectedX = sideIndex === 0 ? depthX : 105 - depthX;
+          const lateral =
+            sideIndex === 0 ? entry.slot.y : 100 - entry.slot.y;
+          const expectedY = (lateral / 100) * 68;
+          const active = activePlayers.find(
+            (player) =>
+              Math.abs(player.basePos.x - expectedX) < 0.001 &&
+              Math.abs(player.basePos.y - expectedY) < 0.001
+          );
+          if (!active) return [];
+          const currentId = active.id.startsWith(`${sideIndex}-`)
+            ? active.id.slice(2)
+            : active.id;
+          const currentPlayer = playerById.get(currentId);
+          if (!currentPlayer) return [];
+          const shirt =
+            side.lineup.substitutes.find(
+              (substitute) => substitute.player.id === currentId
+            )?.shirt ?? entry.shirt;
+          return [{ ...entry, player: currentPlayer, shirt }];
+        });
+        const substitutes = side.lineup.substitutes.filter(
+          ({ player }) =>
+            !activeIds.has(player.id) && !substitutedOut.has(player.id)
+        );
+        return {
+          ...side,
+          lineup: { ...side.lineup, starters, substitutes },
+        };
+      }),
+    [teams, state.players, state.rules.substitutedOut]
+  ) as [MatchSide, MatchSide];
   const completedMatchResult = (): CompletedMatchResult => ({
     homeScore: state.homeScore,
     awayScore: state.awayScore,
     playerStats: buildPlayerMatchLines(
-      teams[userTeamIndex].lineup.starters.map((entry) => entry.player),
+      [
+        ...teams[userTeamIndex].lineup.starters.map((entry) => entry.player),
+        ...teams[userTeamIndex].lineup.substitutes.map((entry) => entry.player),
+      ],
       userTeamIndex,
       ratingTallies(state.memoryKey),
-      computeLivePlayerRatings(state)
+      computeLivePlayerRatings(state),
+      new Set(
+        teams[userTeamIndex].lineup.starters.map((entry) => entry.player.id)
+      )
     ),
   });
 
@@ -202,16 +272,22 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
     if (!finished || familiarityUpdatedRef.current) return;
     familiarityUpdatedRef.current = true;
     const userSide = teams[userSideIndex];
-    const minutesPlayed = Math.max(1, Math.round(seconds / 60));
-    for (const e of userSide.lineup.starters) {
-      const rating = liveRatings.get(`${userSideIndex}-${e.player.id}`) ?? 6.5;
+    const participants = [
+      ...userSide.lineup.starters.map((entry) => entry.player),
+      ...userSide.lineup.substitutes.map((entry) => entry.player),
+    ];
+    const tallies = ratingTallies(state.memoryKey);
+    for (const player of participants) {
+      const tally = tallies.get(`${userSideIndex}-${player.id}`);
+      if (!tally || tally.seconds <= 0) continue;
+      const rating = liveRatings.get(`${userSideIndex}-${player.id}`) ?? 6.5;
       updateMatchFamiliarity({
-        playerId: String(e.player.id),
-        minutesPlayed,
+        playerId: String(player.id),
+        minutesPlayed: Math.max(1, Math.round(tally.seconds)),
         matchRating: rating,
       });
     }
-  }, [finished, away.name, userClubName, teams, seconds, liveRatings]);
+  }, [finished, away.name, userClubName, teams, liveRatings, state.memoryKey]);
 
   if (showInstructions) {
     return (
@@ -341,7 +417,7 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
 
       {/* Isi */}
       <div className="grid min-h-0 flex-1 grid-cols-[220px_1fr_220px] gap-4">
-        <MiniFormation side={home} sideIndex={0} color={HOME_COLOR} liveRatings={liveRatings} liveStamina={liveStamina} />
+        <MiniFormation side={displaySides[0]} sideIndex={0} color={HOME_COLOR} liveRatings={liveRatings} liveStamina={liveStamina} />
 
         <div className="flex min-h-0 items-center justify-center rounded-menu border border-hairline bg-surface p-3">
           <svg
@@ -440,7 +516,7 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
           </svg>
         </div>
 
-        <MiniFormation side={away} sideIndex={1} color={AWAY_COLOR} liveRatings={liveRatings} liveStamina={liveStamina} />
+        <MiniFormation side={displaySides[1]} sideIndex={1} color={AWAY_COLOR} liveRatings={liveRatings} liveStamina={liveStamina} />
       </div>
     </div>
   );

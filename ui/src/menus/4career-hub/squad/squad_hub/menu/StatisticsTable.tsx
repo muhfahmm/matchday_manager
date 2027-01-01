@@ -3,6 +3,7 @@ import { useTranslation } from "../../../../../i18n/useTranslation";
 import type { PlayerRow } from "../../../home/HomeTab";
 import {
   aggregatePlayerStats,
+  formatAppearanceBreakdown,
   parsePlayerMatchRecords,
   PLAYER_STATS_UPDATED_EVENT,
   type AggregatedPlayerStats,
@@ -96,6 +97,7 @@ function formatColumnValue(
   form: string
 ): string {
   if (column.key === "form") return form;
+  if (column.key === "apps") return formatAppearanceBreakdown(stat);
   if (column.key === "cards") {
     return `${stat.yellowCards} / ${stat.redCards}`;
   }
