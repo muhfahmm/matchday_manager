@@ -13,6 +13,16 @@ import { ShirtNumberModal } from "./menu/1oriview_menu/ShirtNumberModal";
 import { SquadRoleModal } from "./menu/1oriview_menu/SquadRoleModal";
 import { PlayerInteractionModal } from "./menu/1oriview_menu/PlayerInteractionModal";
 import {
+  InjuriesSuspensionsMenu,
+  type ActiveSquadInjury,
+} from "./menu/InjuriesSuspensionsMenu";
+import {
+  getPlayerAvailableStamina,
+  getPlayerInjuryState,
+  usePlayerInjuries,
+} from "../injuries_logic";
+import { getStaminaRiskBand, usePlayerStamina } from "../stamina_logic";
+import {
   getContractExpiryDate,
   renewPlayerContract,
   setListedPlayer,
@@ -46,8 +56,12 @@ export function SquadTab({
   readOnly = false,
   onProfileViewChange,
 }: SquadTabProps) {
-  const t = useTranslation("career-hub");
+  const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const transferCareerStore = useTransferCareerStore(saveId);
+  const { worldState: injuryWorldState, error: injuryError } =
+    usePlayerInjuries(saveId, currentDate);
+  const { worldState: staminaWorldState, error: staminaError } =
+    usePlayerStamina(saveId, currentDate);
   const [subTab, setSubTab] = useState<SquadSubTab>("overview");
   const [viewMode, setViewMode] = useState<"table" | "cards">("table");
   const [search, setSearch] = useState("");
@@ -56,6 +70,7 @@ export function SquadTab({
     players[0]?.id ?? ""
   );
   const [profilePlayer, setProfilePlayer] = useState<PlayerRow | null>(null);
+  const [showInjuriesMenu, setShowInjuriesMenu] = useState(false);
   const [releasedIds, setReleasedIds] = useState<Record<string, boolean>>({});
   const transferListedIds = Object.fromEntries(
     transferCareerStore.store.lists
@@ -126,11 +141,26 @@ export function SquadTab({
 
   const selectedPlayer =
     players.find((p) => p.id === selectedPlayerId) ?? filteredPlayers[0] ?? null;
+  const activeInjuries: ActiveSquadInjury[] = players.flatMap((player) => {
+    const injury = getPlayerInjuryState(player.id, injuryWorldState)?.activeInjury;
+    return injury ? [{ player, injury }] : [];
+  });
 
   const avgStamina = useMemo(() => {
     if (players.length === 0) return 95;
-    return 95;
-  }, [players]);
+    const staminaValues = players.map((player) => {
+      return getPlayerAvailableStamina(
+        player.id,
+        injuryWorldState,
+        95,
+        staminaWorldState
+      );
+    });
+    return Math.round(
+      staminaValues.reduce((sum, stamina) => sum + stamina, 0) /
+        staminaValues.length
+    );
+  }, [injuryWorldState, players, staminaWorldState]);
 
   const totalMarketValue = useMemo(() => {
     return players.reduce(
@@ -281,6 +311,16 @@ export function SquadTab({
           {transferCareerStore.error}
         </p>
       )}
+      {injuryError && (
+        <p role="alert" className="rounded-menu border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-200">
+          {t.injuryLoadError ?? "Injury data could not be loaded."} {injuryError}
+        </p>
+      )}
+      {staminaError && (
+        <p role="alert" className="rounded-menu border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-200">
+          {t.staminaLoadError ?? "Player stamina data could not be loaded."} {staminaError}
+        </p>
+      )}
       {/* Squad Health Strip (5 KPI) */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <div className="rounded-menu border border-hairline bg-surface p-3.5">
@@ -295,9 +335,18 @@ export function SquadTab({
           <span className="block text-[10px] text-ink-muted">
             {t.kpiInjured ?? "Injured / Suspended"}
           </span>
-          <span className="tabular text-lg font-extrabold text-amber-300">
-            0 / 0
-          </span>
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <span className="tabular text-lg font-extrabold text-amber-300">
+              {activeInjuries.length} / 0
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowInjuriesMenu(true)}
+              className="rounded-menu border border-hairline bg-elevated px-2 py-1 text-[10px] font-semibold text-ink hover:border-accent"
+            >
+              {t.injuryOpenMenu ?? "View"}
+            </button>
+          </div>
         </div>
         <div className="rounded-menu border border-hairline bg-surface p-3.5">
           <span className="block text-[10px] text-ink-muted">
@@ -394,6 +443,8 @@ export function SquadTab({
             shirtNumbers={shirtNumbers}
             squadRoles={squadRoles}
             u21Ids={u21Ids}
+            injuryWorldState={injuryWorldState}
+            staminaWorldState={staminaWorldState}
             onSelect={setSelectedPlayerId}
             onContextMenu={(e, p) => {
               if (readOnly) return;
@@ -410,6 +461,21 @@ export function SquadTab({
         {subTab === "overview" && viewMode === "cards" && (
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {filteredPlayers.map((p) => (
+              (() => {
+                const injury = getPlayerInjuryState(
+                  p.id,
+                  injuryWorldState
+                )?.activeInjury;
+                const stamina = getPlayerAvailableStamina(
+                  p.id,
+                  injuryWorldState,
+                  95,
+                  staminaWorldState
+                );
+                const riskBand = getStaminaRiskBand(stamina);
+                const riskLabel =
+                  t[`staminaRisk_${riskBand}`] ?? riskBand.replace("_", " ");
+                return (
               <button
                 key={p.id}
                 type="button"
@@ -420,17 +486,52 @@ export function SquadTab({
                   }`}
               >
                 <div className="min-w-0">
-                  <span className="block truncate font-semibold text-ink">
-                    {p.name}
+                  <span className="flex items-center gap-2 truncate font-semibold text-ink">
+                    <span className="truncate">{p.name}</span>
+                    {injury && (
+                      <span
+                        role="img"
+                        aria-label={t.injuryUnavailableThrough ?? "Unavailable through injury"}
+                        title={`${t.injuryUnavailableThrough ?? "Unavailable through injury"} · ${injury.daysRemaining} ${t.daysShort ?? "days"}`}
+                        className="flex size-5 shrink-0 items-center justify-center rounded-full border border-red-500/50 bg-red-500/15 text-red-300"
+                      >
+                        <svg viewBox="0 0 16 16" aria-hidden="true" className="h-3 w-3">
+                          <path d="M6 2h4v4h4v4h-4v4H6v-4H2V6h4V2Z" fill="currentColor" />
+                        </svg>
+                      </span>
+                    )}
                   </span>
                   <span className="text-[11px] text-ink-muted">
                     {p.position} · {p.nationality_iso} · {p.age}y
                   </span>
                 </div>
-                <span className="tabular ml-2 font-extrabold text-accent-bright">
-                  {p.ovr}
+                <span className="ml-2 flex items-center gap-2">
+                  <span
+                    title={`${t.colStamina ?? "Stamina"} · ${riskLabel}`}
+                    className={`tabular text-sm font-extrabold ${
+                      stamina < 40 ? "text-red-300" : stamina < 80 ? "text-amber-300" : "text-emerald-300"
+                    }`}
+                  >
+                    {stamina}%
+                  </span>
+                  <span
+                    className={`rounded px-1 py-0.5 text-[9px] font-bold ${
+                      riskBand === "critical" || riskBand === "high_risk"
+                        ? "bg-red-500/15 text-red-300"
+                        : riskBand === "caution"
+                          ? "bg-amber-500/15 text-amber-300"
+                          : "bg-emerald-500/15 text-emerald-300"
+                    }`}
+                  >
+                    {riskLabel}
+                  </span>
+                  <span className="tabular font-extrabold text-accent-bright">
+                    {p.ovr}
+                  </span>
                 </span>
               </button>
+                );
+              })()
             ))}
           </div>
         )}
@@ -599,6 +700,13 @@ export function SquadTab({
             setInteractionModalPlayer(null);
             setTimeout(() => setToastMessage(null), 3000);
           }}
+        />
+      )}
+
+      {showInjuriesMenu && (
+        <InjuriesSuspensionsMenu
+          injuries={activeInjuries}
+          onClose={() => setShowInjuriesMenu(false)}
         />
       )}
 

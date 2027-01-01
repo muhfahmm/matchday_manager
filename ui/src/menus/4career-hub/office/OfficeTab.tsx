@@ -67,9 +67,11 @@ interface OfficeTabProps {
   europeanTeamRosterError: string | null;
   seasonFixtures: FixtureItem[];
   players: PlayerRow[];
+  worldPlayers: (PlayerRow & { club_id?: string })[];
   playersLoading: boolean;
   playersError: string | null;
   playerStatsSaveError: string | null;
+  highFatiguePlayerCount: number;
   isSecondSeason: boolean;
   seasonYear: number;
   currentDate?: string;
@@ -131,9 +133,11 @@ export function OfficeTab({
   europeanTeamRosterError,
   seasonFixtures,
   players,
+  worldPlayers,
   playersLoading,
   playersError,
   playerStatsSaveError,
+  highFatiguePlayerCount,
   isSecondSeason,
   seasonYear,
   currentDate,
@@ -227,6 +231,7 @@ export function OfficeTab({
           <ObjectivesView
             hasTeam={Boolean(team)}
             overview={objectivesOverview}
+            highFatiguePlayerCount={highFatiguePlayerCount}
           />
         )}
         {section === "standings" && (
@@ -371,6 +376,8 @@ export function OfficeTab({
             key={cupScheduleTarget?.matchId ?? "calendar"}
             saveId={saveId}
             players={players}
+            worldPlayers={worldPlayers}
+            allLeagueTeams={allLeagueTeams}
             team={team}
             leagueTeams={leagueTeams}
             backgroundLeagueRosters={backgroundLeagueRosters}

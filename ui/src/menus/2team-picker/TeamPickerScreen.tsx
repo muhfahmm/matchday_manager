@@ -131,6 +131,7 @@ declare global {
         clubId: string,
         careerStartDate?: string
       ) => Promise<unknown[]>;
+      getAllPlayers: () => Promise<unknown[]>;
       searchPlayers: (filters: {
         query: string;
         clubId?: string;

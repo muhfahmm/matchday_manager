@@ -9,6 +9,13 @@ import type { TeamOption } from "../../../2team-picker/TeamPickerScreen";
 import type { PlayerRow } from "../../home/HomeTab";
 import { ContractSourceBadge } from "../ContractSourceBadge";
 import {
+  getPlayerAvailableStamina,
+  getPlayerInjuryState,
+} from "../../squad/injuries_logic";
+import type { InjuryWorldState } from "../../squad/injuries_logic/types";
+import { getStaminaRiskBand } from "../../squad/stamina_logic";
+import type { StaminaWorldState } from "../../squad/stamina_logic/types";
+import {
   formatContractRemainingDuration,
   getContractRemainingDuration,
 } from "../transferPlayerUtils";
@@ -24,6 +31,8 @@ interface ContractsClausesViewProps {
   players: PlayerRow[];
   currentDate: string;
   negotiations: TransferNegotiation[];
+  injuryWorldState?: InjuryWorldState | null;
+  staminaWorldState?: StaminaWorldState | null;
   contractOverrides: Record<string, ContractRecord>;
   onSaveTerms: (negotiationId: string, terms: ContractTerms) => boolean;
   onComplete: (negotiationId: string) => boolean;
@@ -267,10 +276,12 @@ function ContractNegotiationCard({
   negotiation,
   onSaveTerms,
   onComplete,
+  injuryStatus,
 }: {
   negotiation: TransferNegotiation;
   onSaveTerms: ContractsClausesViewProps["onSaveTerms"];
   onComplete: ContractsClausesViewProps["onComplete"];
+  injuryStatus?: string;
 }) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const [terms, setTerms] = useState<ContractTerms>(negotiation.terms);
@@ -301,6 +312,11 @@ function ContractNegotiationCard({
           {t.transferContractPending ?? "Contract pending"}
         </span>
       </div>
+      {injuryStatus && (
+        <p className="mb-3 text-xs font-semibold text-amber-200">
+          {(t.medicalStatus ?? "Medical status")}: {injuryStatus}
+        </p>
+      )}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
           {t.transferWeeklyWage ?? "Weekly wage (€)"}
@@ -414,6 +430,8 @@ export function ContractsClausesView({
   players,
   currentDate,
   negotiations,
+  injuryWorldState,
+  staminaWorldState,
   contractOverrides,
   onSaveTerms,
   onComplete,
@@ -480,6 +498,31 @@ export function ContractsClausesView({
               <li key={negotiation.id}>
                 <ContractNegotiationCard
                   negotiation={negotiation}
+                  injuryStatus={(() => {
+                    const injury = getPlayerInjuryState(
+                      negotiation.player.id,
+                      injuryWorldState
+                    )?.activeInjury;
+                    const injuryLabel = injury
+                      ? `${t.injuryUnavailable ?? "Unavailable"} · ${
+                          t[`injuryType_${injury.injuryType}`] ??
+                          injury.injuryType.replace(/_/g, " ")
+                        } · ${(t.injuryDaysRemaining ?? "{days} days remaining").replace(
+                          "{days}",
+                          String(injury.daysRemaining)
+                        )}`
+                      : t.injuryAvailable ?? "Available";
+                    const stamina = getPlayerAvailableStamina(
+                      negotiation.player.id,
+                      injuryWorldState,
+                      95,
+                      staminaWorldState
+                    );
+                    const riskBand = getStaminaRiskBand(stamina);
+                    const riskLabel =
+                      t[`staminaRisk_${riskBand}`] ?? riskBand.replace("_", " ");
+                    return `${injuryLabel} · ${t.colStamina ?? "Stamina"} ${stamina}% (${riskLabel})`;
+                  })()}
                   onSaveTerms={onSaveTerms}
                   onComplete={onComplete}
                 />

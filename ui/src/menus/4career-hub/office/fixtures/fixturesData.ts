@@ -10,6 +10,7 @@ import {
 import { createBatchedPersister } from "./batchedPersister";
 import { measureSync } from "./perfMetrics";
 import { simulateSkippedMatch } from "./skipMatchSim";
+import type { MatchSimulationHealthContext } from "./skipMatchSim";
 import { PROMOTION_RELEGATION_RULES } from "../../../../competitionLogic/england/promotionRelegationRules";
 import {
   EFL_CUP_RULES,
@@ -666,7 +667,8 @@ function isActiveBackgroundLeague(
 
 function simulateBackgroundLeagueFixture(
   fixture: BackgroundLeagueFixture,
-  notifyStandings: boolean
+  notifyStandings: boolean,
+  healthContext?: MatchSimulationHealthContext
 ): void {
   const simulated = simulateSkippedMatch(
     {
@@ -692,6 +694,7 @@ function simulateBackgroundLeagueFixture(
       saveSeed: fixture.id,
       myTeamId: fixture.homeTeam,
       oppTeamId: fixture.awayTeam,
+      healthContext,
     }
   );
   recordFixtureResult(
@@ -718,7 +721,8 @@ export function simulateBackgroundLeagueMatchesForDate(
   seasonYear: number,
   divisions: BackgroundLeagueRoster[],
   excludedLeague: string,
-  excludedCountry?: string
+  excludedCountry?: string,
+  healthContext?: MatchSimulationHealthContext
 ): void {
   let simulatedAny = false;
   for (const division of divisions) {
@@ -732,7 +736,7 @@ export function simulateBackgroundLeagueMatchesForDate(
       seasonYear
     )) {
       if (fixture.date !== date || playedResults.has(fixture.id)) continue;
-      simulateBackgroundLeagueFixture(fixture, false);
+      simulateBackgroundLeagueFixture(fixture, false, healthContext);
       simulatedAny = true;
     }
   }
@@ -1726,7 +1730,8 @@ function simulateEuropeanFixture(
   homeClub: string,
   awayClub: string,
   teamRoster: CupDrawTeamRosterEntry[],
-  requiresWinner = false
+  requiresWinner = false,
+  healthContext?: MatchSimulationHealthContext
 ): ReturnType<typeof simulateSkippedMatch> {
   return simulateSkippedMatch(
     {
@@ -1753,6 +1758,7 @@ function simulateEuropeanFixture(
       myRating: getEuropeanClubRating(homeClub, teamRoster),
       oppRating: getEuropeanClubRating(awayClub, teamRoster),
       requiresWinner,
+      healthContext,
     }
   );
 }
@@ -1802,7 +1808,8 @@ export function simulateEuropeanPlayoffMatchesThroughDate(
   currentDate: string,
   userClubName: string,
   europeanTeams: CupDrawTeamRosterEntry[] = [],
-  includeUserClubMatches = false
+  includeUserClubMatches = false,
+  healthContext?: MatchSimulationHealthContext
 ): number {
   const seasonYear = getSeasonStartYear(currentDate);
   const competitions: EuropeanLeaguePhaseCompetition[] = [
@@ -1845,7 +1852,9 @@ export function simulateEuropeanPlayoffMatchesThroughDate(
           date,
           homeClub,
           awayClub,
-          europeanTeams
+          europeanTeams,
+          false,
+          healthContext
         );
         recordFixtureResult(
           fixtureId,
@@ -1877,7 +1886,8 @@ export function simulateEuropeanKnockoutMatchesThroughDate(
   currentDate: string,
   userClubName: string,
   europeanTeams: CupDrawTeamRosterEntry[] = [],
-  includeUserClubMatches = false
+  includeUserClubMatches = false,
+  healthContext?: MatchSimulationHealthContext
 ): number {
   const seasonYear = getSeasonStartYear(currentDate);
   const competitions: EuropeanLeaguePhaseCompetition[] = [
@@ -1937,7 +1947,9 @@ export function simulateEuropeanKnockoutMatchesThroughDate(
             date,
             homeClub,
             awayClub,
-            europeanTeams
+            europeanTeams,
+            false,
+            healthContext
           );
           recordFixtureResult(
             fixtureId,
@@ -1993,7 +2005,8 @@ export function simulateEuropeanKnockoutMatchesThroughDate(
       homeClub,
       awayClub,
       europeanTeams,
-      true
+      true,
+      healthContext
     );
     recordFixtureResult(
       finalFixtureId,
@@ -2082,7 +2095,8 @@ function advanceUnfollowedEuropeanCompetitionsThroughDate(
   userClubName: string,
   europeanTeams: CupDrawTeamRosterEntry[],
   userFixtures: FixtureItem[],
-  includeUserCompetitions: boolean
+  includeUserCompetitions: boolean,
+  healthContext?: MatchSimulationHealthContext
 ): boolean {
   const seasonYear = getSeasonStartYear(currentDate);
   const competitions: EuropeanLeaguePhaseCompetition[] = [
@@ -2147,7 +2161,8 @@ function advanceUnfollowedEuropeanCompetitionsThroughDate(
       currentDate,
       userClubName,
       europeanTeams,
-      includeUserCompetitions
+      includeUserCompetitions,
+      healthContext
     ) > 0 || updatedAny;
 
   for (const competition of competitions) {
@@ -2200,7 +2215,8 @@ function advanceUnfollowedEuropeanCompetitionsThroughDate(
       currentDate,
       userClubName,
       europeanTeams,
-      includeUserCompetitions
+      includeUserCompetitions,
+      healthContext
     ) > 0 || updatedAny;
 
   for (const [round, previousRound] of [
@@ -2245,7 +2261,8 @@ function advanceUnfollowedEuropeanCompetitionsThroughDate(
         currentDate,
         userClubName,
         europeanTeams,
-        includeUserCompetitions
+        includeUserCompetitions,
+        healthContext
       ) > 0 || updatedAny;
   }
 
@@ -2614,7 +2631,8 @@ export async function syncEuropeanMatchesThroughDate(
   europeanTeams: CupDrawTeamRosterEntry[],
   userFixtures: FixtureItem[],
   includeCurrentDate = false,
-  includeUserCompetitions = false
+  includeUserCompetitions = false,
+  healthContext?: MatchSimulationHealthContext
 ): Promise<boolean> {
   let updatedAny = false;
   const seasonYear = getSeasonStartYear(currentDate);
@@ -2724,6 +2742,22 @@ export async function syncEuropeanMatchesThroughDate(
             homeRating,
             awayRating
           );
+        if (
+          healthContext &&
+          !healthContext.staminaWorldState.processedTickKeys.includes(
+            `match:${fixtureId}`
+          )
+        ) {
+          simulateEuropeanFixture(
+            fixtureId,
+            fixtureDate,
+            match.home,
+            match.away,
+            europeanTeams,
+            false,
+            healthContext
+          );
+        }
         const statsUpdated = recordContinentalMatchToStandings(
           competition,
           match.home,
@@ -2770,13 +2804,17 @@ export async function syncEuropeanMatchesThroughDate(
       userClubName,
       europeanTeams,
       userFixtures,
-      includeUserCompetitions
+      includeUserCompetitions,
+      healthContext
     ) || updatedAny;
   if (updatedAny) notifyLeagueStandingsUpdated();
   return updatedAny;
 }
 
-function simulatePlayoffFixture(fixture: FixtureItem): void {
+function simulatePlayoffFixture(
+  fixture: FixtureItem,
+  healthContext?: MatchSimulationHealthContext
+): void {
   const simulated = simulateSkippedMatch(
     { ...fixture, isHome: true, opponent: fixture.awayTeam },
     {
@@ -2784,6 +2822,7 @@ function simulatePlayoffFixture(fixture: FixtureItem): void {
       myTeamId: fixture.homeTeam,
       oppTeamId: fixture.awayTeam,
       requiresWinner: true,
+      healthContext,
     }
   );
   recordFixtureResult(
@@ -2808,7 +2847,8 @@ export function simulateOtherPlayoffMatchesForDate(
   date: string,
   leagueName: string,
   teams: string[],
-  userClubName: string
+  userClubName: string,
+  healthContext?: MatchSimulationHealthContext
 ): void {
   const [year, month] = date.split("-").map(Number);
   const fixtures = getLeaguePlayoffFixtures(
@@ -2827,7 +2867,7 @@ export function simulateOtherPlayoffMatchesForDate(
     ) {
       continue;
     }
-    simulatePlayoffFixture(fixture);
+    simulatePlayoffFixture(fixture, healthContext);
   }
 }
 
@@ -2836,7 +2876,8 @@ export function simulateBackgroundLeaguePlayoffMatchesForDate(
   seasonYear: number,
   rosters: BackgroundLeagueRoster[],
   activeLeagueName: string,
-  activeLeagueCountry?: string
+  activeLeagueCountry?: string,
+  healthContext?: MatchSimulationHealthContext
 ): void {
   for (const roster of rosters) {
     if (
@@ -2852,7 +2893,7 @@ export function simulateBackgroundLeaguePlayoffMatchesForDate(
     );
     for (const fixture of fixtures) {
       if (fixture.date === date && fixture.status !== "played") {
-        simulatePlayoffFixture(fixture);
+        simulatePlayoffFixture(fixture, healthContext);
       }
     }
   }
@@ -2864,7 +2905,8 @@ export function simulateLeaguePlayoffsThroughDate(
   rosters: BackgroundLeagueRoster[],
   activeLeagueName: string,
   userClubName: string,
-  activeLeagueCountry?: string
+  activeLeagueCountry?: string,
+  healthContext?: MatchSimulationHealthContext
 ): number {
   let settledCount = 0;
   for (const roster of rosters) {
@@ -2892,7 +2934,7 @@ export function simulateLeaguePlayoffsThroughDate(
       );
       if (overdueFixtures.length === 0) break;
       for (const fixture of overdueFixtures) {
-        simulatePlayoffFixture(fixture);
+        simulatePlayoffFixture(fixture, healthContext);
         settledCount += 1;
       }
     }
@@ -2906,7 +2948,8 @@ export function ensureLeaguePlayoffsCompleteThroughDate(
   rosters: BackgroundLeagueRoster[],
   activeLeagueName: string,
   userClubName: string,
-  activeLeagueCountry?: string
+  activeLeagueCountry?: string,
+  healthContext?: MatchSimulationHealthContext
 ): number {
   let settledCount = 0;
   for (const roster of rosters) {
@@ -2935,7 +2978,7 @@ export function ensureLeaguePlayoffsCompleteThroughDate(
       );
       if (overdue.length === 0) break;
       for (const fixture of overdue) {
-        simulatePlayoffFixture(fixture);
+        simulatePlayoffFixture(fixture, healthContext);
         settledCount += 1;
       }
     }
@@ -3045,7 +3088,8 @@ export function simulateOtherMatchesForDate(
   date: string,
   userClub: string,
   userOpponent: string,
-  teams: string[] = DEFAULT_EPL_TEAMS
+  teams: string[] = DEFAULT_EPL_TEAMS,
+  healthContext?: MatchSimulationHealthContext
 ): void {
   const others = getOtherMatchesForDate(
     date,
@@ -3081,6 +3125,7 @@ export function simulateOtherMatchesForDate(
         saveSeed: m.id,
         myTeamId: m.home,
         oppTeamId: m.away,
+        healthContext,
       }
     );
     recordFixtureResult(m.id, simulated.homeScore, simulated.awayScore, true, undefined, {

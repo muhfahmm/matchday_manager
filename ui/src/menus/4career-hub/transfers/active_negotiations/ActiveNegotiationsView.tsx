@@ -4,6 +4,13 @@ import type {
   NegotiationStatus,
   TransferNegotiation,
 } from "../transferStore";
+import {
+  getPlayerAvailableStamina,
+  getPlayerInjuryState,
+  type InjuryWorldState,
+} from "../../squad/injuries_logic";
+import { getStaminaRiskBand } from "../../squad/stamina_logic";
+import type { StaminaWorldState } from "../../squad/stamina_logic/types";
 
 interface ActiveNegotiationsViewProps {
   negotiations: TransferNegotiation[];
@@ -11,6 +18,8 @@ interface ActiveNegotiationsViewProps {
   onCounter: (id: string, fee: number) => void;
   onClose: (id: string, status: "rejected" | "withdrawn") => void;
   onOpenContracts: () => void;
+  injuryWorldState?: InjuryWorldState | null;
+  staminaWorldState?: StaminaWorldState | null;
 }
 
 type NegotiationGroupId = "purchases" | "incoming" | "contracts";
@@ -34,12 +43,14 @@ function NegotiationCard({
   onCounter,
   onClose,
   onOpenContracts,
+  injuryStatus,
 }: {
   negotiation: TransferNegotiation;
   onProceed: () => void;
   onCounter: (fee: number) => void;
   onClose: (status: "rejected" | "withdrawn") => void;
   onOpenContracts: () => void;
+  injuryStatus?: string;
 }) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const [counterFee, setCounterFee] = useState(String(negotiation.fee));
@@ -71,6 +82,11 @@ function NegotiationCard({
           {t.transferDeadline ?? "Window deadline"}: {negotiation.expiresAt}
         </span>
       </div>
+      {injuryStatus && (
+        <p className="mt-2 text-xs font-semibold text-amber-200">
+          {(t.medicalStatus ?? "Medical status")}: {injuryStatus}
+        </p>
+      )}
       <div className="mt-4 flex flex-wrap items-end gap-2">
         {negotiation.status !== "contract_pending" && (
           <>
@@ -136,6 +152,8 @@ export function ActiveNegotiationsView({
   onCounter,
   onClose,
   onOpenContracts,
+  injuryWorldState,
+  staminaWorldState,
 }: ActiveNegotiationsViewProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const [activeGroup, setActiveGroup] =
@@ -234,6 +252,31 @@ export function ActiveNegotiationsView({
               <li key={negotiation.id}>
                 <NegotiationCard
                   negotiation={negotiation}
+                  injuryStatus={(() => {
+                    const injury = getPlayerInjuryState(
+                      negotiation.player.id,
+                      injuryWorldState
+                    )?.activeInjury;
+                    const injuryLabel = injury
+                      ? `${t.injuryUnavailable ?? "Unavailable"} · ${
+                          t[`injuryType_${injury.injuryType}`] ??
+                          injury.injuryType.replace(/_/g, " ")
+                        } · ${(t.injuryDaysRemaining ?? "{days} days remaining").replace(
+                          "{days}",
+                          String(injury.daysRemaining)
+                        )}`
+                      : t.injuryAvailable ?? "Available";
+                    const stamina = getPlayerAvailableStamina(
+                      negotiation.player.id,
+                      injuryWorldState,
+                      95,
+                      staminaWorldState
+                    );
+                    const riskBand = getStaminaRiskBand(stamina);
+                    const riskLabel =
+                      t[`staminaRisk_${riskBand}`] ?? riskBand.replace("_", " ");
+                    return `${injuryLabel} · ${t.colStamina ?? "Stamina"} ${stamina}% (${riskLabel})`;
+                  })()}
                   onProceed={() => onProceed(negotiation.id)}
                   onCounter={(fee) => onCounter(negotiation.id, fee)}
                   onClose={(status) => onClose(negotiation.id, status)}

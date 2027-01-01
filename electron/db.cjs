@@ -481,6 +481,20 @@ async function getPlayersByClub(clubId, careerStartDate, databasePool = pool) {
   return normalizePlayerMoneyFields(rows);
 }
 
+async function getAllPlayers(databasePool = pool) {
+  const [rows] = await databasePool.query(
+    `SELECT p.id, p.club_id, p.name, p.nationality, p.nationality_iso,
+            p.primary_position AS position, p.primary_position,
+            p.secondary_position, p.tertiary_position, p.age, p.ovr, p.pot, p.wage,
+            p.contract_expires_at, p.contract_source, p.contract_years,
+            COALESCE(p.weekly_wage_eur, p.wage) AS weekly_wage_eur,
+            p.release_clause_eur, p.sell_on_pct, p.appearance_bonus_eur
+     FROM tb_players p
+     ORDER BY p.club_id, p.ovr DESC, p.id`
+  );
+  return normalizePlayerMoneyFields(rows);
+}
+
 const PLAYER_SEARCH_PAGE_SIZE = 500;
 
 async function searchPlayers(filters, databasePool = pool) {
@@ -702,6 +716,7 @@ module.exports = {
   getTeams,
   getContinentalTeams,
   getPlayersByClub,
+  getAllPlayers,
   searchPlayers,
   ensurePlayerContractColumns,
   updateTeamImage,

@@ -1,5 +1,12 @@
 import { useTranslation } from "../../../../../i18n/useTranslation";
 import type { PlayerRow } from "../../../home/HomeTab";
+import {
+  getPlayerAvailableStamina,
+  getPlayerInjuryState,
+} from "../../injuries_logic/injuryEngine";
+import type { InjuryWorldState } from "../../injuries_logic/types";
+import { getStaminaRiskBand } from "../../stamina_logic";
+import type { StaminaWorldState } from "../../stamina_logic/types";
 
 const ISO3_TO_ISO2: Record<string, string> = {
   ENG: "gb-eng", SCO: "gb-sct", WAL: "gb-wls", ESP: "es", FRA: "fr",
@@ -18,6 +25,8 @@ interface OverviewTableProps {
   shirtNumbers?: Record<string, string>;
   squadRoles?: Record<string, string>;
   u21Ids?: Record<string, boolean>;
+  injuryWorldState?: InjuryWorldState | null;
+  staminaWorldState?: StaminaWorldState | null;
   onSelect: (id: string) => void;
   onContextMenu: (e: React.MouseEvent, player: PlayerRow) => void;
 }
@@ -29,6 +38,8 @@ export function OverviewTable({
   shirtNumbers = {},
   squadRoles = {},
   u21Ids = {},
+  injuryWorldState,
+  staminaWorldState,
   onSelect,
   onContextMenu,
 }: OverviewTableProps) {
@@ -57,7 +68,19 @@ export function OverviewTable({
             const shirtNo = shirtNumbers[p.id] ?? p.id.split("-")[1] ?? "—";
             const roleLabel = squadRoles[p.id];
             const isU21 = Boolean(u21Ids[p.id]);
-            const stamina = 95;
+            const injury = getPlayerInjuryState(
+              p.id,
+              injuryWorldState
+            )?.activeInjury;
+            const stamina = getPlayerAvailableStamina(
+              p.id,
+              injuryWorldState,
+              95,
+              staminaWorldState
+            );
+            const riskBand = getStaminaRiskBand(stamina);
+            const riskLabel =
+              t[`staminaRisk_${riskBand}`] ?? riskBand.replace("_", " ");
             const strokeColor =
               stamina >= 80 ? "#22c55e" : stamina >= 41 ? "#eab308" : "#ef4444";
             const r = 8;
@@ -91,7 +114,23 @@ export function OverviewTable({
                 </td>
                 <td className="py-2.5 pr-3 font-semibold text-ink">
                   <div className="flex items-center gap-2">
-                    <span>{p.name}</span>
+                    <span>                    {p.name}</span>
+                    {injury && (
+                      <span
+                        role="img"
+                        aria-label={
+                          t.injuryUnavailableThrough ?? "Unavailable through injury"
+                        }
+                        title={
+                          t.injuryUnavailableThrough ?? "Unavailable through injury"
+                        }
+                        className="flex size-5 items-center justify-center rounded-full border border-red-500/50 bg-red-500/15 text-[11px] font-black text-red-300"
+                      >
+                        <svg viewBox="0 0 16 16" aria-hidden="true" className="h-3 w-3">
+                          <path d="M6 2h4v4h4v4h-4v4H6v-4H2V6h4V2Z" fill="currentColor" />
+                        </svg>
+                      </span>
+                    )}
                     {roleLabel && (
                       <span className="rounded bg-elevated px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted border border-hairline">
                         {roleLabel}
@@ -144,32 +183,49 @@ export function OverviewTable({
                   </span>
                 </td>
                 <td className="py-2.5 text-center">
-                  <svg
-                    viewBox="0 0 22 22"
-                    className="inline-block h-5 w-5 -rotate-90"
-                    aria-label={`${t.colStamina ?? "Stamina"} ${stamina}%`}
-                  >
-                    <title>{stamina}%</title>
-                    <circle
-                      cx="11"
-                      cy="11"
-                      r={r}
-                      fill="none"
-                      stroke="#2b3441"
-                      strokeWidth="2.5"
-                    />
-                    <circle
-                      cx="11"
-                      cy="11"
-                      r={r}
-                      fill="none"
-                      stroke={strokeColor}
-                      strokeWidth="2.5"
-                      strokeDasharray={circ}
-                      strokeDashoffset={dashOffset}
-                      strokeLinecap="round"
-                    />
-                  </svg>
+                  <div className="flex items-center justify-center gap-1.5">
+                    <svg
+                      viewBox="0 0 22 22"
+                      className="inline-block h-5 w-5 -rotate-90"
+                      aria-label={`${t.colStamina ?? "Stamina"} ${stamina}%`}
+                    >
+                      <title>{stamina}%</title>
+                      <circle
+                        cx="11"
+                        cy="11"
+                        r={r}
+                        fill="none"
+                        stroke="#2b3441"
+                        strokeWidth="2.5"
+                      />
+                      <circle
+                        cx="11"
+                        cy="11"
+                        r={r}
+                        fill="none"
+                        stroke={strokeColor}
+                        strokeWidth="2.5"
+                        strokeDasharray={circ}
+                        strokeDashoffset={dashOffset}
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                    <span className="tabular text-[10px] font-semibold text-ink">
+                      {stamina}%
+                    </span>
+                    <span
+                      title={riskLabel}
+                      className={`rounded px-1 py-0.5 text-[9px] font-bold ${
+                        riskBand === "critical" || riskBand === "high_risk"
+                          ? "bg-red-500/15 text-red-300"
+                          : riskBand === "caution"
+                            ? "bg-amber-500/15 text-amber-300"
+                            : "bg-emerald-500/15 text-emerald-300"
+                      }`}
+                    >
+                      {riskLabel}
+                    </span>
+                  </div>
                 </td>
               </tr>
             );

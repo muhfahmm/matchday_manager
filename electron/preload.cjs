@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld("matchdayApi", {
   getContinentalTeams: () => ipcRenderer.invoke("db:getContinentalTeams"),
   getPlayersByClub: (clubId, careerStartDate) =>
     ipcRenderer.invoke("db:getPlayersByClub", clubId, careerStartDate),
+  getAllPlayers: () => ipcRenderer.invoke("db:getAllPlayers"),
   searchPlayers: (filters) => ipcRenderer.invoke("db:searchPlayers", filters),
   updateTeamImage: (clubId, field, imageData) =>
     ipcRenderer.invoke("db:updateTeamImage", clubId, field, imageData),

@@ -14,6 +14,13 @@ import {
   formatTransferCurrency,
   getContractRemainingDuration,
 } from "../../../transfers/transferPlayerUtils";
+import { InjuryHistoryView } from "./InjuryHistoryView";
+import {
+  getPlayerAvailableStamina,
+  getPlayerInjuryState,
+  usePlayerInjuries,
+} from "../../injuries_logic";
+import { getStaminaRiskBand, usePlayerStamina } from "../../stamina_logic";
 
 interface PlayerProfileScreenProps {
   player: PlayerRow;
@@ -27,7 +34,7 @@ interface PlayerProfileScreenProps {
   onBack: () => void;
 }
 
-type DetailTab = "profile" | "attributes" | "stats" | "contract";
+type DetailTab = "profile" | "attributes" | "stats" | "injuries" | "contract";
 
 export function PlayerProfileScreen({
   player,
@@ -46,6 +53,27 @@ export function PlayerProfileScreen({
     records: matchRecords,
     loadError: matchStatsLoadError,
   } = usePlayerMatchRecords(saveId);
+  const { worldState: injuryWorldState } = usePlayerInjuries(
+    saveId,
+    currentDate ?? careerStartDate
+  );
+  const { worldState: staminaWorldState } = usePlayerStamina(
+    saveId,
+    currentDate ?? careerStartDate
+  );
+  const activeInjury = getPlayerInjuryState(
+    player.id,
+    injuryWorldState
+  )?.activeInjury;
+  const stamina = getPlayerAvailableStamina(
+    player.id,
+    injuryWorldState,
+    95,
+    staminaWorldState
+  );
+  const staminaRisk = getStaminaRiskBand(stamina);
+  const staminaRiskLabel =
+    t[`staminaRisk_${staminaRisk}`] ?? staminaRisk.replace("_", " ");
   const seasonStats = useMemo(
     () =>
       matchRecords === null
@@ -73,6 +101,7 @@ export function PlayerProfileScreen({
     { id: "profile", label: t.transferPlayerProfileTab ?? "Profile" },
     { id: "attributes", label: t.transferPlayerAttributesTab ?? "Attributes" },
     { id: "stats", label: t.transferPlayerStatsTab ?? "Stats" },
+    { id: "injuries", label: t.injuryHistoryTab ?? "Injury history" },
     { id: "contract", label: t.transferPlayerContractTab ?? "Contract" },
   ];
   const expiry = player.contract_expires_at;
@@ -100,15 +129,53 @@ export function PlayerProfileScreen({
           {t.backToSquad ?? "Back to Squad"}
         </button>
         <div className="flex min-w-0 items-center gap-3">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-menu border border-accent/40 bg-accent/10 text-lg font-extrabold text-accent-bright">
-            {player.ovr}
-          </span>
+          <div className="relative shrink-0">
+            <span className="flex h-12 w-12 items-center justify-center rounded-menu border border-accent/40 bg-accent/10 text-lg font-extrabold text-accent-bright">
+              {player.ovr}
+            </span>
+            {activeInjury && (
+              <span
+                role="img"
+                aria-label={t.injuryUnavailableThrough ?? "Unavailable through injury"}
+                title={`${t.injuryUnavailableThrough ?? "Unavailable through injury"} · ${activeInjury.daysRemaining} ${t.daysShort ?? "days"}`}
+                className="absolute -right-1 -top-1 flex size-5 items-center justify-center rounded-full border-2 border-surface bg-red-500 text-xs font-black text-white"
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true" className="h-3 w-3">
+                  <path d="M6 2h4v4h4v4h-4v4H6v-4H2V6h4V2Z" fill="currentColor" />
+                </svg>
+              </span>
+            )}
+          </div>
           <div className="min-w-0">
             <h2 className="truncate text-base font-extrabold sm:text-lg">
               {player.name}
             </h2>
             <p className="truncate text-xs text-ink-muted">
               {player.nationality} · {clubName}
+            </p>
+            <p className="mt-1 flex items-center gap-1.5 text-[11px]">
+              <span className="font-semibold text-ink">
+                {t.colStamina ?? "Stamina"}: {stamina}%
+              </span>
+              <span
+                className={`rounded px-1.5 py-0.5 font-bold ${
+                  staminaRisk === "critical" || staminaRisk === "high_risk"
+                    ? "bg-red-500/15 text-red-300"
+                    : staminaRisk === "caution"
+                      ? "bg-amber-500/15 text-amber-300"
+                      : "bg-emerald-500/15 text-emerald-300"
+                }`}
+              >
+                {staminaRiskLabel}
+              </span>
+              {activeInjury && (
+                <span className="text-red-300">
+                  · {(t.injuryDaysRemaining ?? "{days} days remaining").replace(
+                    "{days}",
+                    String(activeInjury.daysRemaining)
+                  )}
+                </span>
+              )}
             </p>
           </div>
         </div>
@@ -117,7 +184,7 @@ export function PlayerProfileScreen({
       <nav
         aria-label={t.transferPlayerDetailTabs ?? "Player detail sections"}
         role="tablist"
-        className="grid grid-cols-4 border-b border-hairline"
+        className="grid grid-cols-5 border-b border-hairline"
       >
         {tabs.map((tab) => (
           <button
@@ -204,6 +271,16 @@ export function PlayerProfileScreen({
             {seasonStats && !matchStatsLoadError && (
               <PlayerCareerStatsTable seasons={seasonStats} translations={t} />
             )}
+          </div>
+        )}
+
+        {activeTab === "injuries" && (
+          <div className="py-3">
+            <InjuryHistoryView
+              playerId={player.id}
+              worldState={injuryWorldState}
+              playerName={player.name}
+            />
           </div>
         )}
 

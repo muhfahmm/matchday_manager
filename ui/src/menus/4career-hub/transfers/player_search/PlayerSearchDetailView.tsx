@@ -8,6 +8,13 @@ import { PlayerCareerStatsTable } from "../../office/player_stats/PlayerCareerSt
 import { getPlayerCareerSeasonStats } from "../../office/player_stats/playerStatsLogic";
 import { usePlayerMatchRecords } from "../../office/player_stats/usePlayerMatchRecords";
 import {
+  getPlayerAvailableStamina,
+  getPlayerInjuryState,
+  usePlayerInjuries,
+} from "../../squad/injuries_logic";
+import { getStaminaRiskBand, usePlayerStamina } from "../../squad/stamina_logic";
+import { InjuryHistoryView } from "../../squad/squad_hub/menu/InjuryHistoryView";
+import {
   estimateTransferFee,
   formatContractRemainingDuration,
   formatTransferCurrency,
@@ -22,7 +29,7 @@ export interface PlayerSearchDetail {
   clubLeague: string;
 }
 
-type DetailTab = "profile" | "attributes" | "stats" | "contract";
+type DetailTab = "profile" | "attributes" | "stats" | "injuries" | "contract";
 
 interface PlayerSearchDetailViewProps {
   result: PlayerSearchDetail;
@@ -42,6 +49,27 @@ export function PlayerSearchDetailView({
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const [activeTab, setActiveTab] = useState<DetailTab>("profile");
   const { records, loadError } = usePlayerMatchRecords(saveId);
+  const { worldState: injuryWorldState } = usePlayerInjuries(
+    saveId,
+    currentDate
+  );
+  const { worldState: staminaWorldState } = usePlayerStamina(
+    saveId,
+    currentDate
+  );
+  const activeInjury = getPlayerInjuryState(
+    result.player.id,
+    injuryWorldState
+  )?.activeInjury;
+  const stamina = getPlayerAvailableStamina(
+    result.player.id,
+    injuryWorldState,
+    95,
+    staminaWorldState
+  );
+  const staminaRisk = getStaminaRiskBand(stamina);
+  const staminaRiskLabel =
+    t[`staminaRisk_${staminaRisk}`] ?? staminaRisk.replace("_", " ");
   const seasonStats = useMemo(
     () =>
       records === null
@@ -68,6 +96,7 @@ export function PlayerSearchDetailView({
     { id: "profile", label: t.transferPlayerProfileTab ?? "Profile" },
     { id: "attributes", label: t.transferPlayerAttributesTab ?? "Attributes" },
     { id: "stats", label: t.transferPlayerStatsTab ?? "Stats" },
+    { id: "injuries", label: t.injuryHistoryTab ?? "Injury history" },
     { id: "contract", label: t.transferPlayerContractTab ?? "Contract" },
   ];
   const expiry = result.player.contract_expires_at;
@@ -116,7 +145,7 @@ export function PlayerSearchDetailView({
       <nav
         aria-label={t.transferPlayerDetailTabs ?? "Player detail sections"}
         role="tablist"
-        className="grid grid-cols-4 border-b border-hairline"
+        className="grid grid-cols-5 border-b border-hairline"
       >
         {tabs.map((tab) => (
           <button
@@ -152,6 +181,18 @@ export function PlayerSearchDetailView({
               result.player.nationality || "—"
             )}
             {detailValue(t.transferSearchTeam ?? "Team", result.clubName)}
+            {detailValue(
+              t.medicalStatus ?? "Medical status",
+              `${activeInjury
+                ? `${t.injuryUnavailable ?? "Unavailable"} · ${
+                    t[`injuryType_${activeInjury.injuryType}`] ??
+                    activeInjury.injuryType.replace(/_/g, " ")
+                  } · ${(t.injuryDaysRemaining ?? "{days} days remaining").replace(
+                    "{days}",
+                    String(activeInjury.daysRemaining)
+                  )}`
+                : t.injuryAvailable ?? "Available"} · ${t.colStamina ?? "Stamina"} ${stamina}% (${staminaRiskLabel})`
+            )}
             {detailValue(
               t.transferSearchCountry ?? "Country/Region",
               result.clubCountry || "—"
@@ -206,6 +247,16 @@ export function PlayerSearchDetailView({
             {seasonStats && !loadError && (
               <PlayerCareerStatsTable seasons={seasonStats} translations={t} />
             )}
+          </div>
+        )}
+
+        {activeTab === "injuries" && (
+          <div className="py-3">
+            <InjuryHistoryView
+              playerId={result.player.id}
+              worldState={injuryWorldState}
+              playerName={result.player.name}
+            />
           </div>
         )}
 

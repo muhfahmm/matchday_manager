@@ -190,6 +190,9 @@ export function SquadTab({
         {section === "team_sheets" && (
           <TeamSheetsView
             sheets={teamSheets}
+            players={players}
+            saveId={saveId}
+            currentDate={currentDate}
             onLoadSheet={(idx) => {
               const sheet = teamSheets[idx];
               if (!sheet) return;

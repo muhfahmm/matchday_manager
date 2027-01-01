@@ -24,6 +24,8 @@ import { simulateSkippedMatch } from "./skipMatchSim";
 import { persistPlayerMatchRecord } from "../player_stats/playerStatsLogic";
 import { usePlayerMatchRecords } from "../player_stats/usePlayerMatchRecords";
 import type { PlayerRow } from "../../home/HomeTab";
+import type { TeamOption } from "../../../2team-picker/TeamPickerScreen";
+import type { MatchSimulationHealthContext } from "./skipMatchSim";
 import { measureSync } from "./perfMetrics";
 import {
   getEuropeanKnockoutDrawDate,
@@ -55,6 +57,8 @@ import { FixturesCalendarGrid } from "./FixturesCalendarGrid";
 import { getEuropeanLeaguePhaseDrawEvent } from "./europeanLeaguePhaseDrawSchedule";
 import { SkipToDateModal } from "./SkipToDateModal";
 import { SkipCupDrawingModal } from "../cup_draw/SkipCupDrawingModal";
+import { usePlayerInjuries } from "../../squad/injuries_logic/usePlayerInjuries";
+import { usePlayerStamina } from "../../squad/stamina_logic";
 import { SkipToEndSeasonButton } from "../../debug/SkipToEndSeasonButton";
 import {
   CUP_DRAW_AUTO_SKIP_UPDATED_EVENT,
@@ -78,6 +82,8 @@ type FixturesSubTab = "all" | "league" | "cup" | "results" | "congestion";
 interface FixturesTabProps {
   saveId: string;
   players: PlayerRow[];
+  worldPlayers: (PlayerRow & { club_id?: string })[];
+  allLeagueTeams: TeamOption[];
   team?: {
     id?: string;
     country?: string;
@@ -164,6 +170,8 @@ function conductEuropeanKnockoutDraw(
 export function FixturesTab({
   saveId,
   players,
+  worldPlayers,
+  allLeagueTeams,
   team,
   leagueTeams,
   backgroundLeagueRosters,
@@ -203,6 +211,45 @@ export function FixturesTab({
   } | null>(null);
   const [calendarError, setCalendarError] = useState<string | null>(null);
   const currentDate = controlledDate ?? localDate;
+  const {
+    worldState: injuryWorldState,
+    updateWorldState: updateInjuryWorldState,
+  } = usePlayerInjuries(saveId, currentDate);
+  const {
+    worldState: staminaWorldState,
+    updateWorldState: updateStaminaWorldState,
+  } = usePlayerStamina(saveId, currentDate);
+  const playersByTeamForHealthSimulation = useMemo(() => {
+    const playersByClubId = new Map<string, PlayerRow[]>();
+    for (const player of worldPlayers) {
+      if (!player.club_id || !player.id) continue;
+      const roster = playersByClubId.get(player.club_id) ?? [];
+      roster.push(player);
+      playersByClubId.set(player.club_id, roster);
+    }
+    const playersByTeam = new Map<string, PlayerRow[]>();
+    const addTeamKey = (key: string, roster: PlayerRow[]) => {
+      playersByTeam.set(key, roster);
+      playersByTeam.set(
+        key.trim().toLocaleLowerCase().replace(/[^a-z0-9]/g, ""),
+        roster
+      );
+    };
+    for (const club of allLeagueTeams) {
+      const roster = playersByClubId.get(club.id) ?? [];
+      addTeamKey(club.id, roster);
+      addTeamKey(club.club_name, roster);
+    }
+    return playersByTeam;
+  }, [allLeagueTeams, worldPlayers]);
+  const healthContext: MatchSimulationHealthContext | undefined =
+    injuryWorldState && staminaWorldState
+      ? {
+          playersByTeam: playersByTeamForHealthSimulation,
+          injuryWorldState,
+          staminaWorldState,
+        }
+      : undefined;
   const endOfSeasonDate =
     controlledEndOfSeasonDate ??
     getSeasonEndDate(getSeasonStartYear(currentDate));
@@ -377,9 +424,16 @@ export function FixturesTab({
       currentDate,
       userClubName,
       europeanTeamRoster,
-      generatedFixtures
+      generatedFixtures,
+      false,
+      false,
+      healthContext
     )
       .then((updated) => {
+        if (active && healthContext) {
+          updateInjuryWorldState(() => healthContext.injuryWorldState);
+          updateStaminaWorldState(() => healthContext.staminaWorldState);
+        }
         if (active && updated) {
           setResultsVersion((version) => version + 1);
         }
@@ -747,25 +801,28 @@ export function FixturesTab({
     }
     const timer = setTimeout(() => {
       const userClub = userClubName;
+      let injuriesForSimulation = injuryWorldState;
+      let staminaForSimulation = staminaWorldState;
       const todaysUnplayed = fixtures.filter(
         (f) => f.status !== "played" && f.date === currentDate
       );
       for (const f of todaysUnplayed) {
-        let simulation: ReturnType<typeof simulateSkippedMatch> | undefined;
-        const res =
-          f.precomputedResult ??
-          (simulation = simulateSkippedMatch(f, {
-            requiresWinner:
-              f.comp !== "league" &&
-              !(f.comp === "continental" && !f.cupId) &&
-              !(f.cupId === "domestic_cup") &&
-              !(f.cupId === "efl_cup" && f.cupRoundNumber === 6),
-            myTeamId: team?.id ?? userClub,
-            oppTeamId: f.opponent,
-            myPlayers: players,
-            playerMatchRecords: playerMatchRecords ?? [],
-          }));
-        if (simulation?.playerMatchRecord) {
+        const simulation = simulateSkippedMatch(f, {
+          requiresWinner:
+            f.comp !== "league" &&
+            !(f.comp === "continental" && !f.cupId) &&
+            !(f.cupId === "domestic_cup") &&
+            !(f.cupId === "efl_cup" && f.cupRoundNumber === 6),
+          myTeamId: team?.id ?? userClub,
+          oppTeamId: f.opponent,
+          myPlayers: players,
+          playerMatchRecords: playerMatchRecords ?? [],
+          injuryWorldState: injuriesForSimulation ?? undefined,
+          staminaWorldState: staminaForSimulation ?? undefined,
+          healthContext,
+        });
+        const res = f.precomputedResult ?? simulation;
+        if (!f.precomputedResult && simulation.playerMatchRecord) {
           try {
             persistPlayerMatchRecord(saveId, simulation.playerMatchRecord);
           } catch (error) {
@@ -776,6 +833,16 @@ export function FixturesTab({
             setCalendarError(message);
             console.error("Could not save quick-sim player statistics.", error);
           }
+        }
+        const nextInjuryState = simulation.injuryWorldState;
+        const nextStaminaState = simulation.staminaWorldState;
+        if (nextInjuryState) {
+          injuriesForSimulation = nextInjuryState;
+          updateInjuryWorldState(() => nextInjuryState);
+        }
+        if (nextStaminaState) {
+          staminaForSimulation = nextStaminaState;
+          updateStaminaWorldState(() => nextStaminaState);
         }
         recordFixtureResult(
           f.id,
@@ -817,7 +884,8 @@ export function FixturesTab({
             f.date,
             userClub,
             f.opponent,
-            f.leagueTeams
+            f.leagueTeams,
+            healthContext
           );
         }
       }
@@ -826,9 +894,15 @@ export function FixturesTab({
         userClubName,
         europeanTeamRoster,
         fixtures,
-        true
+        true,
+        false,
+        healthContext
       )
         .then((updated) => {
+          if (healthContext) {
+            updateInjuryWorldState(() => healthContext.injuryWorldState);
+            updateStaminaWorldState(() => healthContext.staminaWorldState);
+          }
           if (updated) {
             setResultsVersion((version) => version + 1);
           }
@@ -840,7 +914,8 @@ export function FixturesTab({
         currentDate,
         team?.league ?? "Premier League",
         leagueTeams ?? [],
-        userClubName
+        userClubName,
+        healthContext
       );
       measureSync("simulateBackgroundLeagues", () =>
         simulateBackgroundLeagueMatchesForDate(
@@ -848,7 +923,8 @@ export function FixturesTab({
           getSeasonStartYear(currentDate),
           backgroundLeagueRosters,
           team?.league ?? "Premier League",
-          team?.country
+          team?.country,
+          healthContext
         )
       );
       simulateBackgroundLeaguePlayoffMatchesForDate(
@@ -856,18 +932,27 @@ export function FixturesTab({
         getSeasonStartYear(currentDate),
         backgroundLeagueRosters,
         team?.league ?? "Premier League",
-        team?.country
+        team?.country,
+        healthContext
       );
       simulateEuropeanPlayoffMatchesThroughDate(
         currentDate,
         userClubName,
-        europeanTeamRoster
+        europeanTeamRoster,
+        false,
+        healthContext
       );
       simulateEuropeanKnockoutMatchesThroughDate(
         currentDate,
         userClubName,
-        europeanTeamRoster
+        europeanTeamRoster,
+        false,
+        healthContext
       );
+      if (healthContext) {
+        updateInjuryWorldState(() => healthContext.injuryWorldState);
+        updateStaminaWorldState(() => healthContext.staminaWorldState);
+      }
       if (todaysUnplayed.length > 0) {
         setResultsVersion((v) => v + 1);
       }

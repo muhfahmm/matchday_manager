@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "../../../i18n/useTranslation";
 import { CustomSelect } from "../../../components/CustomSelect";
 import { TacticsTab } from "../../4career-hub/tactics/TacticsTab";
+import type { PlayerRow } from "../../4career-hub/home/HomeTab";
 import { displayName, type TeamLineup } from "../matchLineup";
 import { PitchLines } from "./PitchLines";
 import { computeLivePlayerRatings, ratingColor } from "../logic/player_rating_logic/playerRating";
@@ -17,18 +18,37 @@ import {
   buildPlayerMatchLines,
   type CompletedMatchResult,
 } from "../../4career-hub/office/player_stats/playerStatsLogic";
+import {
+  createEmptyInjuryWorldState,
+  isPlayerEligibleForMatch,
+  rollMatchInjuriesForAllTeams,
+  type InjuryWorldState,
+} from "../../4career-hub/squad/injuries_logic";
+import {
+  applyPostMatchStaminaForAllTeams,
+  createEmptyStaminaWorldState,
+  getPlayerStaminaState,
+  type StaminaWorldState,
+} from "../../4career-hub/squad/stamina_logic";
 
 export interface MatchSide {
+  teamId: string;
   name: string;
   shortname: string;
   isHome: boolean;
   lineup: TeamLineup;
+  staminaRoster?: PlayerRow[];
 }
 
 interface StartingMatchProps {
   /** teams[0] = tuan rumah (kiri), teams[1] = tamu (kanan) */
   teams: [MatchSide, MatchSide];
   userClubName: string;
+  saveId: string;
+  matchId: string;
+  matchDate: string;
+  injuryWorldState?: InjuryWorldState | null;
+  staminaWorldState?: StaminaWorldState | null;
   onExit: (result?: CompletedMatchResult) => void;
 }
 
@@ -148,7 +168,16 @@ function MiniFormation({
   );
 }
 
-export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProps) {
+export function StartingMatch({
+  teams,
+  userClubName,
+  saveId,
+  matchId,
+  matchDate,
+  injuryWorldState,
+  staminaWorldState,
+  onExit,
+}: StartingMatchProps) {
   const t = useTranslation("match-menu");
   const [running, setRunning] = useState(true);
   const [mentality, setMentality] = useState("balanced");
@@ -250,22 +279,112 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
       }),
     [teams, state.players, state.rules.substitutedOut]
   ) as [MatchSide, MatchSide];
-  const completedMatchResult = (): CompletedMatchResult => ({
-    homeScore: state.homeScore,
-    awayScore: state.awayScore,
-    playerStats: buildPlayerMatchLines(
+  const completedMatchResult = (): CompletedMatchResult => {
+    const tallies = ratingTallies(state.memoryKey);
+    const playerStats = buildPlayerMatchLines(
       [
         ...teams[userTeamIndex].lineup.starters.map((entry) => entry.player),
         ...teams[userTeamIndex].lineup.substitutes.map((entry) => entry.player),
       ],
       userTeamIndex,
-      ratingTallies(state.memoryKey),
+      tallies,
       computeLivePlayerRatings(state),
       new Set(
         teams[userTeamIndex].lineup.starters.map((entry) => entry.player.id)
       )
-    ),
-  });
+    );
+    const staminaBeforeMatch =
+      staminaWorldState ??
+      createEmptyStaminaWorldState(saveId, matchDate);
+    const staminaTeams = teams.map((side, sideIndex) => {
+      const roster = new Map(
+        (side.staminaRoster ?? []).map((player) => [player.id, player])
+      );
+      for (const entry of [
+        ...side.lineup.starters,
+        ...side.lineup.substitutes,
+      ]) {
+        roster.set(entry.player.id, entry.player);
+      }
+      return {
+        teamId: side.teamId,
+        players: [...roster.values()].map((player) => ({
+          playerId: player.id,
+          minutesPlayed: Math.round(
+            (tallies.get(`${sideIndex}-${player.id}`)?.seconds ?? 0) / 60
+          ),
+          age: player.age,
+          isInjured: !isPlayerEligibleForMatch(
+            player.id,
+            matchDate,
+            injuryWorldState
+          ),
+        })),
+      };
+    });
+    const staminaTick = applyPostMatchStaminaForAllTeams(
+      staminaTeams,
+      staminaBeforeMatch,
+      matchId,
+      matchDate
+    );
+    const daysBetween = (date: string | null): number => {
+      if (!date) return 30;
+      return Math.max(
+        0,
+        Math.floor(
+          (Date.parse(`${matchDate}T00:00:00.000Z`) -
+            Date.parse(`${date}T00:00:00.000Z`)) /
+            86_400_000
+        )
+      );
+    };
+    const matchInjuries = rollMatchInjuriesForAllTeams(
+      staminaTeams.map((team, sideIndex) => ({
+        teamId: team.teamId,
+        players: team.players.map((input) => {
+          const player = teams[sideIndex].staminaRoster?.find(
+            (row) => row.id === input.playerId
+          ) ?? [
+            ...teams[sideIndex].lineup.starters,
+            ...teams[sideIndex].lineup.substitutes,
+          ].find((entry) => entry.player.id === input.playerId)?.player;
+          const previousStamina = getPlayerStaminaState(
+            input.playerId,
+            staminaBeforeMatch,
+            matchDate
+          );
+          const updatedStamina = getPlayerStaminaState(
+            input.playerId,
+            staminaTick.worldState,
+            matchDate
+          );
+          return {
+            playerId: input.playerId,
+            playerName: player?.name ?? input.playerId,
+            minutesPlayed: input.minutesPlayed,
+            recentMinutes: 0,
+            daysSinceLastMatch: daysBetween(previousStamina.lastMatchDate),
+            currentStamina: updatedStamina.currentStamina,
+            matchFitness: updatedStamina.matchFitness,
+            fatigueDebt: updatedStamina.fatigueDebt,
+            age: input.age,
+          };
+        }),
+      })),
+      injuryWorldState ??
+        createEmptyInjuryWorldState(saveId, matchDate),
+      matchId,
+      matchDate
+    );
+    return {
+      homeScore: state.homeScore,
+      awayScore: state.awayScore,
+      playerStats,
+      injuryWorldState: matchInjuries.worldState,
+      staminaWorldState: staminaTick.worldState,
+    };
+  };
 
   const familiarityUpdatedRef = useRef(false);
   useEffect(() => {
@@ -283,7 +402,7 @@ export function StartingMatch({ teams, userClubName, onExit }: StartingMatchProp
       const rating = liveRatings.get(`${userSideIndex}-${player.id}`) ?? 6.5;
       updateMatchFamiliarity({
         playerId: String(player.id),
-        minutesPlayed: Math.max(1, Math.round(tally.seconds)),
+        minutesPlayed: Math.max(1, Math.round(tally.seconds / 60)),
         matchRating: rating,
       });
     }

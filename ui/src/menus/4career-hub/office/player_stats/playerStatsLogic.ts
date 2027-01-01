@@ -12,6 +12,8 @@ import {
   decodePlayerMatchRecords,
   serializePlayerMatchRecords,
 } from "./playerStatsCodec.ts";
+import type { InjuryWorldState } from "../../squad/injuries_logic/types";
+import type { StaminaWorldState } from "../../squad/stamina_logic/types";
 
 export const PLAYER_STATS_UPDATED_EVENT = "matchday-player-stats-updated";
 
@@ -66,6 +68,8 @@ export interface CompletedMatchResult {
   homeScore: number;
   awayScore: number;
   playerStats: PlayerMatchLine[];
+  injuryWorldState?: InjuryWorldState;
+  staminaWorldState?: StaminaWorldState;
 }
 
 export interface AggregatedPlayerStats {

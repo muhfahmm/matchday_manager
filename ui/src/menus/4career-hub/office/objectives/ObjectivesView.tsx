@@ -8,6 +8,7 @@ import {
 interface ObjectivesViewProps {
   hasTeam: boolean;
   overview: ObjectivesOverview;
+  highFatiguePlayerCount: number;
 }
 
 function getObjectiveTitle(
@@ -27,7 +28,11 @@ function getStatusLabel(
   return t[`objectiveStatus_${status}`] ?? status;
 }
 
-export function ObjectivesView({ hasTeam, overview }: ObjectivesViewProps) {
+export function ObjectivesView({
+  hasTeam,
+  overview,
+  highFatiguePlayerCount,
+}: ObjectivesViewProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
 
   const getProgress = (objective: BoardObjective) => {
@@ -55,6 +60,16 @@ export function ObjectivesView({ hasTeam, overview }: ObjectivesViewProps) {
             "Season targets based on recorded league, cup, and European results."}
         </p>
       </header>
+      {highFatiguePlayerCount > 0 && (
+        <p
+          role="status"
+          className="rounded-menu border border-amber-500/30 bg-amber-500/10 p-4 text-xs font-semibold text-amber-100"
+        >
+          {(t.fatigueSquadWarning ??
+            "{count} players are at elevated fatigue risk.")
+            .replace("{count}", String(highFatiguePlayerCount))}
+        </p>
+      )}
 
       {!hasTeam ? (
         <p className="rounded-menu border border-hairline bg-surface p-5 text-sm text-ink-muted">

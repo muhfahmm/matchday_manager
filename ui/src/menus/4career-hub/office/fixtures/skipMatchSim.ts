@@ -17,6 +17,22 @@ import {
   buildWeeklyRotatedLineup,
 } from "../../../match_menu/rotation_squad/weeklyRotation.ts";
 import type { FixtureItem } from "./fixturesData";
+import {
+  filterEligiblePlayers,
+  isPlayerEligibleForMatch,
+  rollMatchInjuriesForAllTeams,
+} from "../../squad/injuries_logic/injuryEngine.ts";
+import { createEmptyInjuryWorldState } from "../../squad/injuries_logic/injuryPersistence.ts";
+import type { InjuryWorldState } from "../../squad/injuries_logic/types.ts";
+import {
+  applyPostMatchStaminaForAllTeams,
+  createEmptyStaminaWorldState,
+  getPlayerStaminaState,
+} from "../../squad/stamina_logic/index.ts";
+import type {
+  StaminaTeamInput,
+  StaminaWorldState,
+} from "../../squad/stamina_logic/types.ts";
 
 const RATING_WEIGHT = 0.045;
 
@@ -37,8 +53,17 @@ export interface SkipMatchOptions {
   myPlayers?: PlayerRow[];
   oppPlayers?: PlayerRow[];
   playerMatchRecords?: readonly PlayerMatchRecord[];
+  injuryWorldState?: InjuryWorldState;
+  staminaWorldState?: StaminaWorldState;
+  healthContext?: MatchSimulationHealthContext;
   formation?: string;
   oppFormation?: string;
+}
+
+export interface MatchSimulationHealthContext {
+  playersByTeam: ReadonlyMap<string, PlayerRow[]>;
+  injuryWorldState: InjuryWorldState;
+  staminaWorldState: StaminaWorldState;
 }
 
 export interface SkipMatchResult {
@@ -48,12 +73,44 @@ export interface SkipMatchResult {
   winner?: "home" | "away";
   substitutions: { my: number; opponent: number };
   playerMatchRecord?: PlayerMatchRecord;
+  injuryWorldState?: InjuryWorldState;
+  staminaWorldState?: StaminaWorldState;
 }
 
 interface QuickTeamSimulation {
   effectiveRating: number;
   substitutions: number;
   appearances: PlayerMatchAppearance[];
+  staminaPlayers: NonNullable<StaminaTeamInput["players"]>;
+}
+
+function injuryParticipantsAfterMatch(
+  simulation: QuickTeamSimulation,
+  staminaWorldState: StaminaWorldState,
+  matchDate: string
+) {
+  const staminaInputs = new Map(
+    simulation.staminaPlayers.map((player) => [player.playerId, player])
+  );
+  return simulation.appearances.map((appearance) => {
+    const stamina = getPlayerStaminaState(
+      appearance.player.id,
+      staminaWorldState,
+      matchDate
+    );
+    const context = staminaInputs.get(appearance.player.id);
+    return {
+      playerId: appearance.player.id,
+      playerName: appearance.player.name,
+      minutesPlayed: appearance.minutes,
+      recentMinutes: context?.recentMinutes ?? 0,
+      daysSinceLastMatch: context?.daysSinceLastMatch ?? 30,
+      currentStamina: stamina.currentStamina,
+      matchFitness: stamina.matchFitness,
+      fatigueDebt: stamina.fatigueDebt,
+      age: appearance.player.age,
+    };
+  });
 }
 
 function averageOvr(players: PlayerRow[]): number {
@@ -79,12 +136,19 @@ function simulateQuickTeam(
   formation: string,
   matchDate: string,
   records: readonly PlayerMatchRecord[],
-  seed: string
+  seed: string,
+  injuryWorldState?: InjuryWorldState,
+  staminaWorldState?: StaminaWorldState
 ): QuickTeamSimulation {
-  const players =
-    roster && roster.length >= 11
+  const teamPlayers =
+    roster && roster.length > 0
       ? roster
       : generatedSquad(teamId, baseRating);
+  const players = filterEligiblePlayers(
+    teamPlayers,
+    matchDate,
+    injuryWorldState
+  );
   const preferredLineup = buildLineup(players, formation);
   const rotatedLineup = buildWeeklyRotatedLineup(
     players,
@@ -133,12 +197,46 @@ function simulateQuickTeam(
     });
   }
 
+  const appearancesById = new Map(
+    [...appearances.values()].map((appearance) => [
+      appearance.player.id,
+      appearance,
+    ])
+  );
+  const daysSinceMatch = (playerId: string): number => {
+    const lastMatchDate = getPlayerStaminaState(
+      playerId,
+      staminaWorldState,
+      matchDate
+    ).lastMatchDate;
+    if (!lastMatchDate) return 30;
+    return Math.max(
+      0,
+      Math.floor(
+        (Date.parse(`${matchDate}T00:00:00.000Z`) -
+          Date.parse(`${lastMatchDate}T00:00:00.000Z`)) /
+          86_400_000
+      )
+    );
+  };
   return {
     effectiveRating:
       baseRating +
       (rotationDelta + simulated.qualityDelta) * 0.65,
     substitutions: simulated.substitutions.length,
     appearances: [...appearances.values()],
+    staminaPlayers: teamPlayers.map((player) => ({
+      playerId: player.id,
+      minutesPlayed: appearancesById.get(player.id)?.minutes ?? 0,
+      age: player.age,
+      isInjured: !isPlayerEligibleForMatch(
+        player.id,
+        matchDate,
+        injuryWorldState
+      ),
+      recentMinutes: recentMinutes.get(player.id) ?? 0,
+      daysSinceLastMatch: daysSinceMatch(player.id),
+    })),
   };
 }
 
@@ -149,6 +247,17 @@ function hashString(str: string): number {
     h = Math.imul(h, 16777619);
   }
   return h >>> 0;
+}
+
+function getHealthContextRoster(
+  healthContext: MatchSimulationHealthContext | undefined,
+  teamKey: string
+): PlayerRow[] | undefined {
+  const normalizedKey = teamKey.trim().toLocaleLowerCase().replace(/[^a-z0-9]/g, "");
+  return (
+    healthContext?.playersByTeam.get(teamKey) ??
+    healthContext?.playersByTeam.get(normalizedKey)
+  );
 }
 
 function createRng(seed: number): () => number {
@@ -208,12 +317,33 @@ export function simulateSkippedMatch(
     requiresWinner = false,
     myTeamId = fixture.isHome ? fixture.homeTeam : fixture.awayTeam,
     oppTeamId = fixture.isHome ? fixture.awayTeam : fixture.homeTeam,
-    myPlayers,
-    oppPlayers,
+    myPlayers: providedMyPlayers,
+    oppPlayers: providedOppPlayers,
     playerMatchRecords = [],
+    healthContext,
+    injuryWorldState: providedInjuryWorldState,
+    staminaWorldState: providedStaminaWorldState,
     formation = "4-3-3",
     oppFormation = "4-2-3-1",
   } = options;
+  const myPlayers =
+    providedMyPlayers ??
+    getHealthContextRoster(healthContext, myTeamId) ??
+    getHealthContextRoster(
+      healthContext,
+      fixture.isHome ? fixture.homeTeam : fixture.awayTeam
+    );
+  const oppPlayers =
+    providedOppPlayers ??
+    getHealthContextRoster(healthContext, oppTeamId) ??
+    getHealthContextRoster(
+      healthContext,
+      fixture.isHome ? fixture.awayTeam : fixture.homeTeam
+    );
+  const injuryWorldState =
+    providedInjuryWorldState ?? healthContext?.injuryWorldState;
+  const staminaWorldState =
+    providedStaminaWorldState ?? healthContext?.staminaWorldState;
 
   const rand = createRng(hashString(`${saveSeed}-${fixture.id}-${fixture.date}`));
   const mySquad = simulateQuickTeam(
@@ -223,7 +353,9 @@ export function simulateSkippedMatch(
     formation,
     fixture.date,
     playerMatchRecords,
-    `${saveSeed}-${fixture.id}-my`
+    `${saveSeed}-${fixture.id}-my`,
+    injuryWorldState,
+    staminaWorldState
   );
   const oppSquad = simulateQuickTeam(
     oppTeamId,
@@ -232,7 +364,9 @@ export function simulateSkippedMatch(
     oppFormation,
     fixture.date,
     playerMatchRecords,
-    `${saveSeed}-${fixture.id}-opp`
+    `${saveSeed}-${fixture.id}-opp`,
+    injuryWorldState,
+    staminaWorldState
   );
   const substitutions = {
     my: mySquad.substitutions,
@@ -280,6 +414,52 @@ export function simulateSkippedMatch(
           source: "quick_sim_v3" as const,
         }
       : undefined;
+  const staminaTick = applyPostMatchStaminaForAllTeams(
+    [
+      ...(myPlayers?.length
+        ? [{ teamId: myTeamId, players: mySquad.staminaPlayers }]
+        : []),
+      ...(oppPlayers?.length
+        ? [{ teamId: oppTeamId, players: oppSquad.staminaPlayers }]
+        : []),
+    ],
+    staminaWorldState ??
+      createEmptyStaminaWorldState("simulation", fixture.date),
+    fixture.id,
+    fixture.date
+  );
+  const injuryTick = rollMatchInjuriesForAllTeams(
+    [
+      ...(myPlayers?.length
+        ? [{
+            teamId: myTeamId,
+            players: injuryParticipantsAfterMatch(
+              mySquad,
+              staminaTick.worldState,
+              fixture.date
+            ),
+          }]
+        : []),
+      ...(oppPlayers?.length
+        ? [{
+            teamId: oppTeamId,
+            players: injuryParticipantsAfterMatch(
+              oppSquad,
+              staminaTick.worldState,
+              fixture.date
+            ),
+          }]
+        : []),
+    ],
+    injuryWorldState ??
+      createEmptyInjuryWorldState("simulation", fixture.date),
+    fixture.id,
+    fixture.date
+  );
+  if (healthContext) {
+    healthContext.injuryWorldState = injuryTick.worldState;
+    healthContext.staminaWorldState = staminaTick.worldState;
+  }
 
   if (requiresWinner && homeScore === awayScore) {
     const { myPen, oppPen } = simulatePenalties(rand);
@@ -295,6 +475,8 @@ export function simulateSkippedMatch(
       winner,
       substitutions,
       playerMatchRecord,
+      injuryWorldState: injuryTick.worldState,
+      staminaWorldState: staminaTick.worldState,
     };
   }
 
@@ -307,5 +489,7 @@ export function simulateSkippedMatch(
     winner,
     substitutions,
     playerMatchRecord,
+    injuryWorldState: injuryTick.worldState,
+    staminaWorldState: staminaTick.worldState,
   };
 }

@@ -13,6 +13,9 @@ import {
 } from "../4career-hub/transfers/transferStore";
 import { usePlayerMatchRecords } from "../4career-hub/office/player_stats/usePlayerMatchRecords";
 import { buildWeeklyRotatedLineup } from "./rotation_squad/weeklyRotation";
+import { filterEligiblePlayers } from "../4career-hub/squad/injuries_logic";
+import { usePlayerInjuries } from "../4career-hub/squad/injuries_logic/usePlayerInjuries";
+import { usePlayerStamina } from "../4career-hub/squad/stamina_logic";
 
 interface MatchMenuScreenProps {
   saveId: string;
@@ -41,6 +44,11 @@ export function MatchMenuScreen({
     fixture.opponent.slice(0, 3).toUpperCase()
   );
   const { records } = usePlayerMatchRecords(saveId);
+  const { worldState: injuryWorldState, error: injuryError } =
+    usePlayerInjuries(saveId, fixture.date);
+  const { worldState: staminaWorldState, error: staminaError } =
+    usePlayerStamina(saveId, fixture.date);
+  const [opponentTeamId, setOpponentTeamId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -58,10 +66,16 @@ export function MatchMenuScreen({
           (tm) => normalizeClub(tm.club_name) === normalizeClub(fixture.opponent)
         );
         if (!opp) {
-          if (active) setOpponentPlayers([]);
+          if (active) {
+            setOpponentTeamId(null);
+            setOpponentPlayers([]);
+          }
           return;
         }
-        if (active) setOpponentShort(opp.shortname);
+        if (active) {
+          setOpponentShort(opp.shortname);
+          setOpponentTeamId(opp.id);
+        }
         return api.getPlayersByClub(opp.id).then((ps) => {
           if (!active) return;
           const transferStore = loadTransferStore(window.localStorage, saveId);
@@ -93,29 +107,43 @@ export function MatchMenuScreen({
   }, [fixture.date, fixture.opponent, saveId, t]);
 
   const sides = useMemo(() => {
-    if (opponentPlayers === null) return null;
+    if (opponentPlayers === null || !injuryWorldState) return null;
     const oppSquad =
       opponentPlayers.length >= 11
         ? opponentPlayers
         : placeholderSquad(fixture.opponent.slice(0, 3).toLowerCase());
+    const availableUserPlayers = filterEligiblePlayers(
+      players,
+      fixture.date,
+      injuryWorldState
+    );
+    const availableOpponentPlayers = filterEligiblePlayers(
+      oppSquad,
+      fixture.date,
+      injuryWorldState
+    );
 
     const user = {
+      teamId: team.id,
       name: team.club_name,
       shortname: team.shortname,
       isHome: fixture.isHome,
+      staminaRoster: players,
       lineup: buildWeeklyRotatedLineup(
-        players,
+        availableUserPlayers,
         userFormation,
         records ?? [],
         fixture.date
       ),
     };
     const opp = {
+      teamId: opponentTeamId ?? fixture.opponent,
       name: fixture.opponent,
       shortname: opponentShort,
       isHome: !fixture.isHome,
+      staminaRoster: oppSquad,
       lineup: buildWeeklyRotatedLineup(
-        oppSquad,
+        availableOpponentPlayers,
         "4-2-3-1",
         records ?? [],
         fixture.date
@@ -123,7 +151,17 @@ export function MatchMenuScreen({
     };
     // Tuan rumah selalu di posisi pertama (kiri).
     return (fixture.isHome ? [user, opp] : [opp, user]) as [typeof user, typeof opp];
-  }, [opponentPlayers, players, team, fixture, userFormation, opponentShort, records]);
+  }, [
+    opponentPlayers,
+    injuryWorldState,
+    players,
+    team,
+    fixture,
+    userFormation,
+    opponentShort,
+    opponentTeamId,
+    records,
+  ]);
 
   return (
     <div className="fixed inset-0 z-50 bg-canvas text-ink">
@@ -135,6 +173,22 @@ export function MatchMenuScreen({
           {opponentError}
         </p>
       )}
+      {injuryError && (
+        <p
+          role="alert"
+          className="absolute left-1/2 top-16 z-20 w-[min(90%,40rem)] -translate-x-1/2 rounded-menu border border-red-500/30 bg-surface p-3 text-xs text-red-200"
+        >
+          {(t.injuryLoadError ?? "Injury data could not be loaded.")} {injuryError}
+        </p>
+      )}
+      {staminaError && (
+        <p
+          role="alert"
+          className="absolute left-1/2 top-28 z-20 w-[min(90%,40rem)] -translate-x-1/2 rounded-menu border border-red-500/30 bg-surface p-3 text-xs text-red-200"
+        >
+          {(t.staminaLoadError ?? "Stamina data could not be loaded.")} {staminaError}
+        </p>
+      )}
       {!sides ? (
         <div className="flex h-full items-center justify-center text-sm text-ink-muted">
           ...
@@ -142,7 +196,16 @@ export function MatchMenuScreen({
       ) : phase === "prematch" ? (
         <PrematchStarting teams={sides} onStartMatch={() => setPhase("match")} />
       ) : (
-        <StartingMatch teams={sides} userClubName={team.club_name} onExit={onExit} />
+        <StartingMatch
+          teams={sides}
+          userClubName={team.club_name}
+          saveId={saveId}
+          matchId={fixture.id}
+          matchDate={fixture.date}
+          injuryWorldState={injuryWorldState}
+          staminaWorldState={staminaWorldState}
+          onExit={onExit}
+        />
       )}
     </div>
   );

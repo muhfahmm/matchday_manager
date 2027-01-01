@@ -6,6 +6,7 @@ import {
   getSeasonStartYear,
 } from "../office/fixtures/fixturesData";
 import { getLeagueStandings, getTeamForm } from "../office/standings/shared/standingsData";
+import type { InjuryWorldState } from "../squad/injuries_logic/types";
 
 export type PlayerContractSource =
   | "transfermarkt_2026_27"
@@ -37,6 +38,7 @@ interface HomeTabProps {
   team: TeamOption;
   players: PlayerRow[];
   currentDate?: string;
+  injuryWorldState?: InjuryWorldState | null;
   leagueTeams?: string[];
   europeanTeams?: import("../office/cup_draw/cupDrawLogic").CupDrawTeamRosterEntry[];
 }
@@ -52,6 +54,7 @@ export function HomeTab({
   team,
   players,
   currentDate = "2026-07-01",
+  injuryWorldState,
   leagueTeams,
   europeanTeams = [],
 }: HomeTabProps) {
@@ -105,7 +108,11 @@ export function HomeTab({
   const totalPlayers = players.length || 25;
   const fitCount = Math.max(0, totalPlayers - 2);
   const doubtCount = totalPlayers > 2 ? 1 : 0;
-  const injuredCount = totalPlayers > 1 ? 1 : 0;
+  const injuredPlayerIds = new Set(players.map((player) => player.id));
+  const injuredCount = injuryWorldState?.injuries.filter(
+    (injury) =>
+      injury.isActive && injuredPlayerIds.has(injury.playerId)
+  ).length ?? 0;
   const suspendedCount = 0;
 
   return (

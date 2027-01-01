@@ -7,6 +7,13 @@ import type { PlayerRow } from "../home/HomeTab";
 import { INSTRUCTION_OPTIONS, type TeamInstructions } from "../../match_menu/logic/team_instructions";
 import { updateTeamInstructions, useTeamInstructions } from "../../match_menu/logic/team_instructions/instructionStore";
 import { PlayerProfileScreen } from "../squad/squad_hub/menu/PlayerProfileScreen";
+import {
+  filterEligiblePlayers,
+  getPlayerAvailableStamina,
+  getPlayerInjuryState,
+  usePlayerInjuries,
+} from "../squad/injuries_logic";
+import { getStaminaRiskBand, usePlayerStamina } from "../squad/stamina_logic";
 
 interface TacticsTabProps {
   players: PlayerRow[];
@@ -347,6 +354,14 @@ export function TacticsTab({
   readOnlyLineup = false,
 }: TacticsTabProps) {
   const t = useTranslation("career-hub");
+  const { worldState: injuryWorldState } = usePlayerInjuries(
+    saveId ?? "preview",
+    currentDate ?? "2026-07-01"
+  );
+  const { worldState: staminaWorldState } = usePlayerStamina(
+    saveId ?? "preview",
+    currentDate ?? "2026-07-01"
+  );
   const tt = t.tacticsTab;
   const tacticTranslations = tt as unknown as Record<string, string>;
   const presetLabel = (presetId: string): string => {
@@ -429,6 +444,72 @@ export function TacticsTab({
   const [activePreset, setActivePreset] = useState("mainPlan");
 
   const slots = FORMATIONS[formation] ?? FORMATIONS["4-2-3-1"];
+  const eligiblePlayers = useMemo(
+    () => filterEligiblePlayers(players, currentDate, injuryWorldState),
+    [currentDate, injuryWorldState, players]
+  );
+  const activeInjuries = useMemo(
+    () =>
+      players.flatMap((player) => {
+        const injury = getPlayerInjuryState(
+          player.id,
+          injuryWorldState
+        )?.activeInjury;
+        return injury ? [{ player, injury }] : [];
+      }),
+    [injuryWorldState, players]
+  );
+  const injuryIndicator = (playerId: string | undefined) => {
+    if (!playerId) return null;
+    const injury = activeInjuries.find(
+      (entry) => entry.player.id === playerId
+    )?.injury;
+    if (!injury) return null;
+    const daysRemaining = (
+      t.injuryDaysRemaining ?? "{days} days remaining"
+    ).replace("{days}", String(injury.daysRemaining));
+    const label = `${t.injuryUnavailableThrough ?? "Unavailable through injury"} · ${daysRemaining}`;
+    return (
+      <span
+        role="img"
+        aria-label={label}
+        title={label}
+        className="absolute -right-1 -top-1 flex size-5 items-center justify-center rounded-full border border-red-500/60 bg-red-600 text-white shadow"
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true" className="h-3 w-3">
+          <path
+            d="M6 2h4v4h4v4h-4v4H6v-4H2V6h4V2Z"
+            fill="currentColor"
+          />
+        </svg>
+      </span>
+    );
+  };
+  const staminaIndicator = (playerId: string) => {
+    const stamina = getPlayerAvailableStamina(
+      playerId,
+      injuryWorldState,
+      95,
+      staminaWorldState
+    );
+    const riskBand = getStaminaRiskBand(stamina);
+    const riskLabel =
+      t[`staminaRisk_${riskBand}`] ?? riskBand.replace("_", " ");
+    return (
+      <span
+        title={`${t.colStamina ?? "Stamina"} ${stamina}% · ${riskLabel}`}
+        className={`rounded px-1 py-0.5 text-[9px] font-bold ${
+          riskBand === "critical" || riskBand === "high_risk"
+            ? "bg-red-500/15 text-red-300"
+            : riskBand === "caution"
+              ? "bg-amber-500/15 text-amber-300"
+              : "bg-emerald-500/15 text-emerald-300"
+        }`}
+      >
+        {stamina}% · {riskLabel}
+      </span>
+    );
+  };
 
   const { startingXI, subs, reserves } = useMemo(() => {
     const slotToGroup = (slot: string): "GK" | "DF" | "MF" | "FW" => {
@@ -438,7 +519,7 @@ export function TacticsTab({
       return "MF";
     };
 
-    const sorted = [...players].sort((a, b) => b.ovr - a.ovr);
+    const sorted = [...eligiblePlayers].sort((a, b) => b.ovr - a.ovr);
     const usedIds = new Set<string>();
     const xi: (PlayerRow | undefined)[] = new Array(slots.length).fill(undefined);
 
@@ -495,16 +576,27 @@ export function TacticsTab({
       subs: remaining.slice(0, 9),
       reserves: remaining.slice(9),
     };
-  }, [players, slots]);
+  }, [eligiblePlayers, slots]);
 
   const activeLineup = useMemo(() => {
-    if (customOrder && customOrder.length >= 11) return customOrder;
-    return [...startingXI, ...subs, ...reserves];
-  }, [customOrder, startingXI, subs, reserves]);
+    const defaultOrder = [...startingXI, ...subs, ...reserves];
+    if (!customOrder) return defaultOrder;
+    const availableIds = new Set(eligiblePlayers.map((player) => player.id));
+    const ordered = customOrder.filter((player) => availableIds.has(player.id));
+    const orderedIds = new Set(ordered.map((player) => player.id));
+    return [
+      ...ordered,
+      ...defaultOrder.filter((player) => !orderedIds.has(player.id)),
+    ];
+  }, [customOrder, eligiblePlayers, startingXI, subs, reserves]);
 
   const pitchXI = activeLineup.slice(0, 11);
   const pitchSubs = activeLineup.slice(11, 20);
-  const pitchReserves = activeLineup.slice(20);
+  const pitchReserves = [
+    ...activeLineup.slice(20),
+    ...activeInjuries.map(({ player }) => player),
+  ];
+  const emptySubstituteSlots = Math.max(0, 9 - pitchSubs.length);
 
   const handlePitchClick = (idx: number) => {
     if (swapSourceIdx === null) {
@@ -595,6 +687,37 @@ export function TacticsTab({
       className={`flex ${readOnlyLineup ? "min-h-0 w-full" : "h-full"} flex-col gap-4`}
       onClick={() => contextMenu && setContextMenu(null)}
     >
+      {activeInjuries.length > 0 && (
+        <p
+          role="status"
+          className="rounded-menu border border-amber-500/30 bg-amber-500/5 p-2 text-xs text-amber-100"
+        >
+          <span>
+            {(t.injuredPlayersMovedToReserves ??
+              "Injured players moved to reserves") + ":"}
+          </span>
+          <span className="ml-2 inline-flex flex-wrap gap-2">
+            {activeInjuries.map(({ player, injury }) => (
+              <span
+                key={injury.injuryId}
+                className="inline-flex items-center gap-1 rounded bg-canvas/70 px-2 py-1"
+              >
+                <span className="relative inline-flex size-5 items-center justify-center">
+                  {injuryIndicator(player.id)}
+                </span>
+                <span>{player.name}</span>
+                {staminaIndicator(player.id)}
+                <span>
+                  · {(t.injuryDaysRemaining ?? "{days} days remaining").replace(
+                    "{days}",
+                    String(injury.daysRemaining)
+                  )}
+                </span>
+              </span>
+            ))}
+          </span>
+        </p>
+      )}
       {/* Header + Sub-Tabs */}
       {!readOnlyLineup && (
       <section className="rounded-menu border border-hairline bg-surface p-4">
@@ -852,6 +975,7 @@ export function TacticsTab({
                       <span className="whitespace-nowrap rounded bg-elevated/90 px-1.5 py-0.5 text-[10px] font-semibold text-ink">
                         {p.name.split(" ").slice(-1)[0]}
                       </span>
+                      {staminaIndicator(p.id)}
                     </>
                   );
                   return readOnlyLineup ? (
@@ -880,6 +1004,23 @@ export function TacticsTab({
                     </button>
                   );
                 })}
+                {Array.from({ length: emptySubstituteSlots }, (_, index) => (
+                  <div
+                    key={`pitch-empty-sub-${index}`}
+                    aria-hidden="true"
+                    className="flex flex-col items-center gap-1 p-1 opacity-45"
+                  >
+                    <svg viewBox="0 0 64 64" className="h-12 w-12">
+                      <path
+                        d="M20 10 L26 14 C29 16 35 16 38 14 L44 10 L56 18 L51 30 L44 27 L44 54 L20 54 L20 27 L13 30 L8 18 Z"
+                        fill="#334155"
+                        stroke="#1f2630"
+                        strokeWidth="2.5"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -893,6 +1034,9 @@ export function TacticsTab({
                     const shirtNo = p.id.split("-")[1] ?? "—";
                     const badgeText =
                       previewMode === "number" ? shirtNo : p.position;
+                    const isInjured = activeInjuries.some(
+                      ({ player }) => player.id === p.id
+                    );
                     const isSwapActive = swapSourceIdx === 20 + rIdx;
                     const marker = (
                       <>
@@ -909,12 +1053,25 @@ export function TacticsTab({
                           <span className="tabular absolute text-[10px] font-extrabold text-canvas">
                             {badgeText}
                           </span>
+                          {injuryIndicator(p.id)}
                         </div>
                         <span className="whitespace-nowrap rounded bg-elevated/90 px-1.5 py-0.5 text-[10px] font-semibold text-ink">
                           {p.name.split(" ").slice(-1)[0]}
                         </span>
+                        {staminaIndicator(p.id)}
                       </>
                     );
+                    if (isInjured) {
+                      return (
+                        <div
+                          key={p.id}
+                          aria-disabled="true"
+                          className="flex flex-col items-center gap-1 p-1 opacity-70"
+                        >
+                          {marker}
+                        </div>
+                      );
+                    }
                     return (
                       <button
                         key={p.id}
@@ -1402,6 +1559,23 @@ export function TacticsTab({
                     </button>
                   );
                 })}
+                {Array.from({ length: emptySubstituteSlots }, (_, index) => (
+                  <div
+                    key={`empty-sub-${index}`}
+                    aria-hidden="true"
+                    className="flex flex-col items-center gap-1 p-1 opacity-45"
+                  >
+                    <svg viewBox="0 0 64 64" className="h-12 w-12">
+                      <path
+                        d="M20 10 L26 14 C29 16 35 16 38 14 L44 10 L56 18 L51 30 L44 27 L44 54 L20 54 L20 27 L13 30 L8 18 Z"
+                        fill="#334155"
+                        stroke="#1f2630"
+                        strokeWidth="2.5"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -1413,20 +1587,12 @@ export function TacticsTab({
                 {pitchReserves.map((p, rIdx) => {
                   const shirtNo = p.id.split("-")[1] ?? "—";
                   const badgeText = previewMode === "number" ? shirtNo : p.position;
+                  const isInjured = activeInjuries.some(
+                    ({ player }) => player.id === p.id
+                  );
                   const isSwapActive = swapSourceIdx === 20 + rIdx;
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => handleBenchSwap(p.id)}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        setContextMenu({ x: e.clientX, y: e.clientY, player: p });
-                      }}
-                      className={`flex cursor-pointer flex-col items-center gap-1 rounded-menu p-1 transition hover:scale-105 ${
-                        isSwapActive ? "ring-2 ring-white bg-accent/20" : ""
-                      }`}
-                    >
+                  const marker = (
+                    <>
                       <div className="relative flex items-center justify-center">
                         <svg viewBox="0 0 64 64" className="h-12 w-12 drop-shadow">
                           <path
@@ -1440,10 +1606,38 @@ export function TacticsTab({
                         <span className="tabular absolute text-[10px] font-extrabold text-canvas">
                           {badgeText}
                         </span>
+                        {injuryIndicator(p.id)}
                       </div>
                       <span className="whitespace-nowrap rounded bg-elevated/90 px-1.5 py-0.5 text-[10px] font-semibold text-ink">
                         {p.name.split(" ").slice(-1)[0]}
                       </span>
+                    </>
+                  );
+                  if (isInjured) {
+                    return (
+                      <div
+                        key={p.id}
+                        aria-disabled="true"
+                        className="flex flex-col items-center gap-1 p-1 opacity-70"
+                      >
+                        {marker}
+                      </div>
+                    );
+                  }
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => handleBenchSwap(p.id)}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setContextMenu({ x: e.clientX, y: e.clientY, player: p });
+                      }}
+                      className={`flex cursor-pointer flex-col items-center gap-1 rounded-menu p-1 transition hover:scale-105 ${
+                        isSwapActive ? "ring-2 ring-white bg-accent/20" : ""
+                      }`}
+                    >
+                      {marker}
                     </button>
                   );
                 })}

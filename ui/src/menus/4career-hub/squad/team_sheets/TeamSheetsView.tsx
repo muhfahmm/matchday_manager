@@ -1,4 +1,11 @@
 import { useTranslation } from "../../../../i18n/useTranslation";
+import type { PlayerRow } from "../../home/HomeTab";
+import {
+  getPlayerAvailableStamina,
+  getPlayerInjuryState,
+  usePlayerInjuries,
+} from "../injuries_logic";
+import { getStaminaRiskBand, usePlayerStamina } from "../stamina_logic";
 
 export interface TeamSheetData {
   name: string;
@@ -8,22 +15,82 @@ export interface TeamSheetData {
 
 interface TeamSheetsViewProps {
   sheets: (TeamSheetData | null)[];
+  players: PlayerRow[];
+  saveId: string;
+  currentDate: string;
   onLoadSheet: (slotIdx: number) => void;
   onDeleteSheet: (slotIdx: number) => void;
 }
 
 export function TeamSheetsView({
   sheets,
+  players,
+  saveId,
+  currentDate,
   onLoadSheet,
   onDeleteSheet,
 }: TeamSheetsViewProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
+  const { worldState: injuryWorldState } = usePlayerInjuries(saveId, currentDate);
+  const { worldState: staminaWorldState } = usePlayerStamina(saveId, currentDate);
 
   return (
     <section className="rounded-menu border border-hairline bg-surface p-5">
       <h2 className="mb-4 border-b border-hairline pb-3 text-sm font-bold text-accent-bright">
         {t.teamSheetsSlotsTitle ?? "Team Sheets (5 Slots)"}
       </h2>
+
+      <section className="mb-5 rounded-menu border border-hairline bg-elevated p-3">
+        <h3 className="mb-2 text-xs font-bold text-ink">
+          {t.teamSheetHealthTitle ?? "Current squad readiness"}
+        </h3>
+        <div className="grid max-h-48 grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
+          {players.map((player) => {
+            const injury = getPlayerInjuryState(
+              player.id,
+              injuryWorldState
+            )?.activeInjury;
+            const stamina = getPlayerAvailableStamina(
+              player.id,
+              injuryWorldState,
+              95,
+              staminaWorldState
+            );
+            const riskBand = getStaminaRiskBand(stamina);
+            const riskLabel =
+              t[`staminaRisk_${riskBand}`] ?? riskBand.replace("_", " ");
+            return (
+              <div
+                key={player.id}
+                className="flex items-center justify-between gap-2 rounded border border-hairline/60 bg-surface px-2 py-1.5 text-[10px]"
+              >
+                <span className="min-w-0 truncate font-semibold text-ink">
+                  {player.name}
+                  {injury &&
+                    ` · ${(t.injuryDaysRemaining ?? "{days} days remaining").replace(
+                      "{days}",
+                      String(injury.daysRemaining)
+                    )}`}
+                </span>
+                <span className="flex shrink-0 items-center gap-1.5">
+                  <span className="tabular text-ink">{stamina}%</span>
+                  <span
+                    className={`rounded px-1 py-0.5 font-bold ${
+                      riskBand === "critical" || riskBand === "high_risk"
+                        ? "bg-red-500/15 text-red-300"
+                        : riskBand === "caution"
+                          ? "bg-amber-500/15 text-amber-300"
+                          : "bg-emerald-500/15 text-emerald-300"
+                    }`}
+                  >
+                    {riskLabel}
+                  </span>
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
         {sheets.map((sheet, idx) => (

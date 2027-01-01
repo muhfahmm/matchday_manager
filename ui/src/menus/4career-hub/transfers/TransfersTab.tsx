@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "../../../i18n/useTranslation";
 import type { TeamOption } from "../../2team-picker/TeamPickerScreen";
 import type { PlayerRow } from "../home/HomeTab";
+import type { InjuryWorldState } from "../squad/injuries_logic/types";
+import type { StaminaWorldState } from "../squad/stamina_logic/types";
 import { BackButton, HubGrid } from "../shared/HubCards";
 import { ActiveNegotiationsView } from "./active_negotiations/ActiveNegotiationsView";
 import { TransferListsView } from "./lists/TransferListsView";
@@ -43,6 +45,8 @@ interface TransfersTabProps {
   players: PlayerRow[];
   currentDate: string;
   careerStartDate: string;
+  injuryWorldState?: InjuryWorldState | null;
+  staminaWorldState?: StaminaWorldState | null;
 }
 
 export function TransfersTab({
@@ -52,6 +56,8 @@ export function TransfersTab({
   players,
   currentDate,
   careerStartDate,
+  injuryWorldState,
+  staminaWorldState,
 }: TransfersTabProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const [section, setSection] = useState<TransferSection>("hub");
@@ -163,6 +169,8 @@ export function TransfersTab({
         {section === "negotiations" && (
           <ActiveNegotiationsView
             negotiations={store.negotiations}
+            injuryWorldState={injuryWorldState}
+            staminaWorldState={staminaWorldState}
             onProceed={(id) => run((current) => proceedToContract(current, id))}
             onCounter={(id, fee) =>
               run((current) => counterNegotiation(current, id, fee, currentDate))
@@ -210,6 +218,8 @@ export function TransfersTab({
             players={players}
             currentDate={currentDate}
             negotiations={store.negotiations}
+            injuryWorldState={injuryWorldState}
+            staminaWorldState={staminaWorldState}
             contractOverrides={currentContracts}
             onSaveTerms={(id, terms) =>
               run((current) => saveNegotiationTerms(current, id, terms))

@@ -6,6 +6,7 @@ const {
   getTeams,
   getContinentalTeams,
   getPlayersByClub,
+  getAllPlayers,
   searchPlayers,
   updateTeamImage,
   ensurePromotionRelegationSchema,
@@ -131,6 +132,7 @@ function registerDatabaseHandlers() {
   ipcMain.handle("db:getPlayersByClub", (_event, clubId, careerStartDate) =>
     getPlayersByClub(clubId, careerStartDate)
   );
+  ipcMain.handle("db:getAllPlayers", () => getAllPlayers());
   ipcMain.handle("db:searchPlayers", (_event, filters) =>
     searchPlayers(filters)
   );
