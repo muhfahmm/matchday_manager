@@ -1,5 +1,5 @@
-import type { InjuryRecord, InjuryWorldState } from "../../injuries_logic/types";
-import { getPlayerInjuryState } from "../../injuries_logic/injuryEngine";
+import type { InjuryRecord, InjuryWorldState } from "../../logic/injuries_logic/types";
+import { getPlayerInjuryState } from "../../logic/injuries_logic/injuryEngine";
 import { useTranslation } from "../../../../../i18n/useTranslation";
 
 interface InjuryHistoryViewProps {

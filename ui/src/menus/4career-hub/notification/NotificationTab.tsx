@@ -4,8 +4,8 @@ import {
   useTransferCareerStore,
   type TransferNotification,
 } from "../transfers/transferStore";
-import { usePlayerInjuries } from "../squad/injuries_logic/usePlayerInjuries";
-import { getStaminaRiskBand, usePlayerStamina } from "../squad/stamina_logic";
+import { usePlayerInjuries } from "../squad/logic/injuries_logic/usePlayerInjuries";
+import { getStaminaRiskBand, usePlayerStamina } from "../squad/logic/stamina_logic";
 
 function notificationMessage(
   notice: TransferNotification,

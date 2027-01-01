@@ -150,6 +150,12 @@ function rollForTeams(
   const mergedInjuries: InjuryRecord[] = [];
   const skippedTeamIds: string[] = [];
   const processedPlayerIds = new Set<string>();
+  const injuriesByPlayer = new Map<string, InjuryRecord[]>();
+  for (const injury of nextInjuries) {
+    const history = injuriesByPlayer.get(injury.playerId) ?? [];
+    history.push(injury);
+    injuriesByPlayer.set(injury.playerId, history);
+  }
 
   for (const team of teams ?? []) {
     const teamId = team?.teamId?.trim();
@@ -191,13 +197,17 @@ function rollForTeams(
         0,
         Math.min(30, player.daysSinceLastMatch ?? (recentMinutes > 0 ? 2 : 7))
       );
-      const history = nextInjuries.filter(
-        (injury) => injury.playerId === playerId
-      );
+      const history = injuriesByPlayer.get(playerId) ?? [];
       if (history.some((injury) => injury.isActive)) continue;
-      const lastInjury = history
-        .filter((injury) => !injury.isActive)
-        .sort((a, b) => b.endsAt.localeCompare(a.endsAt))[0];
+      let lastInjury: InjuryRecord | undefined;
+      for (const injury of history) {
+        if (
+          !injury.isActive &&
+          (!lastInjury || injury.endsAt > lastInjury.endsAt)
+        ) {
+          lastInjury = injury;
+        }
+      }
       const daysSinceInjury = Math.max(
         0,
         player.daysSinceInjury ??

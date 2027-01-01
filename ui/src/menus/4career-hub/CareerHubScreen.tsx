@@ -11,13 +11,17 @@ import {
   usePlayerInjuries,
   type InjuryParticipant,
   type InjuryTeamInput,
-} from "./squad/injuries_logic";
+} from "./squad/logic/injuries_logic";
 import {
   getStaminaRiskBand,
   getPlayerStaminaState,
   recoverStaminaByDays,
   usePlayerStamina,
-} from "./squad/stamina_logic";
+} from "./squad/logic/stamina_logic";
+import {
+  getTrainingLoad,
+  useTrainingIntensity,
+} from "./squad/logic/training_logic";
 import { TransfersTab } from "./transfers/TransfersTab";
 import { ProfileTab } from "./profile/ProfileTab";
 import { NotificationTab } from "./notification/NotificationTab";
@@ -223,6 +227,10 @@ function formatDate(iso: string, withYear = true): string {
     month: "short",
     ...(withYear ? { weekday: "short", year: "numeric" } : {}),
   });
+}
+
+function yieldToBrowser(): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, 0));
 }
 
 function findCareerClub(teams: TeamOption[], clubId: string) {
@@ -659,12 +667,15 @@ export function CareerHubScreen({
     error: staminaStateError,
     updateWorldState: updateStaminaWorldState,
   } = usePlayerStamina(saveId, currentDate);
-  const highFatiguePlayerCount = Object.values(
-    staminaWorldState?.players ?? {}
-  ).filter((player) => {
-    const band = getStaminaRiskBand(player.currentStamina);
-    return band === "high_risk" || band === "critical";
-  }).length;
+  const { intensities: trainingIntensities } = useTrainingIntensity(saveId);
+  const highFatiguePlayerCount = useMemo(
+    () =>
+      Object.values(staminaWorldState?.players ?? {}).filter((player) => {
+        const band = getStaminaRiskBand(player.currentStamina);
+        return band === "high_risk" || band === "critical";
+      }).length,
+    [staminaWorldState]
+  );
   const { records: playerMatchRecords, loadError: playerMatchRecordsError } =
     usePlayerMatchRecords(saveId);
   const [databasePlayers, setDatabasePlayers] = useState<PlayerRow[]>([]);
@@ -820,23 +831,90 @@ export function CareerHubScreen({
   }, [saveId]);
   useEffect(() => {
     if (!injuryWorldState || !staminaWorldState || !worldPlayersLoaded) return;
-    let nextState = injuryWorldState;
-    let nextStaminaState = staminaWorldState;
-    while (nextState.asOfDate < currentDate) {
-      const previousSeason = getSeasonStartYear(nextState.asOfDate);
-      nextState = advanceInjuriesByDays(1, nextState).worldState;
-      const nextSeason = getSeasonStartYear(nextState.asOfDate);
-      if (nextSeason > previousSeason) {
-        nextState = archiveInjuriesForSeason(nextState, previousSeason);
+    let active = true;
+    const advanceHealthToCurrentDate = async () => {
+      let nextState = injuryWorldState;
+      let nextStaminaState = staminaWorldState;
+      while (nextState.asOfDate < currentDate) {
+        const previousSeason = getSeasonStartYear(nextState.asOfDate);
+        nextState = advanceInjuriesByDays(1, nextState).worldState;
+        const nextSeason = getSeasonStartYear(nextState.asOfDate);
+        if (nextSeason > previousSeason) {
+          nextState = archiveInjuriesForSeason(nextState, previousSeason);
+        }
+        if (nextStaminaState.asOfDate < nextState.asOfDate) {
+          const injuredPlayerIds = new Set(
+            nextState.injuries
+              .filter(
+                (injury) =>
+                  injury.isActive &&
+                  injury.startsAt <= nextState.asOfDate &&
+                  injury.endsAt >= nextState.asOfDate
+              )
+              .map((injury) => injury.playerId)
+          );
+          nextStaminaState = recoverStaminaByDays(
+            1,
+            nextStaminaState,
+            injuredPlayerIds
+          ).worldState;
+        }
+        const teamsWithStamina = worldInjuryTeams.map((team) => ({
+          ...team,
+          players: team.players?.map((player) => {
+            const stamina = getPlayerStaminaState(
+              player.playerId,
+              nextStaminaState,
+              nextState.asOfDate
+            );
+            const daysSinceLastMatch = stamina.lastMatchDate
+              ? Math.max(
+                  0,
+                  Math.floor(
+                    (Date.parse(`${nextState.asOfDate}T00:00:00.000Z`) -
+                      Date.parse(`${stamina.lastMatchDate}T00:00:00.000Z`)) /
+                      86_400_000
+                  )
+                )
+              : 30;
+            return {
+              ...player,
+              currentStamina: stamina.currentStamina,
+              matchFitness: stamina.matchFitness,
+              fatigueDebt: stamina.fatigueDebt,
+              daysSinceLastMatch,
+              trainingLoad: getTrainingLoad(
+                player.playerId
+                  ? trainingIntensities[player.playerId]
+                  : undefined
+              ),
+            };
+          }),
+        }));
+        nextState = rollTrainingInjuriesForAllTeams(
+          teamsWithStamina,
+          nextState,
+          nextState.asOfDate,
+          nextState.asOfDate
+        ).worldState;
+        if (nextState.asOfDate < currentDate) {
+          await yieldToBrowser();
+          if (!active) return;
+        }
       }
-      if (nextStaminaState.asOfDate < nextState.asOfDate) {
+      while (nextStaminaState.asOfDate < currentDate) {
+        const nextDateValue = new Date(
+          `${nextStaminaState.asOfDate}T00:00:00.000Z`
+        );
+        nextDateValue.setUTCDate(nextDateValue.getUTCDate() + 1);
+        const nextDate = nextDateValue.toISOString().slice(0, 10);
         const injuredPlayerIds = new Set(
           nextState.injuries
             .filter(
               (injury) =>
                 injury.isActive &&
-                injury.startsAt <= nextState.asOfDate &&
-                injury.endsAt >= nextState.asOfDate
+                injury.startsAt <= nextDate &&
+                injury.endsAt >= nextDate
             )
             .map((injury) => injury.playerId)
         );
@@ -845,74 +923,32 @@ export function CareerHubScreen({
           nextStaminaState,
           injuredPlayerIds
         ).worldState;
+        if (nextStaminaState.asOfDate < currentDate) {
+          await yieldToBrowser();
+          if (!active) return;
+        }
       }
-      const teamsWithStamina = worldInjuryTeams.map((team) => ({
-        ...team,
-        players: team.players?.map((player) => {
-          const stamina = getPlayerStaminaState(
-            player.playerId,
-            nextStaminaState,
-            nextState.asOfDate
-          );
-          const daysSinceLastMatch = stamina.lastMatchDate
-            ? Math.max(
-                0,
-                Math.floor(
-                  (Date.parse(`${nextState.asOfDate}T00:00:00.000Z`) -
-                    Date.parse(`${stamina.lastMatchDate}T00:00:00.000Z`)) /
-                    86_400_000
-                )
-              )
-            : 30;
-          return {
-            ...player,
-            currentStamina: stamina.currentStamina,
-            matchFitness: stamina.matchFitness,
-            fatigueDebt: stamina.fatigueDebt,
-            daysSinceLastMatch,
-            trainingLoad: 0.35,
-          };
-        }),
-      }));
-      nextState = rollTrainingInjuriesForAllTeams(
-        teamsWithStamina,
-        nextState,
-        nextState.asOfDate,
-        nextState.asOfDate
-      ).worldState;
-    }
-    while (nextStaminaState.asOfDate < currentDate) {
-      const nextDateValue = new Date(
-        `${nextStaminaState.asOfDate}T00:00:00.000Z`
-      );
-      nextDateValue.setUTCDate(nextDateValue.getUTCDate() + 1);
-      const nextDate = nextDateValue.toISOString().slice(0, 10);
-      const injuredPlayerIds = new Set(
-        nextState.injuries
-          .filter(
-            (injury) =>
-              injury.isActive &&
-              injury.startsAt <= nextDate &&
-              injury.endsAt >= nextDate
-          )
-          .map((injury) => injury.playerId)
-      );
-      nextStaminaState = recoverStaminaByDays(
-        1,
-        nextStaminaState,
-        injuredPlayerIds
-      ).worldState;
-    }
-    if (nextState !== injuryWorldState) {
-      updateInjuryWorldState(() => nextState);
-    }
-    if (nextStaminaState !== staminaWorldState) {
-      updateStaminaWorldState(() => nextStaminaState);
-    }
+      if (!active) return;
+      if (nextState !== injuryWorldState) {
+        updateInjuryWorldState(() => nextState);
+      }
+      if (nextStaminaState !== staminaWorldState) {
+        updateStaminaWorldState(() => nextStaminaState);
+      }
+    };
+    void advanceHealthToCurrentDate().catch((error: unknown) => {
+      if (active) {
+        console.error("Could not advance player health to the current date.", error);
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, [
     currentDate,
     injuryWorldState,
     staminaWorldState,
+    trainingIntensities,
     updateInjuryWorldState,
     updateStaminaWorldState,
     worldInjuryTeams,
@@ -1154,6 +1190,11 @@ export function CareerHubScreen({
       playoffStandingsRevision,
     ]
   );
+  const seasonFixturesRef = useRef(seasonFixtures);
+  useEffect(() => {
+    seasonFixturesRef.current = seasonFixtures;
+  }, [seasonFixtures]);
+
   useEffect(() => {
     if (leagueTeams.length < 2) return;
     measureSync("rebuildLeagueStandings", () =>
@@ -1893,9 +1934,13 @@ export function CareerHubScreen({
     !hasUnplayedSeasonFixtures &&
     isPlayoffComplete &&
     (!todayFixture || todayFixture.status === "played");
-  const nextFixture = seasonFixtures
-    .filter((f) => f.date >= currentDate && f.status !== "played")
-    .sort((a, b) => a.date.localeCompare(b.date))[0];
+  const nextFixture = useMemo(
+    () =>
+      seasonFixtures
+        .filter((fixture) => fixture.date >= currentDate && fixture.status !== "played")
+        .sort((first, second) => first.date.localeCompare(second.date))[0],
+    [currentDate, seasonFixtures]
+  );
   const seasonWeek = Math.max(
     1,
     Math.floor((Date.parse(currentDate) - Date.parse(`${seasonYear}-07-01`)) / 604_800_000) + 1
@@ -2662,6 +2707,7 @@ export function CareerHubScreen({
     let active = true;
     const fillMissingPlayerMatchStats = async (isActive: () => boolean) => {
       try {
+        const fixturesForStats = seasonFixturesRef.current;
         const key = `matchday_player_stats_v1:${saveId}`;
         let records = parsePlayerMatchRecords(window.localStorage.getItem(key));
 
@@ -2669,7 +2715,7 @@ export function CareerHubScreen({
           return rebalanceScoreEstimateRecord(record);
         });
 
-        for (const fixture of seasonFixtures) {
+        for (const fixture of fixturesForStats) {
           if (fixture.status !== "played" || !fixture.score) continue;
           const fixtureSeasonYear = getSeasonStartYear(fixture.date);
           const fixtureRoster = transferCareerStore.error
@@ -2765,7 +2811,7 @@ export function CareerHubScreen({
             })
           );
 
-          for (const fixture of seasonFixtures) {
+          for (const fixture of fixturesForStats) {
             if (
               fixture.status !== "played" ||
               !fixture.score ||
@@ -2837,7 +2883,7 @@ export function CareerHubScreen({
           }
 
           const processedMatchIds = new Set<string>();
-          for (const fixture of seasonFixtures) {
+          for (const fixture of fixturesForStats) {
             if (fixture.status !== "played" || !fixture.date) continue;
             const matches = getOtherMatchesForDate(
               fixture.date,
@@ -3096,7 +3142,7 @@ export function CareerHubScreen({
     manager?.formation,
     playersLoading,
     saveId,
-    seasonFixtures,
+    userResultsVersion,
     seasonYear,
     transferCareerStore.error,
     transferCareerStore.store,

@@ -2,8 +2,8 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "../../../i18n/useTranslation";
 import type { TeamOption } from "../../2team-picker/TeamPickerScreen";
 import type { PlayerRow } from "../home/HomeTab";
-import type { InjuryWorldState } from "../squad/injuries_logic/types";
-import type { StaminaWorldState } from "../squad/stamina_logic/types";
+import type { InjuryWorldState } from "../squad/logic/injuries_logic/types";
+import type { StaminaWorldState } from "../squad/logic/stamina_logic/types";
 import { BackButton, HubGrid } from "../shared/HubCards";
 import { ActiveNegotiationsView } from "./active_negotiations/ActiveNegotiationsView";
 import { TransferListsView } from "./lists/TransferListsView";
@@ -271,7 +271,7 @@ export function TransfersTab({
           {
             id: "lists",
             title: t.transferShortlist ?? "Shortlist",
-            tag: t.shortList ?? "Shortlist",
+            tag: t.transferShortlistTag ?? "Shortlist",
             desc:
               t.transferListsCard ??
               "Review players added from Search Player.",

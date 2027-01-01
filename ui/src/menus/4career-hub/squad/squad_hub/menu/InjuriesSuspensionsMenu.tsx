@@ -1,6 +1,6 @@
 import { useTranslation } from "../../../../../i18n/useTranslation";
 import type { PlayerRow } from "../../../home/HomeTab";
-import type { InjuryRecord } from "../../injuries_logic/types";
+import type { InjuryRecord } from "../../logic/injuries_logic/types";
 
 export interface ActiveSquadInjury {
   player: PlayerRow;

@@ -21,18 +21,18 @@ import {
   filterEligiblePlayers,
   isPlayerEligibleForMatch,
   rollMatchInjuriesForAllTeams,
-} from "../../squad/injuries_logic/injuryEngine.ts";
-import { createEmptyInjuryWorldState } from "../../squad/injuries_logic/injuryPersistence.ts";
-import type { InjuryWorldState } from "../../squad/injuries_logic/types.ts";
+} from "../../squad/logic/injuries_logic/injuryEngine.ts";
+import { createEmptyInjuryWorldState } from "../../squad/logic/injuries_logic/injuryPersistence.ts";
+import type { InjuryWorldState } from "../../squad/logic/injuries_logic/types.ts";
 import {
   applyPostMatchStaminaForAllTeams,
   createEmptyStaminaWorldState,
   getPlayerStaminaState,
-} from "../../squad/stamina_logic/index.ts";
+} from "../../squad/logic/stamina_logic/index.ts";
 import type {
   StaminaTeamInput,
   StaminaWorldState,
-} from "../../squad/stamina_logic/types.ts";
+} from "../../squad/logic/stamina_logic/types.ts";
 
 const RATING_WEIGHT = 0.045;
 

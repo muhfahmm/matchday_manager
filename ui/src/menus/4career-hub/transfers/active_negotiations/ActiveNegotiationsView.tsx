@@ -8,9 +8,9 @@ import {
   getPlayerAvailableStamina,
   getPlayerInjuryState,
   type InjuryWorldState,
-} from "../../squad/injuries_logic";
-import { getStaminaRiskBand } from "../../squad/stamina_logic";
-import type { StaminaWorldState } from "../../squad/stamina_logic/types";
+} from "../../squad/logic/injuries_logic";
+import { getStaminaRiskBand } from "../../squad/logic/stamina_logic";
+import type { StaminaWorldState } from "../../squad/logic/stamina_logic/types";
 
 interface ActiveNegotiationsViewProps {
   negotiations: TransferNegotiation[];

@@ -4,8 +4,8 @@ import {
   getPlayerAvailableStamina,
   getPlayerInjuryState,
   usePlayerInjuries,
-} from "../injuries_logic";
-import { getStaminaRiskBand, usePlayerStamina } from "../stamina_logic";
+} from "../logic/injuries_logic";
+import { getStaminaRiskBand, usePlayerStamina } from "../logic/stamina_logic";
 
 export interface TeamSheetData {
   name: string;

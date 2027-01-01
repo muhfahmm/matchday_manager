@@ -3,10 +3,10 @@ import type { PlayerRow } from "../../../home/HomeTab";
 import {
   getPlayerAvailableStamina,
   getPlayerInjuryState,
-} from "../../injuries_logic/injuryEngine";
-import type { InjuryWorldState } from "../../injuries_logic/types";
-import { getStaminaRiskBand } from "../../stamina_logic";
-import type { StaminaWorldState } from "../../stamina_logic/types";
+} from "../../logic/injuries_logic/injuryEngine";
+import type { InjuryWorldState } from "../../logic/injuries_logic/types";
+import { getStaminaRiskBand } from "../../logic/stamina_logic";
+import type { StaminaWorldState } from "../../logic/stamina_logic/types";
 
 const ISO3_TO_ISO2: Record<string, string> = {
   ENG: "gb-eng", SCO: "gb-sct", WAL: "gb-wls", ESP: "es", FRA: "fr",

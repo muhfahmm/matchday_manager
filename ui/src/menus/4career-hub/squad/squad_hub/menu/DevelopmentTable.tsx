@@ -1,10 +1,14 @@
-import { useState } from "react";
 import { useTranslation } from "../../../../../i18n/useTranslation";
 import { CustomSelect } from "../../../../../components/CustomSelect";
 import type { PlayerRow } from "../../../home/HomeTab";
+import {
+  isTrainingIntensity,
+  useTrainingIntensity,
+} from "../../logic/training_logic";
 
 interface DevelopmentTableProps {
   players: PlayerRow[];
+  saveId: string;
   selectedPlayerId: string;
   onSelect: (id: string) => void;
   onContextMenu: (e: React.MouseEvent, player: PlayerRow) => void;
@@ -12,31 +16,32 @@ interface DevelopmentTableProps {
 
 export function DevelopmentTable({
   players,
+  saveId,
   selectedPlayerId,
   onSelect,
   onContextMenu,
 }: DevelopmentTableProps) {
   const t = useTranslation("career-hub");
-  const focusOptions = [
-    { value: "balanced", label: t.focusBalanced ?? "Balanced" },
-    { value: "finishing", label: t.focusFinishing ?? "Finishing & Attacking" },
-    { value: "passing", label: t.focusPassing ?? "Passing & Vision" },
-    { value: "defensive", label: t.focusDefensive ?? "Defensive Positioning" },
-    { value: "pace", label: t.focusPace ?? "Pace & Stamina" },
-    { value: "goalkeeping", label: t.focusGoalkeeping ?? "Goalkeeping" },
-  ];
-  const [focusMap, setFocusMap] = useState<Record<string, string>>({});
-  const [intensityMap, setIntensityMap] = useState<Record<string, string>>({});
-
+  const { intensities, error, setPlayerIntensity } =
+    useTrainingIntensity(saveId);
   const intensityOptions = [
-    { value: "rest", label: t.intensityRest ?? "Rest" },
     { value: "light", label: t.intensityLight ?? "Light" },
     { value: "normal", label: t.intensityNormal ?? "Normal" },
-    { value: "double", label: t.intensityDouble ?? "Double" },
+    { value: "intense", label: t.intensityIntense ?? "Intense" },
   ];
 
   return (
-    <div className="overflow-x-auto">
+    <div className="space-y-2">
+      {error && (
+        <p
+          role="alert"
+          className="rounded-menu border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-200"
+        >
+          {t.trainingIntensityError ??
+            "Training intensity settings could not be loaded or saved."}
+        </p>
+      )}
+      <div className="overflow-x-auto">
       <table className="w-full text-left text-xs">
         <thead>
           <tr className="border-b border-hairline text-[11px] text-ink-muted">
@@ -47,7 +52,6 @@ export function DevelopmentTable({
             <th className="py-2 pr-3 text-center">
               {t.colOvr ?? "OVR"} / {t.colPot ?? "POT"}
             </th>
-            <th className="py-2 pr-3">{t.colFocus ?? "Training Focus"}</th>
             <th className="py-2 pr-3">{t.colIntensity ?? "Training Intensity"}</th>
             <th className="py-2 text-right">{t.colProgress ?? "Progress"}</th>
           </tr>
@@ -58,9 +62,7 @@ export function DevelopmentTable({
             const shirtNo = p.id.split("-")[1] ?? "—";
             const gap = Math.max(0, p.pot - p.ovr);
             const progressPct = Math.min(100, Math.max(25, 100 - gap * 8));
-            const currentFocus =
-              focusMap[p.id] ?? (p.position === "GK" ? "goalkeeping" : "balanced");
-            const currentIntensity = intensityMap[p.id] ?? "normal";
+            const currentIntensity = intensities[p.id] ?? "normal";
 
             return (
               <tr
@@ -89,24 +91,13 @@ export function DevelopmentTable({
                   onClick={(e) => e.stopPropagation()}
                 >
                   <CustomSelect
-                    value={currentFocus}
-                    options={focusOptions}
-                    onChange={(val) =>
-                      setFocusMap((prev) => ({ ...prev, [p.id]: val }))
-                    }
-                    menuWidthClass="w-48"
-                  />
-                </td>
-                <td
-                  className="py-2.5 pr-3"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <CustomSelect
                     value={currentIntensity}
                     options={intensityOptions}
-                    onChange={(val) =>
-                      setIntensityMap((prev) => ({ ...prev, [p.id]: val }))
-                    }
+                    onChange={(value) => {
+                      if (isTrainingIntensity(value)) {
+                        setPlayerIntensity(p.id, value);
+                      }
+                    }}
                     menuWidthClass="w-36"
                   />
                 </td>
@@ -128,6 +119,7 @@ export function DevelopmentTable({
           })}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }

@@ -57,8 +57,8 @@ import { FixturesCalendarGrid } from "./FixturesCalendarGrid";
 import { getEuropeanLeaguePhaseDrawEvent } from "./europeanLeaguePhaseDrawSchedule";
 import { SkipToDateModal } from "./SkipToDateModal";
 import { SkipCupDrawingModal } from "../cup_draw/SkipCupDrawingModal";
-import { usePlayerInjuries } from "../../squad/injuries_logic/usePlayerInjuries";
-import { usePlayerStamina } from "../../squad/stamina_logic";
+import { usePlayerInjuries } from "../../squad/logic/injuries_logic/usePlayerInjuries";
+import { usePlayerStamina } from "../../squad/logic/stamina_logic";
 import { SkipToEndSeasonButton } from "../../debug/SkipToEndSeasonButton";
 import {
   CUP_DRAW_AUTO_SKIP_UPDATED_EVENT,

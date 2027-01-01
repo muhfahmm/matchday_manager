@@ -12,8 +12,8 @@ import {
   decodePlayerMatchRecords,
   serializePlayerMatchRecords,
 } from "./playerStatsCodec.ts";
-import type { InjuryWorldState } from "../../squad/injuries_logic/types";
-import type { StaminaWorldState } from "../../squad/stamina_logic/types";
+import type { InjuryWorldState } from "../../squad/logic/injuries_logic/types.ts";
+import type { StaminaWorldState } from "../../squad/logic/stamina_logic/types";
 
 export const PLAYER_STATS_UPDATED_EVENT = "matchday-player-stats-updated";
 

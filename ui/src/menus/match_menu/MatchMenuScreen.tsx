@@ -13,9 +13,9 @@ import {
 } from "../4career-hub/transfers/transferStore";
 import { usePlayerMatchRecords } from "../4career-hub/office/player_stats/usePlayerMatchRecords";
 import { buildWeeklyRotatedLineup } from "./rotation_squad/weeklyRotation";
-import { filterEligiblePlayers } from "../4career-hub/squad/injuries_logic";
-import { usePlayerInjuries } from "../4career-hub/squad/injuries_logic/usePlayerInjuries";
-import { usePlayerStamina } from "../4career-hub/squad/stamina_logic";
+import { filterEligiblePlayers } from "../4career-hub/squad/logic/injuries_logic";
+import { usePlayerInjuries } from "../4career-hub/squad/logic/injuries_logic/usePlayerInjuries";
+import { usePlayerStamina } from "../4career-hub/squad/logic/stamina_logic";
 
 interface MatchMenuScreenProps {
   saveId: string;

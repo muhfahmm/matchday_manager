@@ -11,10 +11,10 @@ import { ContractSourceBadge } from "../ContractSourceBadge";
 import {
   getPlayerAvailableStamina,
   getPlayerInjuryState,
-} from "../../squad/injuries_logic";
-import type { InjuryWorldState } from "../../squad/injuries_logic/types";
-import { getStaminaRiskBand } from "../../squad/stamina_logic";
-import type { StaminaWorldState } from "../../squad/stamina_logic/types";
+} from "../../squad/logic/injuries_logic";
+import type { InjuryWorldState } from "../../squad/logic/injuries_logic/types";
+import { getStaminaRiskBand } from "../../squad/logic/stamina_logic";
+import type { StaminaWorldState } from "../../squad/logic/stamina_logic/types";
 import {
   formatContractRemainingDuration,
   getContractRemainingDuration,

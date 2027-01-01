@@ -6,7 +6,7 @@ import {
   getSeasonStartYear,
 } from "../office/fixtures/fixturesData";
 import { getLeagueStandings, getTeamForm } from "../office/standings/shared/standingsData";
-import type { InjuryWorldState } from "../squad/injuries_logic/types";
+import type { InjuryWorldState } from "../squad/logic/injuries_logic/types";
 
 export type PlayerContractSource =
   | "transfermarkt_2026_27"

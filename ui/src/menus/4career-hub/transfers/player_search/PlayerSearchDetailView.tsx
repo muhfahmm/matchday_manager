@@ -11,8 +11,8 @@ import {
   getPlayerAvailableStamina,
   getPlayerInjuryState,
   usePlayerInjuries,
-} from "../../squad/injuries_logic";
-import { getStaminaRiskBand, usePlayerStamina } from "../../squad/stamina_logic";
+} from "../../squad/logic/injuries_logic";
+import { getStaminaRiskBand, usePlayerStamina } from "../../squad/logic/stamina_logic";
 import { InjuryHistoryView } from "../../squad/squad_hub/menu/InjuryHistoryView";
 import {
   estimateTransferFee,

@@ -9,10 +9,11 @@ import {
   isPlayerEligibleForMatch,
   loadInjuryWorldState,
   rollMatchInjuriesForAllTeams,
+  rollTrainingInjuriesForAllTeams,
   saveInjuryWorldState,
   type InjuryStorage,
   type InjuryWorldState,
-} from "../../src/menus/4career-hub/squad/injuries_logic/index.ts";
+} from "../../src/menus/4career-hub/squad/logic/injuries_logic/index.ts";
 
 class MemoryStorage implements InjuryStorage {
   private readonly values = new Map<string, string>();
@@ -104,6 +105,52 @@ test("injury recovery advances days once and restores match eligibility", () => 
     true
   );
   assert.deepEqual(repeated.worldState, result.worldState);
+});
+
+test("training injury rolls use the latest recovered injury regardless of history order", () => {
+  const recovered = advanceInjuriesByDays(
+    200,
+    rollUntilInjured(createEmptyInjuryWorldState("save-1", "2026-07-01"))
+  ).worldState;
+  const original = recovered.injuries[0];
+  const olderInjury = {
+    ...original,
+    injuryId: `${original.injuryId}-older`,
+    startsAt: "2026-07-01",
+    endsAt: "2026-07-20",
+    isActive: false,
+    daysRemaining: 0,
+  };
+  const latestInjury = {
+    ...original,
+    injuryId: `${original.injuryId}-latest`,
+    startsAt: "2026-08-01",
+    endsAt: "2026-08-20",
+    isActive: false,
+    daysRemaining: 0,
+  };
+  const runRoll = (injuries: InjuryWorldState["injuries"]) =>
+    rollTrainingInjuriesForAllTeams(
+      [{
+        teamId: "team-1",
+        players: [{
+          playerId: "player-1",
+          currentStamina: 95,
+          matchFitness: 95,
+          fatigueDebt: 0,
+          daysSinceLastMatch: 30,
+          trainingLoad: 0.35,
+        }],
+      }],
+      { ...recovered, injuries },
+      recovered.asOfDate,
+      recovered.asOfDate
+    );
+
+  const chronological = runRoll([olderInjury, latestInjury]);
+  const reversed = runRoll([latestInjury, olderInjury]);
+
+  assert.deepEqual(chronological.newInjuries, reversed.newInjuries);
 });
 
 test("recovered injury remains available in player history", () => {

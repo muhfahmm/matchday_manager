@@ -8,8 +8,8 @@ import {
   recoverStaminaByDays,
   saveStaminaWorldState,
   type StaminaStorage,
-} from "../../src/menus/4career-hub/squad/stamina_logic/index.ts";
-import { createEmptyInjuryWorldState } from "../../src/menus/4career-hub/squad/injuries_logic/index.ts";
+} from "../../src/menus/4career-hub/squad/logic/stamina_logic/index.ts";
+import { createEmptyInjuryWorldState } from "../../src/menus/4career-hub/squad/logic/injuries_logic/index.ts";
 import { simulateSkippedMatch } from "../../src/menus/4career-hub/office/fixtures/skipMatchSim.ts";
 import type { FixtureItem } from "../../src/menus/4career-hub/office/fixtures/fixturesData.ts";
 

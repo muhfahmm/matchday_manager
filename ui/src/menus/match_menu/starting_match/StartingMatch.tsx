@@ -23,13 +23,13 @@ import {
   isPlayerEligibleForMatch,
   rollMatchInjuriesForAllTeams,
   type InjuryWorldState,
-} from "../../4career-hub/squad/injuries_logic";
+} from "../../4career-hub/squad/logic/injuries_logic";
 import {
   applyPostMatchStaminaForAllTeams,
   createEmptyStaminaWorldState,
   getPlayerStaminaState,
   type StaminaWorldState,
-} from "../../4career-hub/squad/stamina_logic";
+} from "../../4career-hub/squad/logic/stamina_logic";
 
 export interface MatchSide {
   teamId: string;
