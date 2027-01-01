@@ -1,6 +1,6 @@
 import type { BracketRound } from "./standingsData";
-import { getActiveLang, useTranslation } from "../../../../i18n/useTranslation";
-import { UserClubMarker } from "../UserClubMarker";
+import { getActiveLang, useTranslation } from "../../../../../i18n/useTranslation";
+import { UserClubMarker } from "../../UserClubMarker";
 
 interface CupBracketViewProps {
   rounds: BracketRound[];

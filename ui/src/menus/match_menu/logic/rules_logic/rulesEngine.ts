@@ -5,6 +5,7 @@ import { updateClock } from "./matchClock";
 import { opponentOf, startGoalCelebration, startRestart } from "./restarts";
 import { updateShootout } from "./shootout";
 import { startVarCheck, updateVar } from "./varReview";
+import { fallbackGoalScorer } from "./goalScorer";
 
 const GOAL_STOPPAGE_MINUTES = 1;
 
@@ -45,7 +46,15 @@ export function handleBoundary(state: MatchSimState): boolean {
     if (attackingTeam === 0) state.homeScore += 1;
     else state.awayScore += 1;
     state.rules.stoppage += GOAL_STOPPAGE_MINUTES;
-    const scorer = kicker ?? state.players.find((p) => p.teamIndex === attackingTeam);
+    const scorer =
+      kicker ??
+      fallbackGoalScorer(
+        state.players,
+        attackingTeam,
+        state.lastTouchTeam,
+        attackingTeam === 0 ? PITCH_LENGTH : 0,
+        CENTER.y
+      );
     if (!scorer) return true;
     state.events.push({ type: "goal", teamIndex: attackingTeam, playerId: scorer.id, at: { x, y } });
     startGoalCelebration(state, attackingTeam, scorer.id, { x, y });

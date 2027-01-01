@@ -12,7 +12,7 @@ import {
   type ArchivedAssociationCoefficientSeasons,
 } from "./associationCoefficients";
 import { getRecordedEuropeanFixtureResults } from "../fixtures/fixturesData";
-import { LEAGUE_STANDINGS_UPDATED_EVENT } from "../standings/standingsData";
+import { LEAGUE_STANDINGS_UPDATED_EVENT } from "../standings/shared/standingsData";
 
 interface LeagueCoefficientsViewProps {
   saveId: string;

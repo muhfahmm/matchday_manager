@@ -20,13 +20,13 @@ import type { EuropeanQualificationEntries } from "../../../competitionLogic/eur
 import { BackButton, HubGrid } from "../shared/HubCards";
 import { ObjectivesView } from "./objectives/ObjectivesView";
 import { calculateObjectivesOverview } from "./objectives/objectivesLogic";
-import { getLeagueStandings } from "./standings/standingsData";
-import { StandingsTab } from "./standings/StandingsTab";
+import { getLeagueStandings } from "./standings/shared/standingsData";
+import { StandingsTab } from "./standings/league/StandingsTab";
 import { FixturesTab } from "./fixtures/FixturesTab";
 import { CupDrawPage } from "./cup_draw/CupDrawPage";
-import { ContinentalPlayoffDrawPage } from "./standings/ContinentalPlayoffDrawPage";
-import { ContinentalKnockoutDrawPage } from "./standings/ContinentalKnockoutDrawPage";
-import { EuropeanLeaguePhaseDrawPage } from "./standings/EuropeanLeaguePhaseDrawPage";
+import { ContinentalPlayoffDrawPage } from "./standings/continental/ContinentalPlayoffDrawPage";
+import { ContinentalKnockoutDrawPage } from "./standings/continental/ContinentalKnockoutDrawPage";
+import { EuropeanLeaguePhaseDrawPage } from "./standings/continental/EuropeanLeaguePhaseDrawPage";
 import { BudgetOverviewView } from "./budget_overview/BudgetOverviewView";
 import { MyCareerView } from "./my_career/MyCareerView";
 import { ManagerMarketView } from "./manager_market/ManagerMarketView";
@@ -50,6 +50,7 @@ type OfficeSection =
 
 interface OfficeTabProps {
   saveId: string;
+  careerStartDate: string;
   careerTeams: TeamOption[];
   allLeagueTeams: TeamOption[];
   allLeagueTeamsLoading: boolean;
@@ -103,6 +104,8 @@ interface OfficeTabProps {
   } | null;
   cupScheduleTarget?: CupScheduleSelection | null;
   onOpenCupSchedule?: (selection: CupScheduleSelection) => void;
+  onNavigateCareerTab?: (tab: "transfers") => void;
+  onOpenSquadSection?: (section: "squad_hub" | "team_management") => void;
   onCloseCupDraw?: () => void;
   onCloseContinentalPlayoffDraw?: () => void;
   onCloseContinentalKnockoutDraw?: () => void;
@@ -111,6 +114,7 @@ interface OfficeTabProps {
 
 export function OfficeTab({
   saveId,
+  careerStartDate,
   careerTeams,
   allLeagueTeams,
   allLeagueTeamsLoading,
@@ -144,6 +148,8 @@ export function OfficeTab({
   europeanLeaguePhaseDrawTarget,
   cupScheduleTarget,
   onOpenCupSchedule,
+  onNavigateCareerTab,
+  onOpenSquadSection,
   onCloseCupDraw,
   onCloseContinentalPlayoffDraw,
   onCloseContinentalKnockoutDraw,
@@ -240,6 +246,10 @@ export function OfficeTab({
             currentDate={currentDate}
             isSecondSeason={isSecondSeason}
             saveId={saveId}
+            careerStartDate={careerStartDate}
+            onNavigateCareerTab={onNavigateCareerTab}
+            onOpenSquadSection={onOpenSquadSection}
+            onNavigateOfficeSection={(target) => setSection(target)}
           />
         )}
         {section === "budget" && (

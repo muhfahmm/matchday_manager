@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect } from "react";
-import { useTranslation } from "../../../../i18n/useTranslation";
+import { LeagueClubActionsMenu } from "../../../../../components/LeagueClubActionsMenu";
+import { useTranslation } from "../../../../../i18n/useTranslation";
 import {
   applyEuropeanCupWinnerZones,
   LEAGUE_STANDINGS_UPDATED_EVENT,
@@ -9,7 +10,7 @@ import {
   type ContinentalCompetitionTeam,
   type BracketRound,
   type StandingRow,
-} from "./standingsData";
+} from "../shared/standingsData";
 import {
   getCupMatchFixtureDate,
   getLeaguePlayoffFixtures,
@@ -17,53 +18,71 @@ import {
   getRecordedFixtureResult,
   getRecordedLeagueResults,
   getRecordedContinentalResults,
+  getOtherMatchesForDate,
   normalizeFixtureClubName,
   PLAYOFF_FIXTURES_UPDATED_EVENT,
   syncEuropeanMatchesThroughDate,
   type FixtureItem,
-} from "../fixtures/fixturesData";
-import { calculateStandings } from "../../../../backend/rustBackend";
+} from "../../fixtures/fixturesData";
+import { calculateStandings } from "../../../../../backend/rustBackend";
 import {
   getCupRoundLegCount,
   shiftCupScheduleDate,
-} from "../fixtures/cupSchedule";
+} from "../../fixtures/cupSchedule";
 import { StandingsTable } from "./StandingsTable";
-import { ContinentalStandingsPage } from "./ContinentalStandingsPage";
-import { CupBracketView } from "./CupBracketView";
+import { ContinentalStandingsPage } from "../continental/ContinentalStandingsPage";
+import { CupBracketView } from "../shared/CupBracketView";
 import { PromotionPlayoffPage } from "./PromotionPlayoffPage";
-import { PROMOTION_RELEGATION_RULES } from "../../../../competitionLogic/england/promotionRelegationRules";
-import { CountryPickerModal } from "../../../2team-picker/CountryPickerModal";
-import { getActiveLang } from "../../../../i18n/useTranslation";
+import { PROMOTION_RELEGATION_RULES } from "../../../../../competitionLogic/england/promotionRelegationRules";
+import { CountryPickerModal } from "../../../../2team-picker/CountryPickerModal";
+import { getActiveLang } from "../../../../../i18n/useTranslation";
 import {
   EFL_CUP_RULES,
   FA_CUP_RULES,
   getDomesticCupRules,
   type CupCompetitionId,
-} from "../../../../competitionLogic/england/rulesLogic";
-import type { CupDrawTeamRosterEntry } from "../cup_draw/cupDrawLogic";
+} from "../../../../../competitionLogic/england/rulesLogic";
+import type { CupDrawTeamRosterEntry } from "../../cup_draw/cupDrawLogic";
 import {
   getEuropeanAssociationProfile,
   type EuropeanQualificationEntries,
-} from "../../../../competitionLogic/europe/europeanSlotsLogic";
+} from "../../../../../competitionLogic/europe/europeanSlotsLogic";
 import {
   CUP_DRAW_UPDATED_EVENT,
   getStoredCupDraw,
-} from "../cup_draw/cupDrawLogic";
-import { simulateDomesticCupBracket } from "../cup_draw/domesticCupBracketSimulation";
+} from "../../cup_draw/cupDrawLogic";
+import { simulateDomesticCupBracket } from "../../cup_draw/domesticCupBracketSimulation";
+import { getTransferWindow } from "../../../transfers/transferStore";
+import {
+  StandingsClubPage,
+  type StandingsClubInfo,
+  type StandingsClubPageView,
+  type StandingsClubFixture,
+} from "./StandingsClubPage";
 
 type StandingsSubTab = "league" | "ucl" | "uel" | "uecl" | "cup";
 
 interface DatabaseLeagueTeam {
+  id?: string;
   country: string;
   league: string;
   tier: number;
   club_name: string;
+  shortname?: string;
   ovr?: number;
+  stadium_name?: string;
+  stadium_capacity?: string;
+  founded?: number;
+  based_city?: string;
+  nickname?: string;
+  reputation_label?: string;
+  board_expectation?: string;
   cup_competitions?: string;
 }
 
 interface StandingsTabProps {
   saveId: string;
+  careerStartDate: string;
   careerTeams: DatabaseLeagueTeam[];
   allLeagueTeams: DatabaseLeagueTeam[];
   allLeagueTeamsLoading: boolean;
@@ -84,6 +103,9 @@ interface StandingsTabProps {
     league?: string;
     cup_competitions?: string;
   } | null;
+  onNavigateCareerTab?: (tab: "transfers") => void;
+  onOpenSquadSection?: (section: "squad_hub" | "team_management") => void;
+  onNavigateOfficeSection?: (section: "budget" | "objectives") => void;
 }
 
 function getCupRules(
@@ -98,8 +120,31 @@ function getCupRules(
       : getDomesticCupRules(cupName, teamCount);
 }
 
+function pinnedClubKey(clubName: string): string {
+  return normalizeFixtureClubName(clubName);
+}
+
+function zoneLabel(zone: StandingRow["zone"], dict: Record<string, string>) {
+  if (!zone) return undefined;
+  const keys: Record<NonNullable<StandingRow["zone"]>, string> = {
+    ucl: "clubZoneUcl",
+    ucl_playoff: "clubZoneUclPlayoff",
+    ucl_qualifying: "clubZoneUclQualifying",
+    uel: "clubZoneUel",
+    uel_qualifying: "clubZoneUelQualifying",
+    uecl: "clubZoneUecl",
+    uecl_playoff: "clubZoneUeclPlayoff",
+    uecl_qualifying: "clubZoneUeclQualifying",
+    promotion: "clubZonePromotion",
+    promotion_playoff: "clubZonePromotionPlayoff",
+    relegation: "clubZoneRelegation",
+  };
+  return dict[keys[zone]] ?? zone.replace(/_/g, " ");
+}
+
 export function StandingsTab({
   saveId,
+  careerStartDate,
   careerTeams,
   allLeagueTeams,
   allLeagueTeamsLoading,
@@ -114,6 +159,9 @@ export function StandingsTab({
   isSecondSeason,
   team,
   currentDate = "2026-07-01",
+  onNavigateCareerTab,
+  onOpenSquadSection,
+  onNavigateOfficeSection,
 }: StandingsTabProps) {
   const t = useTranslation("career-hub");
   const [subTab, setSubTab] = useState<string>("league");
@@ -170,6 +218,26 @@ export function StandingsTab({
       movement: "promotion" | "relegation";
     }[]
   >([]);
+  const [clubMenu, setClubMenu] = useState<{
+    x: number;
+    y: number;
+    club: StandingsClubInfo;
+    row: StandingRow;
+  } | null>(null);
+  const [clubPage, setClubPage] = useState<{
+    club: StandingsClubInfo;
+    row: StandingRow;
+    view: StandingsClubPageView;
+  } | null>(null);
+  const [pinnedClubNames, setPinnedClubNames] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [pinsLoadedForSave, setPinsLoadedForSave] = useState<string | null>(
+    null
+  );
+  const [clubActionFeedback, setClubActionFeedback] = useState<string | null>(
+    null
+  );
 
   useEffect(() => {
     setSelectedCountry(homeCountry);
@@ -274,6 +342,103 @@ export function StandingsTab({
 
   const activeDivision =
     countryDivisions.find((d) => d.name === selectedLeague);
+  const teamDirectory = useMemo(
+    () =>
+      (selectedCountry === homeCountry ? careerTeams : allLeagueTeams).filter(
+        (club) =>
+          club.country === selectedCountry &&
+          club.league === selectedLeague &&
+          Boolean(club.club_name)
+      ),
+    [
+      allLeagueTeams,
+      careerTeams,
+      homeCountry,
+      selectedCountry,
+      selectedLeague,
+    ]
+  );
+  const getClubInfo = (clubName: string): StandingsClubInfo => {
+    const club = teamDirectory.find(
+      (candidate) =>
+        normalizeFixtureClubName(candidate.club_name) ===
+        normalizeFixtureClubName(clubName)
+    );
+    return {
+      id: club?.id,
+      country: club?.country ?? selectedCountry,
+      league: club?.league ?? selectedLeague,
+      tier: club?.tier ?? activeDivision?.tier ?? 1,
+      club_name: club?.club_name ?? clubName,
+      shortname: club?.shortname,
+      ovr: club?.ovr,
+      stadium_name: club?.stadium_name,
+      stadium_capacity: club?.stadium_capacity,
+      founded: club?.founded,
+      based_city: club?.based_city,
+      nickname: club?.nickname,
+      reputation_label: club?.reputation_label,
+      board_expectation: club?.board_expectation,
+    };
+  };
+  const pinnedStorageKey = `matchday_standings_watchlist_v1:${saveId}`;
+
+  useEffect(() => {
+    let loadedClubs = new Set<string>();
+    try {
+      const stored = window.localStorage.getItem(pinnedStorageKey);
+      if (stored) {
+        const parsed: unknown = JSON.parse(stored);
+        if (
+          !Array.isArray(parsed) ||
+          !parsed.every((clubName) => typeof clubName === "string")
+        ) {
+          throw new Error("Saved standings watchlist must be an array of names.");
+        }
+        loadedClubs = new Set(parsed.map(pinnedClubKey));
+      }
+      setPinnedClubNames(loadedClubs);
+      setPinsLoadedForSave(saveId);
+    } catch (error) {
+      console.error("Could not load the standings watchlist.", error);
+      setClubActionFeedback(
+        dict.clubWatchlistLoadError ??
+          "Could not load the saved club watchlist."
+      );
+      setPinsLoadedForSave(null);
+    }
+  }, [pinnedStorageKey]);
+
+  useEffect(() => {
+    if (pinsLoadedForSave !== saveId) return;
+    try {
+      window.localStorage.setItem(
+        pinnedStorageKey,
+        JSON.stringify([...pinnedClubNames])
+      );
+    } catch (error) {
+      console.error("Could not save the standings watchlist.", error);
+      setClubActionFeedback(
+        dict.clubWatchlistSaveError ??
+          "Could not save the club watchlist."
+      );
+    }
+  }, [
+    dict.clubWatchlistSaveError,
+    pinnedClubNames,
+    pinnedStorageKey,
+    pinsLoadedForSave,
+    saveId,
+  ]);
+  useEffect(() => {
+    if (!clubActionFeedback) return;
+    const timeout = window.setTimeout(
+      () => setClubActionFeedback(null),
+      3000
+    );
+    return () => window.clearTimeout(timeout);
+  }, [clubActionFeedback]);
+
   const movementRules = Object.values(PROMOTION_RELEGATION_RULES).find(
     (rules) => rules.name === selectedLeague
   );
@@ -475,6 +640,305 @@ export function StandingsTab({
         : leagueRows,
     [activeDivision?.tier, europeanCupWinners, leagueRows]
   );
+  const userStanding = leagueRows.find(
+    (row) =>
+      userClubName &&
+      normalizeFixtureClubName(row.club) ===
+        normalizeFixtureClubName(userClubName)
+  );
+  const isTransferWindowOpen = Boolean(getTransferWindow(currentDate));
+  const openClubPanel = (
+    club: StandingsClubInfo,
+    row: StandingRow,
+    view: StandingsClubPageView
+  ) => setClubPage({ club, row, view });
+  const togglePinnedClub = (clubName: string) => {
+    const key = pinnedClubKey(clubName);
+    const wasPinned = pinnedClubNames.has(key);
+    setPinnedClubNames((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+    setClubActionFeedback(
+      wasPinned
+        ? dict.clubWatchlistRemoved ?? "Club removed from watchlist."
+        : dict.clubWatchlistAdded ?? "Club added to watchlist."
+    );
+  };
+  const copyClubName = (clubName: string) => {
+    if (!navigator.clipboard?.writeText) {
+      setClubActionFeedback(
+        dict.clubCopyUnavailable ?? "Clipboard access is unavailable."
+      );
+      return;
+    }
+    void navigator.clipboard
+      .writeText(clubName)
+      .then(() =>
+        setClubActionFeedback(
+          dict.clubNameCopied ?? "Club name copied to clipboard."
+        )
+      )
+      .catch((error: unknown) => {
+        console.error("Could not copy club name.", error);
+        setClubActionFeedback(
+          dict.clubCopyFailed ?? "Could not copy club name."
+        );
+      });
+  };
+  const clubFixtures = useMemo<StandingsClubFixture[]>(() => {
+    if (!clubPage) return [];
+    const target = normalizeFixtureClubName(clubPage.club.club_name);
+    const fixtures = new Map<string, StandingsClubFixture>();
+    const isHomeClub =
+      userClubName &&
+      normalizeFixtureClubName(userClubName) === target;
+    if (isHomeClub) {
+      for (const fixture of userFixtures) {
+        if (fixture.comp !== "league") continue;
+        fixtures.set(fixture.id, {
+          id: fixture.id,
+          date: fixture.date,
+          home: fixture.homeTeam,
+          away: fixture.awayTeam,
+          score:
+            getRecordedFixtureResult(fixture.id)?.score ?? fixture.score,
+        });
+      }
+    } else if (userClubName && activeDivision?.teams.length) {
+      for (const userFixture of userFixtures) {
+        if (userFixture.comp !== "league") continue;
+        const otherMatches = getOtherMatchesForDate(
+          userFixture.date,
+          userClubName,
+          userFixture.opponent,
+          false,
+          activeDivision.teams
+        );
+        for (const match of otherMatches) {
+          if (
+            normalizeFixtureClubName(match.home) !== target &&
+            normalizeFixtureClubName(match.away) !== target
+          ) {
+            continue;
+          }
+          fixtures.set(match.id, {
+            id: match.id,
+            date: match.date,
+            home: match.home,
+            away: match.away,
+            score:
+              getRecordedFixtureResult(match.id)?.score ?? match.score,
+          });
+        }
+      }
+    }
+    return [...fixtures.values()].sort(
+      (first, second) =>
+        first.date.localeCompare(second.date) ||
+        first.id.localeCompare(second.id)
+    );
+  }, [
+    activeDivision?.teams,
+    clubPage,
+    userClubName,
+    userFixtures,
+  ]);
+  const headToHeadFixtures = useMemo<StandingsClubFixture[]>(() => {
+    if (!clubPage || !userClubName) return [];
+    const target = normalizeFixtureClubName(clubPage.club.club_name);
+    return userFixtures
+      .filter(
+        (fixture) =>
+          fixture.comp === "league" &&
+          normalizeFixtureClubName(fixture.opponent) === target
+      )
+      .map((fixture) => ({
+        id: fixture.id,
+        date: fixture.date,
+        home: fixture.homeTeam,
+        away: fixture.awayTeam,
+        score: getRecordedFixtureResult(fixture.id)?.score ?? fixture.score,
+      }));
+  }, [clubPage, userClubName, userFixtures]);
+  const clubMenuGroups = clubMenu
+    ? (() => {
+        const { club, row } = clubMenu;
+        const isUserClub =
+          Boolean(userClubName) &&
+          normalizeFixtureClubName(club.club_name) ===
+            normalizeFixtureClubName(userClubName ?? "");
+        const isPinned = pinnedClubNames.has(
+          pinnedClubKey(club.club_name)
+        );
+        const openPanel = (view: StandingsClubPageView) =>
+          openClubPanel(club, row, view);
+        const navigationItems = isUserClub
+          ? [
+              {
+                id: "club-profile",
+                label: dict.clubViewProfile ?? "View Club Profile",
+                tone: "primary" as const,
+                onSelect: () => openPanel("profile"),
+              },
+              {
+                id: "squad",
+                label: dict.clubOpenSquad ?? "Squad",
+                tone: "muted" as const,
+                onSelect: () => onOpenSquadSection?.("squad_hub"),
+                disabledReason: onOpenSquadSection
+                  ? undefined
+                  : dict.clubNavigationUnavailable ?? "This destination is unavailable.",
+              },
+              {
+                id: "fixtures",
+                label: dict.clubFixturesResults ?? "Fixtures & Results",
+                onSelect: () => openPanel("fixtures"),
+              },
+              {
+                id: "tactics",
+                label: dict.clubOpenTactics ?? "Tactics",
+                onSelect: () => onOpenSquadSection?.("team_management"),
+                disabledReason: onOpenSquadSection
+                  ? undefined
+                  : dict.clubNavigationUnavailable ?? "This destination is unavailable.",
+              },
+            ]
+          : [
+              {
+                id: "club-profile",
+                label: dict.clubViewProfile ?? "View Club Profile",
+                tone: "primary" as const,
+                onSelect: () => openPanel("profile"),
+              },
+              {
+                id: "squad-tactics",
+                label: dict.clubSquadTactics ?? "Squad & Tactics",
+                onSelect: () => openPanel("squad"),
+              },
+              {
+                id: "fixtures",
+                label: dict.clubFixturesResults ?? "Fixtures & Results",
+                onSelect: () => openPanel("fixtures"),
+              },
+            ];
+        const groups = [
+          {
+            id: "navigation",
+            label: dict.clubActionNavigation ?? "Navigation & Info",
+            items: navigationItems,
+          },
+          ...(!isUserClub
+            ? [
+                {
+                  id: "analysis",
+                  label: dict.clubActionAnalysis ?? "Analysis & Comparison",
+                  items: [
+                    {
+                      id: "compare",
+                      label: (dict.clubCompareWith ?? "Compare with {club}").replace(
+                        "{club}",
+                        userClubName ?? "your club"
+                      ),
+                      onSelect: () => openPanel("compare"),
+                      disabledReason: userStanding
+                        ? undefined
+                        : dict.clubComparisonAcrossLeagues ??
+                          "Comparison is available for clubs in the same league only.",
+                    },
+                  ],
+                },
+                {
+                  id: "management",
+                  label: dict.clubActionManagement ?? "Management",
+                  items: [
+                    {
+                      id: "transfer-hub",
+                      label: dict.clubTransferHub ?? "Make Offer / Transfer Hub",
+                      onSelect: onNavigateCareerTab
+                        ? () => onNavigateCareerTab("transfers")
+                        : undefined,
+                      disabledReason: !isTransferWindowOpen
+                        ? dict.clubTransferWindowClosed ??
+                          "Transfer window closed."
+                        : !onNavigateCareerTab
+                          ? dict.clubNavigationUnavailable ??
+                            "Transfer Hub is unavailable."
+                          : undefined,
+                    },
+                    {
+                      id: "friendly",
+                      label: dict.clubArrangeFriendly ?? "Arrange Friendly",
+                      disabledReason:
+                        dict.clubFriendlyUnavailable ??
+                        "Friendly scheduling is not available yet.",
+                    },
+                  ],
+                },
+              ]
+            : [
+                {
+                  id: "management",
+                  label: dict.clubActionManagement ?? "Management",
+                  items: [
+                    {
+                      id: "finances",
+                      label: dict.clubFinanceBoard ?? "Finances",
+                      onSelect: () => onNavigateOfficeSection?.("budget"),
+                      disabledReason: onNavigateOfficeSection
+                        ? undefined
+                        : dict.clubNavigationUnavailable ??
+                          "This destination is unavailable.",
+                    },
+                    {
+                      id: "board",
+                      label: dict.clubBoardObjectives ?? "Board Objectives",
+                      onSelect: () => onNavigateOfficeSection?.("objectives"),
+                      disabledReason: onNavigateOfficeSection
+                        ? undefined
+                        : dict.clubNavigationUnavailable ??
+                          "This destination is unavailable.",
+                    },
+                    {
+                      id: "dynamics",
+                      label: dict.clubDynamics ?? "Dynamics",
+                      disabledReason:
+                        dict.clubDynamicsUnavailable ??
+                        "Dynamics view is not available yet.",
+                    },
+                  ],
+                },
+              ]),
+          {
+            id: "utilities",
+            label: dict.clubActionUtilities ?? "Utilities",
+            items: [
+              {
+                id: "watchlist",
+                label: isPinned
+                  ? dict.clubUnpin ?? "Remove from Watchlist"
+                  : dict.clubPin ?? "Highlight Row / Pin",
+                onSelect: () => togglePinnedClub(club.club_name),
+                tone: isPinned ? "muted" as const : "accent" as const,
+                disabledReason:
+                  pinsLoadedForSave === saveId
+                    ? undefined
+                    : dict.clubWatchlistLoading ??
+                      "Watchlist is not ready yet.",
+              },
+              {
+                id: "copy-name",
+                label: dict.clubCopyName ?? "Copy Name",
+                onSelect: () => copyClubName(club.club_name),
+              },
+            ],
+          },
+        ];
+        return groups;
+      })()
+    : [];
   const europeanCompetitionTeams = competitionTeams;
   useEffect(() => {
     let active = true;
@@ -748,6 +1212,34 @@ export function StandingsTab({
     ...domesticCups.map((cup) => ({ key: `cup:${cup}`, label: cup })),
   ];
 
+  if (clubPage) {
+    const isUserClub =
+      Boolean(userClubName) &&
+      normalizeFixtureClubName(clubPage.club.club_name) ===
+        normalizeFixtureClubName(userClubName ?? "");
+    return (
+      <StandingsClubPage
+        club={clubPage.club}
+        view={clubPage.view}
+        onViewChange={(view) =>
+          setClubPage((current) =>
+            current ? { ...current, view } : current
+          )
+        }
+        onBack={() => setClubPage(null)}
+        currentDate={currentDate}
+        saveId={saveId}
+        careerStartDate={careerStartDate}
+        isUserClub={isUserClub}
+        userClubName={userClubName ?? dict.yourClub ?? "Your club"}
+        clubStanding={clubPage.row}
+        userStanding={userStanding}
+        fixtures={clubFixtures}
+        headToHead={headToHeadFixtures}
+      />
+    );
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <div className="rounded-menu border border-hairline bg-surface p-4">
@@ -866,6 +1358,23 @@ export function StandingsTab({
             userClubName={userClubName}
             promotedClubs={promotedClubs}
             relegatedClubs={relegatedClubs}
+            pinnedClubNames={pinnedClubNames}
+            onSelectClub={(row) =>
+              setClubPage({
+                club: getClubInfo(row.club),
+                row,
+                view: "profile",
+              })
+            }
+            onClubContextMenu={(event, row) => {
+              event.preventDefault();
+              setClubMenu({
+                x: event.clientX,
+                y: event.clientY,
+                club: getClubInfo(row.club),
+                row,
+              });
+            }}
           />
         )}
         {subTab === "playoff" &&
@@ -988,6 +1497,29 @@ export function StandingsTab({
           }}
           onClose={() => setOtherLeaguePickerOpen(false)}
         />
+      )}
+      {clubMenu && (
+        <LeagueClubActionsMenu
+          x={clubMenu.x}
+          y={clubMenu.y}
+          title={clubMenu.club.club_name}
+          subtitle={[
+            `${dict.clubPositionShort ?? "Pos"} ${clubMenu.row.pos}`,
+            zoneLabel(clubMenu.row.zone, dict),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          groups={clubMenuGroups}
+          onClose={() => setClubMenu(null)}
+        />
+      )}
+      {clubActionFeedback && (
+        <p
+          role="status"
+          className="fixed bottom-5 right-5 z-[80] rounded-menu border border-hairline bg-elevated px-3 py-2 text-xs font-semibold text-ink"
+        >
+          {clubActionFeedback}
+        </p>
       )}
     </div>
   );

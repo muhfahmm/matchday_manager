@@ -10,7 +10,7 @@ import {
   type CupDrawCalendarEvent,
   type CupDrawTeamRosterEntry,
 } from "./cupDrawLogic";
-import { getStoredContinentalPlayoffDraw } from "../standings/continentalPlayoffBracketLogic";
+import { getStoredContinentalPlayoffDraw } from "../standings/continental/continentalPlayoffBracketLogic";
 
 interface SkipCupDrawingModalProps {
   drawEvents: CupDrawCalendarEvent[];

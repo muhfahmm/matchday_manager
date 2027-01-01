@@ -7,6 +7,7 @@ import {
   createScoreBasedPlayerMatchRecord,
   getPlayerCareerSeasonStats,
   getPlayerSeasonStats,
+  mergePlayerMatchRecords,
   parsePlayerMatchRecords,
   rebalanceScoreEstimateRecord,
   upsertPlayerMatchRecord,
@@ -119,6 +120,38 @@ test("aggregates season totals and replaces duplicate fixture records", () => {
   assert.equal(totals[0].cleanSheets, 2);
 });
 
+test("merges backfilled records without replacing actual match-engine stats", () => {
+  const actual = {
+    ...sampleRecord("same-fixture", 1),
+    source: "match_engine" as const,
+  };
+  const staleEstimate = {
+    ...sampleRecord("same-fixture", 0),
+    source: "score_estimate" as const,
+  };
+  const missingEstimate = {
+    ...sampleRecord("missing-fixture", 2),
+    source: "score_estimate" as const,
+  };
+
+  const merged = mergePlayerMatchRecords([actual], [
+    staleEstimate,
+    missingEstimate,
+  ]);
+
+  assert.equal(merged.length, 2);
+  assert.equal(
+    merged.find((record) => record.fixtureId === "same-fixture")?.players[0]
+      .goals,
+    1
+  );
+  assert.equal(
+    merged.find((record) => record.fixtureId === "missing-fixture")?.players[0]
+      .goals,
+    2
+  );
+});
+
 test("counts appearances from playing minutes and keeps substitute starts separate", () => {
   const record = sampleRecord("minutes-test", 0);
   record.players = [
@@ -160,6 +193,7 @@ test("player profile season stats match only the selected club and season", () =
       },
       {
         ...sampleRecord("previous-season", 10),
+        date: "2025-08-01",
         seasonYear: 2025,
       },
     ],
@@ -191,6 +225,7 @@ test("player profile table includes every career season even when one has no sta
       sampleRecord("season-one", 2),
       {
         ...sampleRecord("season-three", 3),
+        date: "2028-08-01",
         seasonYear: 2028,
       },
     ],
@@ -238,6 +273,95 @@ test("transfer profile reuses saved player records regardless of current club", 
 
   assert.equal(stats[0].stats.appearances, 1);
   assert.equal(stats[0].stats.goals, 2);
+});
+
+test("player profile combines seasons across former and current clubs", () => {
+  const player = {
+    id: "ars-01",
+    name: "Player One",
+    position: "ST",
+    primary_position: "ST",
+    nationality: "England",
+    nationality_iso: "ENG",
+    age: 25,
+    ovr: 80,
+    pot: 85,
+    wage: 1_000,
+  };
+  const stats = getPlayerCareerSeasonStats(
+    [
+      {
+        ...sampleRecord("former-club-season-one", 2),
+        teamId: "former-club",
+        seasonYear: 2026,
+      },
+      {
+        ...sampleRecord("current-club-season-two", 3),
+        date: "2027-08-01",
+        teamId: "current-club",
+        seasonYear: 2027,
+        players: [
+          {
+            ...sampleRecord("current-club-season-two", 3).players[0],
+            goals: 3,
+          },
+        ],
+      },
+    ],
+    player,
+    undefined,
+    2026,
+    2027
+  );
+
+  assert.deepEqual(
+    stats.map((season) => season.stats.goals),
+    [2, 3]
+  );
+  assert.deepEqual(
+    stats.map((season) => season.stats.appearances),
+    [1, 1]
+  );
+});
+
+test("normalizes legacy season fields from fixture dates", () => {
+  const record = {
+    ...sampleRecord("legacy-season", 2),
+    date: "2027-08-15",
+    seasonYear: 2026,
+  };
+  const parsed = parsePlayerMatchRecords(JSON.stringify([record]));
+
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].seasonYear, 2027);
+});
+
+test("keeps the same fixture id separate across consecutive seasons", () => {
+  const seasonOne = {
+    ...sampleRecord("repeat-fixture", 1),
+    date: "2026-08-15",
+    seasonYear: 2026,
+  };
+  const seasonTwo = {
+    ...sampleRecord("repeat-fixture", 3),
+    date: "2027-08-15",
+    seasonYear: 2027,
+  };
+
+  const records = upsertPlayerMatchRecord(
+    upsertPlayerMatchRecord([], seasonOne),
+    seasonTwo
+  );
+
+  assert.equal(records.length, 2);
+  assert.equal(
+    records.find((record) => record.seasonYear === 2026)?.players[0].goals,
+    1
+  );
+  assert.equal(
+    records.find((record) => record.seasonYear === 2027)?.players[0].goals,
+    3
+  );
 });
 
 test("includes the database roster when no player match stats have been recorded", () => {

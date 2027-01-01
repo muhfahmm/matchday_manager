@@ -1,15 +1,15 @@
-import type { CupDrawTeamRosterEntry } from "../cup_draw/cupDrawLogic";
+import type { CupDrawTeamRosterEntry } from "../../cup_draw/cupDrawLogic";
 import {
   getEuropeanCompetitionQualification,
   type UclSeasonQualification,
-} from "../../../../competitionLogic/europe/europeanSeasonQualification";
+} from "../../../../../competitionLogic/europe/europeanSeasonQualification";
 import {
   normalizeEuropeanClubName,
   type EuropeanCompetition,
   type EuropeanQualificationEntries,
-} from "../../../../competitionLogic/europe/europeanSlotsLogic";
-import { getEuropeanLeaguePhaseDrawEvent } from "../fixtures/europeanLeaguePhaseDrawSchedule";
-import { useTranslation } from "../../../../i18n/useTranslation";
+} from "../../../../../competitionLogic/europe/europeanSlotsLogic";
+import { getEuropeanLeaguePhaseDrawEvent } from "../../fixtures/europeanLeaguePhaseDrawSchedule";
+import { useTranslation } from "../../../../../i18n/useTranslation";
 
 interface EuropeanSeasonQualificationPanelProps {
   competition: EuropeanCompetition;

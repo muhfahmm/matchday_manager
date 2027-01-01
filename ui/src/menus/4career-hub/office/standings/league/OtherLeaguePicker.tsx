@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { useTranslation } from "../../../../i18n/useTranslation";
-import { CountryPickerModal } from "../../../2team-picker/CountryPickerModal";
+import { useTranslation } from "../../../../../i18n/useTranslation";
+import { CountryPickerModal } from "../../../../2team-picker/CountryPickerModal";
 
 export interface OtherLeagueTeam {
   country: string;

@@ -5,7 +5,7 @@ import {
   normalizeFixtureClubName,
   getSeasonStartYear,
 } from "../office/fixtures/fixturesData";
-import { getLeagueStandings, getTeamForm } from "../office/standings/standingsData";
+import { getLeagueStandings, getTeamForm } from "../office/standings/shared/standingsData";
 
 export type PlayerContractSource =
   | "transfermarkt_2026_27"

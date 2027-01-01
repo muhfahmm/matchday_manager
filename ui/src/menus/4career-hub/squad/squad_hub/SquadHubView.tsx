@@ -28,6 +28,7 @@ interface SquadTabProps {
   clubLeague?: string;
   currentDate: string;
   careerStartDate: string;
+  readOnly?: boolean;
   onProfileViewChange?: (isViewing: boolean) => void;
 }
 
@@ -42,6 +43,7 @@ export function SquadTab({
   clubLeague,
   currentDate,
   careerStartDate,
+  readOnly = false,
   onProfileViewChange,
 }: SquadTabProps) {
   const t = useTranslation("career-hub");
@@ -157,7 +159,7 @@ export function SquadTab({
     { key: "financial", label: t.tabFinancial ?? "Financial" },
     { key: "development", label: t.tabDevelopment ?? "Development" },
   ];
-  const contextMenuItems = contextMenu
+  const contextMenuItems = !readOnly && contextMenu
     ? (() => {
         const player = contextMenu.player;
         if (contextMenu.mode === "financial") {
@@ -249,7 +251,7 @@ export function SquadTab({
       })()
     : [];
 
-  if (profilePlayer) {
+  if (profilePlayer && !readOnly) {
     return (
       <PlayerProfileScreen
         player={profilePlayer}
@@ -273,7 +275,7 @@ export function SquadTab({
       className="flex flex-col gap-4"
       onClick={() => contextMenu && setContextMenu(null)}
     >
-      {transferCareerStore.error && (
+      {!readOnly && transferCareerStore.error && (
         <p role="alert" className="rounded-menu border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-200">
           {t.transferStoreError ?? "Transfer data could not be loaded or saved."}{" "}
           {transferCareerStore.error}
@@ -393,9 +395,15 @@ export function SquadTab({
             squadRoles={squadRoles}
             u21Ids={u21Ids}
             onSelect={setSelectedPlayerId}
-            onContextMenu={(e, p) =>
-              setContextMenu({ x: e.clientX, y: e.clientY, player: p, mode: "default" })
-            }
+            onContextMenu={(e, p) => {
+              if (readOnly) return;
+              setContextMenu({
+                x: e.clientX,
+                y: e.clientY,
+                player: p,
+                mode: "default",
+              });
+            }}
           />
         )}
 
@@ -491,9 +499,15 @@ export function SquadTab({
               contractOverrides={contractOverrides}
               currentDate={currentDate}
               onSelect={setSelectedPlayerId}
-              onContextMenu={(e, p) =>
-                setContextMenu({ x: e.clientX, y: e.clientY, player: p, mode: "financial" })
-              }
+              onContextMenu={(e, p) => {
+                if (readOnly) return;
+                setContextMenu({
+                  x: e.clientX,
+                  y: e.clientY,
+                  player: p,
+                  mode: "financial",
+                });
+              }}
             />
           ))}
 
@@ -502,14 +516,20 @@ export function SquadTab({
             players={filteredPlayers}
             selectedPlayerId={selectedPlayer?.id ?? ""}
             onSelect={setSelectedPlayerId}
-            onContextMenu={(e, p) =>
-              setContextMenu({ x: e.clientX, y: e.clientY, player: p, mode: "default" })
-            }
+            onContextMenu={(e, p) => {
+              if (readOnly) return;
+              setContextMenu({
+                x: e.clientX,
+                y: e.clientY,
+                player: p,
+                mode: "default",
+              });
+            }}
           />
         )}
       </div>
 
-      {contextMenu && (
+      {!readOnly && contextMenu && (
         <SquadPlayerActionsMenu
           x={contextMenu.x}
           y={contextMenu.y}
@@ -519,7 +539,7 @@ export function SquadTab({
         />
       )}
 
-      {releaseAlertPlayer && (
+      {!readOnly && releaseAlertPlayer && (
         <ReleasePlayerAlert
           player={releaseAlertPlayer}
           formatWage={formatWage}
@@ -531,7 +551,7 @@ export function SquadTab({
         />
       )}
 
-      {shirtModalPlayer && (
+      {!readOnly && shirtModalPlayer && (
         <ShirtNumberModal
           player={shirtModalPlayer}
           initialNumber={shirtInput}
@@ -546,7 +566,7 @@ export function SquadTab({
         />
       )}
 
-      {roleModalPlayer && (
+      {!readOnly && roleModalPlayer && (
         <SquadRoleModal
           player={roleModalPlayer}
           onCancel={() => setRoleModalPlayer(null)}
@@ -557,7 +577,7 @@ export function SquadTab({
         />
       )}
 
-      {interactionModalPlayer && (
+      {!readOnly && interactionModalPlayer && (
         <PlayerInteractionModal
           player={interactionModalPlayer}
           onCancel={() => setInteractionModalPlayer(null)}
@@ -582,7 +602,7 @@ export function SquadTab({
         />
       )}
 
-      {toastMessage && (
+      {!readOnly && toastMessage && (
         <div className="fixed bottom-5 right-5 z-50 rounded-menu border border-accent/40 bg-surface px-4 py-2.5 text-xs font-semibold text-ink shadow-xl">
           {toastMessage}
         </div>

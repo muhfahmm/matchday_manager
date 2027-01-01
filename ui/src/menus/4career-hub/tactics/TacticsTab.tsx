@@ -21,6 +21,7 @@ interface TacticsTabProps {
   defaultFormation?: string;
   onSaveToTeamSheet?: (formation: string) => void;
   onlyTeamInstructions?: boolean;
+  readOnlyLineup?: boolean;
 }
 
 const INSTRUCTION_LABEL_KEYS: Record<string, string> = {
@@ -343,6 +344,7 @@ export function TacticsTab({
   defaultFormation = "4-2-3-1",
   onSaveToTeamSheet,
   onlyTeamInstructions = false,
+  readOnlyLineup = false,
 }: TacticsTabProps) {
   const t = useTranslation("career-hub");
   const tt = t.tacticsTab;
@@ -590,10 +592,11 @@ export function TacticsTab({
 
   return (
     <div
-      className="flex h-full flex-col gap-4"
+      className={`flex ${readOnlyLineup ? "min-h-0 w-full" : "h-full"} flex-col gap-4`}
       onClick={() => contextMenu && setContextMenu(null)}
     >
       {/* Header + Sub-Tabs */}
+      {!readOnlyLineup && (
       <section className="rounded-menu border border-hairline bg-surface p-4">
       {!onlyTeamInstructions && (<>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -687,10 +690,11 @@ export function TacticsTab({
         </div>
       </>)}
       </section>
+      )}
 
       {/* Main Content */}
       {subTab === "pitch" && (
-        <div className="grid flex-1 grid-cols-1 gap-4 xl:grid-cols-[1fr_340px]">
+        <div className={`grid ${readOnlyLineup ? "" : "flex-1"} grid-cols-1 gap-4 xl:grid-cols-[1fr_340px]`}>
           <div className="flex flex-col gap-3">
             {/* Interactive 2D Pitch */}
           <div className="relative flex min-h-[430px] w-full flex-col justify-between overflow-hidden rounded-menu border border-hairline bg-surface p-5">
@@ -741,13 +745,58 @@ export function TacticsTab({
 
             {slots.map((node, idx) => {
               const assigned = pitchXI[idx];
-              const isSelected = selectedSlotIdx === idx;
+              const isSelected = !readOnlyLineup && selectedSlotIdx === idx;
               const isSwapActive = swapSourceIdx === idx;
               const pos = customCoords[idx] ?? { x: node.x, y: node.y };
               const shirtNum = assigned?.id.split("-")[1] ?? String(idx + 1);
               const badgeText =
                 previewMode === "number" ? shirtNum : node.slot;
-              return (
+              const marker = (
+                <>
+                  <div className="relative flex items-center justify-center">
+                    <svg
+                      viewBox="0 0 64 64"
+                      className={`h-10 w-10 ${
+                        readOnlyLineup
+                          ? ""
+                          : `transition ${
+                              isSwapActive
+                                ? "scale-125 drop-shadow"
+                                : isSelected
+                                  ? "scale-110"
+                                  : "hover:scale-105"
+                            }`
+                      }`}
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M20 10 L26 14 C29 16 35 16 38 14 L44 10 L56 18 L51 30 L44 27 L44 54 L20 54 L20 27 L13 30 L8 18 Z"
+                        fill={isSwapActive ? "var(--accent-bright)" : "var(--accent-primary)"}
+                        stroke={isSwapActive || isSelected ? "#ffffff" : "#1f2630"}
+                        strokeWidth="2.5"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                    <span className="tabular absolute text-[10px] font-extrabold text-canvas">
+                      {badgeText}
+                    </span>
+                  </div>
+                  <span className="max-w-[90px] truncate rounded bg-elevated/90 px-1.5 py-0.5 text-[10px] font-semibold text-ink">
+                    {assigned ? assigned.name.split(" ").slice(-1)[0] : node.slot}
+                  </span>
+                </>
+              );
+              return readOnlyLineup ? (
+                <div
+                  key={`${formation}-${idx}`}
+                  role="img"
+                  aria-label={`${node.slot}: ${assigned?.name ?? tt.unassigned}`}
+                  style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
+                  className="absolute z-10 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5"
+                >
+                  {marker}
+                </div>
+              ) : (
                 <button
                   key={`${formation}-${idx}`}
                   type="button"
@@ -767,33 +816,7 @@ export function TacticsTab({
                     isSwapActive ? "z-20" : "z-10"
                   }`}
                 >
-                  <div className="relative flex items-center justify-center">
-                    <svg
-                      viewBox="0 0 64 64"
-                      className={`h-10 w-10 transition ${
-                        isSwapActive
-                          ? "scale-125 drop-shadow"
-                          : isSelected
-                          ? "scale-110"
-                          : "hover:scale-105"
-                      }`}
-                      aria-hidden="true"
-                    >
-                      <path
-                        d="M20 10 L26 14 C29 16 35 16 38 14 L44 10 L56 18 L51 30 L44 27 L44 54 L20 54 L20 27 L13 30 L8 18 Z"
-                        fill={isSwapActive ? "var(--accent-bright)" : "var(--accent-primary)"}
-                        stroke={isSwapActive || isSelected ? "#ffffff" : "#1f2630"}
-                        strokeWidth="2.5"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                    <span className="tabular absolute text-[10px] font-extrabold text-canvas">
-                      {badgeText}
-                    </span>
-                  </div>
-                  <span className="max-w-[90px] truncate rounded bg-elevated/90 px-1.5 py-0.5 text-[10px] font-semibold text-ink">
-                    {assigned ? assigned.name.split(" ").slice(-1)[0] : node.slot}
-                  </span>
+                  {marker}
                 </button>
               );
             })}
@@ -810,21 +833,10 @@ export function TacticsTab({
                   const shirtNo = p.id.split("-")[1] ?? "—";
                   const badgeText = previewMode === "number" ? shirtNo : p.position;
                   const isSwapActive = swapSourceIdx === 11 + sIdx;
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => handleBenchSwap(p.id)}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        setContextMenu({ x: e.clientX, y: e.clientY, player: p });
-                      }}
-                      className={`flex cursor-pointer flex-col items-center gap-1 rounded-menu p-1 transition hover:scale-105 ${
-                        isSwapActive ? "ring-2 ring-white bg-accent/20" : ""
-                      }`}
-                    >
+                  const marker = (
+                    <>
                       <div className="relative flex items-center justify-center">
-                        <svg viewBox="0 0 64 64" className="h-12 w-12 drop-shadow">
+                        <svg viewBox="0 0 64 64" className={`h-12 w-12 ${readOnlyLineup ? "" : "drop-shadow"}`}>
                           <path
                             d="M20 10 L26 14 C29 16 35 16 38 14 L44 10 L56 18 L51 30 L44 27 L44 54 L20 54 L20 27 L13 30 L8 18 Z"
                             fill={isSwapActive ? "var(--accent-bright)" : "var(--accent-primary)"}
@@ -840,22 +852,18 @@ export function TacticsTab({
                       <span className="whitespace-nowrap rounded bg-elevated/90 px-1.5 py-0.5 text-[10px] font-semibold text-ink">
                         {p.name.split(" ").slice(-1)[0]}
                       </span>
-                    </button>
+                    </>
                   );
-                })}
-              </div>
-            </div>
-
-            <div className="border-t border-hairline pt-3">
-              <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-ink-muted">
-                {tt.reserves} ({pitchReserves.length})
-              </div>
-              <div className="grid grid-cols-6 gap-3">
-                {pitchReserves.map((p, rIdx) => {
-                  const shirtNo = p.id.split("-")[1] ?? "—";
-                  const badgeText = previewMode === "number" ? shirtNo : p.position;
-                  const isSwapActive = swapSourceIdx === 20 + rIdx;
-                  return (
+                  return readOnlyLineup ? (
+                    <div
+                      key={p.id}
+                      role="img"
+                      aria-label={`${p.position}: ${p.name}`}
+                      className="flex flex-col items-center gap-1 p-1"
+                    >
+                      {marker}
+                    </div>
+                  ) : (
                     <button
                       key={p.id}
                       type="button"
@@ -868,52 +876,95 @@ export function TacticsTab({
                         isSwapActive ? "ring-2 ring-white bg-accent/20" : ""
                       }`}
                     >
-                      <div className="relative flex items-center justify-center">
-                        <svg viewBox="0 0 64 64" className="h-12 w-12 drop-shadow">
-                          <path
-                            d="M20 10 L26 14 C29 16 35 16 38 14 L44 10 L56 18 L51 30 L44 27 L44 54 L20 54 L20 27 L13 30 L8 18 Z"
-                            fill={isSwapActive ? "#475569" : "#334155"}
-                            stroke={isSwapActive ? "#ffffff" : "#1f2630"}
-                            strokeWidth="2.5"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                        <span className="tabular absolute text-[10px] font-extrabold text-canvas">
-                          {badgeText}
-                        </span>
-                      </div>
-                      <span className="whitespace-nowrap rounded bg-elevated/90 px-1.5 py-0.5 text-[10px] font-semibold text-ink">
-                        {p.name.split(" ").slice(-1)[0]}
-                      </span>
+                      {marker}
                     </button>
                   );
                 })}
               </div>
             </div>
+
+            {!readOnlyLineup && (
+              <div className="border-t border-hairline pt-3">
+                <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                  {tt.reserves} ({pitchReserves.length})
+                </div>
+                <div className="grid grid-cols-6 gap-3">
+                  {pitchReserves.map((p, rIdx) => {
+                    const shirtNo = p.id.split("-")[1] ?? "—";
+                    const badgeText =
+                      previewMode === "number" ? shirtNo : p.position;
+                    const isSwapActive = swapSourceIdx === 20 + rIdx;
+                    const marker = (
+                      <>
+                        <div className="relative flex items-center justify-center">
+                          <svg viewBox="0 0 64 64" className="h-12 w-12 drop-shadow">
+                            <path
+                              d="M20 10 L26 14 C29 16 35 16 38 14 L44 10 L56 18 L51 30 L44 27 L44 54 L20 54 L20 27 L13 30 L8 18 Z"
+                              fill={isSwapActive ? "#475569" : "#334155"}
+                              stroke={isSwapActive ? "#ffffff" : "#1f2630"}
+                              strokeWidth="2.5"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                          <span className="tabular absolute text-[10px] font-extrabold text-canvas">
+                            {badgeText}
+                          </span>
+                        </div>
+                        <span className="whitespace-nowrap rounded bg-elevated/90 px-1.5 py-0.5 text-[10px] font-semibold text-ink">
+                          {p.name.split(" ").slice(-1)[0]}
+                        </span>
+                      </>
+                    );
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => handleBenchSwap(p.id)}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          setContextMenu({
+                            x: e.clientX,
+                            y: e.clientY,
+                            player: p,
+                          });
+                        }}
+                        className={`flex cursor-pointer flex-col items-center gap-1 rounded-menu p-1 transition hover:scale-105 ${
+                          isSwapActive ? "ring-2 ring-white bg-accent/20" : ""
+                        }`}
+                      >
+                        {marker}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
           </div>
 
           {/* Right Side: Selected Role + Balance Meter + Bench */}
           <aside className="flex flex-col gap-3">
-            <div className="rounded-menu border border-hairline bg-surface p-4 text-xs">
-              <span className="block text-[10px] text-ink-muted">
-                {tt.selectedSlot} ({slots[selectedSlotIdx]?.slot})
-              </span>
-              <span className="block text-sm font-extrabold text-ink">
-                {pitchXI[selectedSlotIdx]?.name ?? tt.unassigned}
-              </span>
-              <span className="block text-[11px] text-accent-bright">
-                {slots[selectedSlotIdx]?.role}
-              </span>
-              {pitchXI[selectedSlotIdx] && (
-                <div className="mt-2 flex items-center justify-between border-t border-hairline pt-2 text-[11px]">
-                  <span className="text-ink-muted">{tt.playstyleFit}</span>
-                  <span className="tabular font-bold text-ink">
-                    {getPlayerFamiliarity(pitchXI[selectedSlotIdx]!.id)}%
-                  </span>
-                </div>
-              )}
-            </div>
+            {!readOnlyLineup && (
+              <div className="rounded-menu border border-hairline bg-surface p-4 text-xs">
+                <span className="block text-[10px] text-ink-muted">
+                  {tt.selectedSlot} ({slots[selectedSlotIdx]?.slot})
+                </span>
+                <span className="block text-sm font-extrabold text-ink">
+                  {pitchXI[selectedSlotIdx]?.name ?? tt.unassigned}
+                </span>
+                <span className="block text-[11px] text-accent-bright">
+                  {slots[selectedSlotIdx]?.role}
+                </span>
+                {pitchXI[selectedSlotIdx] && (
+                  <div className="mt-2 flex items-center justify-between border-t border-hairline pt-2 text-[11px]">
+                    <span className="text-ink-muted">{tt.playstyleFit}</span>
+                    <span className="tabular font-bold text-ink">
+                      {getPlayerFamiliarity(pitchXI[selectedSlotIdx]!.id)}%
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="flex flex-col gap-2 rounded-menu border border-hairline bg-surface p-4 text-xs">
               <span className="font-bold text-ink">{tt.balanceMeter}</span>

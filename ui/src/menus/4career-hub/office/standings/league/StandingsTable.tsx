@@ -1,6 +1,8 @@
-import { useTranslation } from "../../../../i18n/useTranslation";
-import type { EuropeanCompetitionId } from "../../../../competitionLogic/europe/europeanScheduleLogic";
-import type { StandingRow } from "./standingsData";
+import type { MouseEvent as ReactMouseEvent } from "react";
+import { useTranslation } from "../../../../../i18n/useTranslation";
+import { normalizeFixtureClubName } from "../../fixtures/fixturesData";
+import type { EuropeanCompetitionId } from "../../../../../competitionLogic/europe/europeanScheduleLogic";
+import type { StandingRow } from "../shared/standingsData";
 
 interface StandingsTableProps {
   rows: StandingRow[];
@@ -8,6 +10,12 @@ interface StandingsTableProps {
   promotedClubs?: Set<string>;
   relegatedClubs?: Set<string>;
   europeanCompetition?: EuropeanCompetitionId;
+  pinnedClubNames?: ReadonlySet<string>;
+  onSelectClub?: (row: StandingRow) => void;
+  onClubContextMenu?: (
+    event: ReactMouseEvent<HTMLTableRowElement>,
+    row: StandingRow
+  ) => void;
 }
 
 function normalizeClub(name: string): string {
@@ -35,8 +43,12 @@ export function StandingsTable({
   promotedClubs = new Set(),
   relegatedClubs = new Set(),
   europeanCompetition,
+  pinnedClubNames = new Set(),
+  onSelectClub,
+  onClubContextMenu,
 }: StandingsTableProps) {
   const t = useTranslation("career-hub");
+  const dict = t as unknown as Record<string, string>;
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-xs">
@@ -60,6 +72,9 @@ export function StandingsTable({
             const isUser =
               Boolean(userClubName) &&
               normalizeClub(r.club) === normalizeClub(userClubName!);
+            const isPinned = pinnedClubNames.has(
+              normalizeFixtureClubName(r.club)
+            );
             const europeanZone =
               europeanCompetition && r.pos <= 8
                 ? "direct"
@@ -112,24 +127,58 @@ export function StandingsTable({
                             : r.zone === "relegation"
                               ? "text-red-300"
                               : "text-ink-muted";
+            const zoneTranslationKeys: Record<
+              NonNullable<StandingRow["zone"]>,
+              string
+            > = {
+              ucl: "clubZoneUcl",
+              ucl_playoff: "clubZoneUclPlayoff",
+              ucl_qualifying: "clubZoneUclQualifying",
+              uel: "clubZoneUel",
+              uel_qualifying: "clubZoneUelQualifying",
+              uecl: "clubZoneUecl",
+              uecl_playoff: "clubZoneUeclPlayoff",
+              uecl_qualifying: "clubZoneUeclQualifying",
+              promotion: "clubZonePromotion",
+              promotion_playoff: "clubZonePromotionPlayoff",
+              relegation: "clubZoneRelegation",
+            };
+            const zoneTooltip = europeanZone === "direct"
+              ? dict.clubZoneUefaDirect ?? "Direct to Round of 16"
+              : europeanZone === "playoffs"
+                ? dict.clubZoneUefaPlayoff ?? "Knockout play-off"
+                : europeanZone === "eliminated"
+                  ? dict.clubZoneUefaEliminated ??
+                    "Eliminated from UEFA competition"
+                  : r.zone
+                    ? dict[zoneTranslationKeys[r.zone]]
+                    : undefined;
 
             return (
               <tr
                 key={r.club}
+                tabIndex={onSelectClub ? 0 : undefined}
+                aria-label={onSelectClub ? `${r.club}, ${t.clubProfileAction ?? "open club profile"}` : undefined}
+                onClick={() => onSelectClub?.(r)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onSelectClub?.(r);
+                  }
+                }}
+                onContextMenu={(event) => onClubContextMenu?.(event, r)}
                 className={`border-b border-hairline/50 transition ${zoneBar} ${
-                  isUser ? "bg-accent/15" : "hover:bg-elevated/60"
+                  isUser
+                    ? "bg-accent/15"
+                    : isPinned
+                      ? "bg-amber-500/10"
+                      : "hover:bg-elevated/60"
+                } ${
+                  onSelectClub ? "cursor-pointer focus-visible:outline-2 focus-visible:outline-accent-bright" : ""
                 }`}
               >
                 <td
-                  title={
-                    europeanZone === "direct"
-                      ? "Direct to Round of 16"
-                      : europeanZone === "playoffs"
-                        ? "Knockout play-off"
-                        : europeanZone === "eliminated"
-                          ? "Eliminated from UEFA competition"
-                          : undefined
-                  }
+                  title={zoneTooltip}
                   className={`tabular py-2 pl-2 pr-3 font-bold ${positionColor}`}
                 >
                   {r.pos}
@@ -141,6 +190,11 @@ export function StandingsTable({
                 >
                   <div className="flex items-center gap-2">
                     <span>{r.club}</span>
+                    {isPinned && (
+                      <span className="rounded bg-amber-500/15 px-1 py-0.5 text-[9px] font-bold text-amber-300">
+                        {t.clubWatchlistBadge ?? "WATCH"}
+                      </span>
+                    )}
                     {Array.from(promotedClubs).some(
                       (club) => normalizeBadgeClub(club) === normalizeBadgeClub(r.club)
                     ) && (

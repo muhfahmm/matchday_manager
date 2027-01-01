@@ -9,7 +9,7 @@ import {
   getContinentalStandings,
   type ContinentalCompetitionTeam,
   type StandingRow,
-} from "../standings/standingsData.ts";
+} from "../standings/shared/standingsData.ts";
 
 export interface AssociationCoefficientRow {
   country: string;

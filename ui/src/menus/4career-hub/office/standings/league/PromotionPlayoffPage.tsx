@@ -1,7 +1,7 @@
-import { useTranslation } from "../../../../i18n/useTranslation";
-import type { StandingRow } from "./standingsData";
-import { UserClubMarker } from "../UserClubMarker";
-import type { FixtureItem, PlayoffRound as PlayoffStage } from "../fixtures/fixturesData";
+import { useTranslation } from "../../../../../i18n/useTranslation";
+import type { StandingRow } from "../shared/standingsData";
+import { UserClubMarker } from "../../UserClubMarker";
+import type { FixtureItem, PlayoffRound as PlayoffStage } from "../../fixtures/fixturesData";
 
 interface PromotionPlayoffPageProps {
   leagueName: string;

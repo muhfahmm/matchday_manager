@@ -2,6 +2,7 @@ import type { PlayerRow } from "../../home/HomeTab";
 import type { FixtureComp, FixtureItem } from "../fixtures/fixturesData";
 import type { PlayerTally } from "../../../match_menu/logic/ratingMemory";
 import { buildLineup } from "../../../match_menu/matchLineup.ts";
+import { decodePlayerMatchRecords } from "./playerStatsCodec.ts";
 
 export const PLAYER_STATS_UPDATED_EVENT = "matchday-player-stats-updated";
 
@@ -425,19 +426,37 @@ export function upsertPlayerMatchRecord(
   records: PlayerMatchRecord[],
   record: PlayerMatchRecord
 ): PlayerMatchRecord[] {
+  const normalizedRecord = normalizePlayerMatchRecord(record);
   return [
     ...records.filter(
       (existing) =>
-        existing.teamId !== record.teamId ||
-        existing.seasonYear !== record.seasonYear ||
-        existing.fixtureId !== record.fixtureId
+        existing.teamId !== normalizedRecord.teamId ||
+        getPlayerMatchSeasonYear(existing) !== normalizedRecord.seasonYear ||
+        existing.fixtureId !== normalizedRecord.fixtureId
     ),
-    record,
+    normalizedRecord,
   ].sort(
     (first, second) =>
       first.date.localeCompare(second.date) ||
       first.fixtureId.localeCompare(second.fixtureId)
   );
+}
+
+export function mergePlayerMatchRecords(
+  latestRecords: PlayerMatchRecord[],
+  candidates: PlayerMatchRecord[]
+): PlayerMatchRecord[] {
+  return candidates.reduce((merged, candidate) => {
+    const normalizedCandidate = normalizePlayerMatchRecord(candidate);
+    const latest = merged.find(
+      (record) =>
+        record.teamId === normalizedCandidate.teamId &&
+        getPlayerMatchSeasonYear(record) === normalizedCandidate.seasonYear &&
+        record.fixtureId === normalizedCandidate.fixtureId
+    );
+    if (latest?.source === "match_engine") return merged;
+    return upsertPlayerMatchRecord(merged, normalizedCandidate);
+  }, latestRecords);
 }
 
 export function aggregatePlayerStats(
@@ -546,7 +565,7 @@ export function getPlayerSeasonStats(
     records.filter(
       (record) =>
         (teamId === undefined || record.teamId === teamId) &&
-        record.seasonYear === seasonYear
+        getRecordSeasonYear(record) === seasonYear
     ),
     [player]
   );
@@ -560,6 +579,27 @@ export interface PlayerCareerSeasonStats {
   seasonNumber: number;
   seasonYear: number;
   stats: AggregatedPlayerStats;
+}
+
+function getRecordSeasonYear(record: PlayerMatchRecord): number {
+  const [year, month] = (record.date ?? "").split("-").map(Number);
+  if (!Number.isInteger(year) || !Number.isInteger(month)) {
+    return record.seasonYear;
+  }
+  return month >= 7 ? year : year - 1;
+}
+
+export function getPlayerMatchSeasonYear(record: PlayerMatchRecord): number {
+  return getRecordSeasonYear(record);
+}
+
+export function normalizePlayerMatchRecord(
+  record: PlayerMatchRecord
+): PlayerMatchRecord {
+  const seasonYear = getPlayerMatchSeasonYear(record);
+  return record.seasonYear === seasonYear
+    ? record
+    : { ...record, seasonYear };
 }
 
 export function getPlayerCareerSeasonStats(
@@ -634,9 +674,9 @@ function isPlayerMatchRecord(value: unknown): value is PlayerMatchRecord {
 
 export function parsePlayerMatchRecords(raw: string | null): PlayerMatchRecord[] {
   if (raw === null) return [];
-  const parsed: unknown = JSON.parse(raw);
+  const parsed: unknown = decodePlayerMatchRecords(JSON.parse(raw));
   if (!Array.isArray(parsed) || !parsed.every(isPlayerMatchRecord)) {
     throw new Error("Saved player match stats must be an array.");
   }
-  return parsed;
+  return parsed.map(normalizePlayerMatchRecord);
 }

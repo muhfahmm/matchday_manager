@@ -1,25 +1,25 @@
 import { useEffect, useState } from "react";
 import type {
   EuropeanCompetitionId,
-} from "../../../../competitionLogic/europe/europeanScheduleLogic";
+} from "../../../../../competitionLogic/europe/europeanScheduleLogic";
 import {
   getEuropeanQualificationFixturesForClub,
   normalizeEuropeanClubName,
   type EuropeanQualificationEntries,
-} from "../../../../competitionLogic/europe/europeanSlotsLogic";
-import { useTranslation } from "../../../../i18n/useTranslation";
+} from "../../../../../competitionLogic/europe/europeanSlotsLogic";
+import { useTranslation } from "../../../../../i18n/useTranslation";
 import {
   getEuropeanQualificationCupId,
   getEuropeanQualificationRoundSchedule,
   isEuropeanQualificationDrawStored,
   isEuropeanQualificationLegDateReached,
-} from "../fixtures/europeanQualificationSchedule";
+} from "../../fixtures/europeanQualificationSchedule";
 import {
   CUP_DRAW_UPDATED_EVENT,
   getStoredCupDraw,
-} from "../cup_draw/cupDrawLogic";
-import type { BracketRound } from "./standingsData";
-import { CupBracketView } from "./CupBracketView";
+} from "../../cup_draw/cupDrawLogic";
+import type { BracketRound } from "../shared/standingsData";
+import { CupBracketView } from "../shared/CupBracketView";
 
 interface EuropeanQualificationBracketProps {
   competition: EuropeanCompetitionId;

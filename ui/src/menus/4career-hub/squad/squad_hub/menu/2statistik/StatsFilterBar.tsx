@@ -71,7 +71,7 @@ function CustomDropdown<T extends string>({
 
       {open && (
         <div
-          className={`absolute left-0 top-full z-50 mt-1.5 ${widthClass} rounded-menu border border-hairline bg-surface p-1.5 text-xs shadow-lg`}
+          className={`absolute left-0 top-full z-50 mt-1.5 ${widthClass} rounded-menu border border-hairline bg-surface p-1.5 text-xs`}
         >
           <div className="border-b border-hairline px-2.5 py-1.5 font-bold text-accent-bright">
             {label}

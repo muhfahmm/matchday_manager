@@ -3,14 +3,14 @@ import {
   getEuropeanPlayoffDrawDate,
   UCL_LEAGUE_PHASE_RULES,
   type EuropeanCompetitionId,
-} from "../../../../competitionLogic/europe/europeanScheduleLogic";
-import { useTranslation } from "../../../../i18n/useTranslation";
-import type { CupDrawTeamRosterEntry } from "../cup_draw/cupDrawLogic";
-import { normalizeFixtureClubName } from "../fixtures/fixturesData";
+} from "../../../../../competitionLogic/europe/europeanScheduleLogic";
+import { useTranslation } from "../../../../../i18n/useTranslation";
+import type { CupDrawTeamRosterEntry } from "../../cup_draw/cupDrawLogic";
+import { normalizeFixtureClubName } from "../../fixtures/fixturesData";
 import {
   getContinentalStandings,
   type ContinentalCompetitionTeam,
-} from "./standingsData";
+} from "../shared/standingsData";
 import {
   CONTINENTAL_PLAYOFF_DRAW_UPDATED_EVENT,
   getStoredContinentalPlayoffDraw,

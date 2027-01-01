@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
-import { getLeagueStandings } from "../standings/standingsData";
+import { getLeagueStandings } from "../standings/shared/standingsData";
 import {
   normalizeFixtureClubName,
   type FixtureItem,

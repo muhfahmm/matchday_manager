@@ -1,6 +1,6 @@
 import type { TeamOption } from "../../../2team-picker/TeamPickerScreen";
 import type { FixtureItem } from "../fixtures/fixturesData";
-import type { StandingRow } from "../standings/standingsData";
+import type { StandingRow } from "../standings/shared/standingsData";
 
 export type ObjectiveStatus =
   | "awaiting"

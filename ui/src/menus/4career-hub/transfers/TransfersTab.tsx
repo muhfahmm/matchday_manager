@@ -6,7 +6,10 @@ import { BackButton, HubGrid } from "../shared/HubCards";
 import { ActiveNegotiationsView } from "./active_negotiations/ActiveNegotiationsView";
 import { TransferListsView } from "./lists/TransferListsView";
 import { PlayerSearchView } from "./player_search/PlayerSearchView";
-import { ContractsClausesView } from "./contracts_clauses/ContractsClausesView";
+import {
+  ContractsClausesView,
+  getRenewalCandidates,
+} from "./contracts_clauses/ContractsClausesView";
 import { TransferHistoryView } from "./transfer_history/TransferHistoryView";
 import {
   completeNegotiation,
@@ -90,6 +93,11 @@ export function TransfersTab({
     },
     [store.contracts, store.history, team.id]
   );
+  const renewalCandidateCount = getRenewalCandidates(
+    players,
+    currentDate,
+    currentContracts
+  ).length;
   const run = (
     mutation: (current: typeof store) => typeof store,
     objectiveUpdate = false
@@ -275,11 +283,7 @@ export function TransfersTab({
             tag: t.contracts ?? "Contracts",
             desc: t.manageDeals ?? "Prepare terms, clauses, and renewals.",
             action: t.openContracts ?? "Open Contracts",
-            value: String(
-              store.negotiations.filter(
-                (negotiation) => negotiation.status === "contract_pending"
-              ).length
-            ),
+            value: String(renewalCandidateCount),
           },
           {
             id: "history",

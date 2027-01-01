@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { TeamOption } from "../../src/menus/2team-picker/TeamPickerScreen.ts";
 import type { EuropeanQualificationEntries } from "../../src/competitionLogic/europe/europeanSlotsLogic.ts";
-import type { StandingRow } from "../../src/menus/4career-hub/office/standings/standingsData.ts";
+import type { StandingRow } from "../../src/menus/4career-hub/office/standings/shared/standingsData.ts";
 import {
   archiveAssociationCoefficientSeason,
   getAssociationCoefficientRows,

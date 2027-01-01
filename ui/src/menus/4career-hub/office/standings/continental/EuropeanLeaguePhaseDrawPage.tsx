@@ -7,9 +7,9 @@ import {
   EUROPEAN_LEAGUE_PHASE_DRAW_UPDATED_EVENT,
   type EuropeanLeaguePhaseCompetition,
   type EuropeanLeaguePhaseMatch,
-} from "../../../../competitionLogic/europe/europeanLeaguePhaseLogic";
-import type { CupDrawTeamRosterEntry } from "../cup_draw/cupDrawLogic";
-import { useTranslation } from "../../../../i18n/useTranslation";
+} from "../../../../../competitionLogic/europe/europeanLeaguePhaseLogic";
+import type { CupDrawTeamRosterEntry } from "../../cup_draw/cupDrawLogic";
+import { useTranslation } from "../../../../../i18n/useTranslation";
 
 const COMPETITIONS: EuropeanLeaguePhaseCompetition[] = ["ucl", "uel", "uecl"];
 const COMPETITION_NAMES: Record<EuropeanLeaguePhaseCompetition, string> = {

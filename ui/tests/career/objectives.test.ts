@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { TeamOption } from "../../src/menus/2team-picker/TeamPickerScreen";
 import type { FixtureItem } from "../../src/menus/4career-hub/office/fixtures/fixturesData";
-import type { StandingRow } from "../../src/menus/4career-hub/office/standings/standingsData";
+import type { StandingRow } from "../../src/menus/4career-hub/office/standings/shared/standingsData";
 import {
   calculateObjectivesOverview,
   getBoardLeagueTarget,

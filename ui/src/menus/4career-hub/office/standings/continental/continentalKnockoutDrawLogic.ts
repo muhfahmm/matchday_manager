@@ -2,8 +2,8 @@ import {
   getEuropeanKnockoutDrawDate,
   type EuropeanCompetitionId,
   type EuropeanKnockoutDrawRound,
-} from "../../../../competitionLogic/europe/europeanScheduleLogic";
-import type { StandingRow } from "./standingsData";
+} from "../../../../../competitionLogic/europe/europeanScheduleLogic";
+import type { StandingRow } from "../shared/standingsData";
 
 const KNOCKOUT_DRAWS_STORAGE_KEY = "matchday_continental_knockout_draws";
 export const CONTINENTAL_KNOCKOUT_DRAW_UPDATED_EVENT =

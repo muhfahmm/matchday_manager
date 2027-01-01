@@ -4,17 +4,17 @@ import {
   getEuropeanPlayoffMatchDates,
   UCL_LEAGUE_PHASE_RULES,
   type EuropeanCompetitionId,
-} from "../../../../competitionLogic/europe/europeanScheduleLogic";
-import { getActiveLang, useTranslation } from "../../../../i18n/useTranslation";
+} from "../../../../../competitionLogic/europe/europeanScheduleLogic";
+import { getActiveLang, useTranslation } from "../../../../../i18n/useTranslation";
 import {
   EUROPEAN_PLAYOFF_RESULT_UPDATED_EVENT,
   getEuropeanPlayoffFixtureId,
   getEuropeanPlayoffPenaltyShootoutScore,
   getRecordedFixtureResult,
   normalizeFixtureClubName,
-} from "../fixtures/fixturesData";
-import { UserClubMarker } from "../UserClubMarker";
-import type { StandingRow } from "./standingsData";
+} from "../../fixtures/fixturesData";
+import { UserClubMarker } from "../../UserClubMarker";
+import type { StandingRow } from "../shared/standingsData";
 import {
   buildContinentalPlayoffBracket,
   CONTINENTAL_PLAYOFF_DRAW_UPDATED_EVENT,

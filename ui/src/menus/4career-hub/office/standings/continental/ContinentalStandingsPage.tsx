@@ -2,12 +2,12 @@ import { useEffect, useState } from "react";
 import {
   getActiveLang,
   useTranslation,
-} from "../../../../i18n/useTranslation";
+} from "../../../../../i18n/useTranslation";
 import type {
   EuropeanCompetitionStage,
   EuropeanQualificationEntries,
-} from "../../../../competitionLogic/europe/europeanSlotsLogic";
-import type { CupDrawTeamRosterEntry } from "../cup_draw/cupDrawLogic";
+} from "../../../../../competitionLogic/europe/europeanSlotsLogic";
+import type { CupDrawTeamRosterEntry } from "../../cup_draw/cupDrawLogic";
 import {
   getEuropeanFinalDate,
   getEuropeanMatchdayDateWindow,
@@ -17,24 +17,24 @@ import {
   UCL_LEAGUE_PHASE_RULES,
   type EuropeanCompetitionId,
   type EuropeanKnockoutDrawRound,
-} from "../../../../competitionLogic/europe/europeanScheduleLogic";
+} from "../../../../../competitionLogic/europe/europeanScheduleLogic";
 import {
   getEuropeanQualificationCupId,
   isEuropeanQualificationDrawStored,
   isEuropeanQualificationLegDateReached,
-} from "../fixtures/europeanQualificationSchedule";
+} from "../../fixtures/europeanQualificationSchedule";
 import {
   CUP_DRAW_UPDATED_EVENT,
   getStoredCupDraw,
-} from "../cup_draw/cupDrawLogic";
-import type { StandingRow } from "./standingsData";
-import { StandingsTable } from "./StandingsTable";
+} from "../../cup_draw/cupDrawLogic";
+import type { StandingRow } from "../shared/standingsData";
+import { StandingsTable } from "../league/StandingsTable";
 import { ContinentalPlayoffBracket } from "./ContinentalPlayoffBracket";
-import { CupBracketView } from "./CupBracketView";
+import { CupBracketView } from "../shared/CupBracketView";
 import { EuropeanQualificationBracket } from "./EuropeanQualificationBracket";
 import { UclSeasonQualificationPanel } from "./UclSeasonQualificationPanel";
 import { ContinentalRoundOf16 } from "./ContinentalRoundOf16";
-import type { BracketRound } from "./standingsData";
+import type { BracketRound } from "../shared/standingsData";
 import {
   EUROPEAN_PLAYOFF_RESULT_UPDATED_EVENT,
   getEuropeanPlayoffFixtureId,
@@ -43,8 +43,8 @@ import {
   getContinentalKnockoutRoundWinners,
   getSeasonStartYear,
   normalizeFixtureClubName,
-} from "../fixtures/fixturesData";
-import { UserClubMarker } from "../UserClubMarker";
+} from "../../fixtures/fixturesData";
+import { UserClubMarker } from "../../UserClubMarker";
 import { getStoredContinentalPlayoffDraw } from "./continentalPlayoffBracketLogic";
 import {
   CONTINENTAL_KNOCKOUT_DRAW_UPDATED_EVENT,

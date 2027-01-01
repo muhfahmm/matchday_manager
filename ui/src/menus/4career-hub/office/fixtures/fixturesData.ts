@@ -6,7 +6,7 @@ import {
   getLeagueStandings,
   recordContinentalMatchToStandings,
   getContinentalStandings,
-} from "../standings/standingsData";
+} from "../standings/shared/standingsData";
 import { createBatchedPersister } from "./batchedPersister";
 import { measureSync } from "./perfMetrics";
 import { simulateSkippedMatch } from "./skipMatchSim";
@@ -36,7 +36,7 @@ import {
   getStoredContinentalPlayoffDraw,
   performContinentalPlayoffDraw,
   resetContinentalPlayoffDraws,
-} from "../standings/continentalPlayoffBracketLogic";
+} from "../standings/continental/continentalPlayoffBracketLogic";
 import {
   CONTINENTAL_KNOCKOUT_DRAW_UPDATED_EVENT,
   getContinentalRoundOf16DrawTeams,
@@ -47,7 +47,7 @@ import {
   performContinentalRoundOf16Draw,
   resetContinentalKnockoutDraws,
   type ContinentalKnockoutDrawTeam,
-} from "../standings/continentalKnockoutDrawLogic";
+} from "../standings/continental/continentalKnockoutDrawLogic";
 import {
   clearEuropeanLeaguePhaseDraws,
   ensureEuropeanLeaguePhaseSchedule,

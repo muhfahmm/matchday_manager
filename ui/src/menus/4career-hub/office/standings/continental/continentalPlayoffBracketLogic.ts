@@ -2,8 +2,8 @@ import {
   UCL_LEAGUE_PHASE_RULES,
   getEuropeanPlayoffDrawDate,
   type EuropeanCompetitionId,
-} from "../../../../competitionLogic/europe/europeanScheduleLogic";
-import type { StandingRow } from "./standingsData";
+} from "../../../../../competitionLogic/europe/europeanScheduleLogic";
+import type { StandingRow } from "../shared/standingsData";
 
 const PLAYOFF_DRAWS_STORAGE_KEY = "matchday_continental_playoff_draws";
 export const CONTINENTAL_PLAYOFF_DRAW_UPDATED_EVENT =

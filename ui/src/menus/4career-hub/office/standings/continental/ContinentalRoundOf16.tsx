@@ -1,19 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
-import { useTranslation } from "../../../../i18n/useTranslation";
+import { useTranslation } from "../../../../../i18n/useTranslation";
 import {
   getEuropeanKnockoutDrawDate,
   getUclKnockoutScheduleSlots,
   type EuropeanCompetitionId,
-} from "../../../../competitionLogic/europe/europeanScheduleLogic";
+} from "../../../../../competitionLogic/europe/europeanScheduleLogic";
 import {
   clearEuropeanKnockoutResults,
   clearEuropeanKnockoutResultsFromRound,
   getRecordedFixtureResult,
   normalizeFixtureClubName,
   EUROPEAN_PLAYOFF_RESULT_UPDATED_EVENT,
-} from "../fixtures/fixturesData";
-import { UserClubMarker } from "../UserClubMarker";
-import type { StandingRow } from "./standingsData";
+} from "../../fixtures/fixturesData";
+import { UserClubMarker } from "../../UserClubMarker";
+import type { StandingRow } from "../shared/standingsData";
 import {
   CONTINENTAL_PLAYOFF_DRAW_UPDATED_EVENT,
   getStoredContinentalPlayoffDraw,
@@ -24,8 +24,8 @@ import {
   performContinentalKnockoutDraw,
   performContinentalRoundOf16Draw,
 } from "./continentalKnockoutDrawLogic";
-import { CupBracketView } from "./CupBracketView";
-import type { BracketMatch, BracketRound } from "./standingsData";
+import { CupBracketView } from "../shared/CupBracketView";
+import type { BracketMatch, BracketRound } from "../shared/standingsData";
 
 interface ContinentalRoundOf16Props {
   competition: EuropeanCompetitionId;

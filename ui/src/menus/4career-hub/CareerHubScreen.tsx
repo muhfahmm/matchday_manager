@@ -46,7 +46,7 @@ import {
   archiveAssociationCoefficientSeason,
   getEuropeanCoefficientStandings,
 } from "./office/league_coefficients/associationCoefficients";
-import { getLeagueStandings } from "./office/standings/standingsData";
+import { getLeagueStandings } from "./office/standings/shared/standingsData";
 import { simulateSkippedMatch } from "./office/fixtures/skipMatchSim";
 import { measureSync } from "./office/fixtures/perfMetrics";
 import { loadCareerDate, saveCareerDate } from "./careerDateStorage";
@@ -55,11 +55,17 @@ import { MatchMenuScreen } from "../match_menu/MatchMenuScreen";
 import {
   createScoreBasedPlayerMatchRecord,
   createScoreBasedRecordedLeagueMatch,
+  getPlayerMatchSeasonYear,
+  mergePlayerMatchRecords,
   parsePlayerMatchRecords,
   PLAYER_STATS_UPDATED_EVENT,
   rebalanceScoreEstimateRecord,
   upsertPlayerMatchRecord,
 } from "./office/player_stats/playerStatsLogic";
+import {
+  findFixtureIdsWithoutStats,
+  serializePlayerMatchRecords,
+} from "./office/player_stats/playerStatsCodec";
 import type { CustomManagerProfile } from "../3custom-manager/CustomManagerScreen";
 import {
   getEuropeanCompetitionId,
@@ -83,11 +89,11 @@ import {
 import {
   CONTINENTAL_PLAYOFF_DRAW_UPDATED_EVENT,
   getStoredContinentalPlayoffDraw,
-} from "./office/standings/continentalPlayoffBracketLogic";
+} from "./office/standings/continental/continentalPlayoffBracketLogic";
 import {
   CONTINENTAL_KNOCKOUT_DRAW_UPDATED_EVENT,
   getStoredContinentalKnockoutDraw,
-} from "./office/standings/continentalKnockoutDrawLogic";
+} from "./office/standings/continental/continentalKnockoutDrawLogic";
 import {
   EUROPEAN_LEAGUE_PHASE_DRAW_UPDATED_EVENT,
   getEuropeanLeaguePhaseScheduleAsync,
@@ -119,8 +125,8 @@ import {
   EFL_CUP_RULES,
   type CupCompetitionId,
 } from "../../competitionLogic/england/rulesLogic";
-import { ContinentalPlayoffDrawPage } from "./office/standings/ContinentalPlayoffDrawPage";
-import { EuropeanLeaguePhaseDrawPage } from "./office/standings/EuropeanLeaguePhaseDrawPage";
+import { ContinentalPlayoffDrawPage } from "./office/standings/continental/ContinentalPlayoffDrawPage";
+import { EuropeanLeaguePhaseDrawPage } from "./office/standings/continental/EuropeanLeaguePhaseDrawPage";
 import {
   calculateSeasonMovements,
   type ClubMovementMetadata,
@@ -605,6 +611,9 @@ export function CareerHubScreen({
   const t = useTranslation("career-hub");
   const [careerTeam, setCareerTeam] = useState(team);
   const [activeTab, setActiveTab] = useState<HubTab>("home");
+  const [requestedSquadSection, setRequestedSquadSection] = useState<
+    "squad_hub" | "team_management" | null
+  >(null);
   const [currentDate, setCurrentDate] = useState(() =>
     loadCareerDate(
       window.localStorage,
@@ -639,6 +648,7 @@ export function CareerHubScreen({
   const [debugSkipInProgress, setDebugSkipInProgress] = useState(false);
   const [seasonTransitioning, setSeasonTransitioning] = useState(false);
   const seasonTransitionInProgress = useRef(false);
+  const playerStatsBackfillRef = useRef<(() => Promise<void>) | null>(null);
   const [cupDrawTarget, setCupDrawTarget] = useState<{
     competitionId: CupCompetitionId;
     seasonYear: number;
@@ -2130,6 +2140,20 @@ export function CareerHubScreen({
             normalizeFixtureClubName(careerTeam.club_name),
         })
       );
+      await playerStatsBackfillRef.current?.();
+      const fixtureIdsWithoutStats = findFixtureIdsWithoutStats(
+        seasonFixtures,
+        parsePlayerMatchRecords(
+          window.localStorage.getItem(`matchday_player_stats_v1:${saveId}`)
+        ),
+        careerTeam.id,
+        seasonYear
+      );
+      if (fixtureIdsWithoutStats.length > 0) {
+        throw new Error(
+          `Player statistics are missing for ${fixtureIdsWithoutStats.length} played fixtures. Season transition was not applied.`
+        );
+      }
       const api = window.matchdayApi;
       if (!api?.applySeasonTransition || !api.getCareerTeams) {
         throw new Error("Career season transition API is unavailable.");
@@ -2264,22 +2288,18 @@ export function CareerHubScreen({
   useEffect(() => {
     if (playersLoading || databasePlayers.length === 0) return;
     let active = true;
-    const fillMissingPlayerMatchStats = async () => {
+    const fillMissingPlayerMatchStats = async (isActive: () => boolean) => {
       try {
         const key = `matchday_player_stats_v1:${saveId}`;
         let records = parsePlayerMatchRecords(window.localStorage.getItem(key));
-        let changed = false;
 
         records = records.map((record) => {
-          const rebalanced = rebalanceScoreEstimateRecord(record);
-          if (JSON.stringify(rebalanced) !== JSON.stringify(record)) {
-            changed = true;
-          }
-          return rebalanced;
+          return rebalanceScoreEstimateRecord(record);
         });
 
         for (const fixture of seasonFixtures) {
           if (fixture.status !== "played" || !fixture.score) continue;
+          const fixtureSeasonYear = getSeasonStartYear(fixture.date);
           const fixtureRoster = transferCareerStore.error
             ? databasePlayers
             : applyTransferRoster(
@@ -2291,7 +2311,7 @@ export function CareerHubScreen({
           const existing = records.find(
             (record) =>
               record.teamId === careerTeam.id &&
-              record.seasonYear === seasonYear &&
+              record.seasonYear === fixtureSeasonYear &&
               record.fixtureId === fixture.id
           );
           if (existing?.players.length) continue;
@@ -2300,19 +2320,39 @@ export function CareerHubScreen({
             careerTeam.id,
             fixtureRoster,
             fixture,
-            seasonYear,
+            fixtureSeasonYear,
             manager?.formation
           );
           if (!estimate) continue;
           records = upsertPlayerMatchRecord(records, estimate);
-          changed = true;
         }
+
+        const persistRecords = () => {
+          const latestRecords = parsePlayerMatchRecords(
+            window.localStorage.getItem(key)
+          );
+          const mergedRecords = mergePlayerMatchRecords(
+            latestRecords,
+            records
+          );
+          if (JSON.stringify(mergedRecords) !== JSON.stringify(latestRecords)) {
+            window.localStorage.setItem(
+              key,
+              serializePlayerMatchRecords(mergedRecords)
+            );
+            setPlayerStatsSaveError(null);
+            window.dispatchEvent(new Event(PLAYER_STATS_UPDATED_EVENT));
+          }
+          return mergedRecords;
+        };
+
+        records = persistRecords();
 
         const getTeams = window.matchdayApi?.getTeams;
         const getPlayersByClub = window.matchdayApi?.getPlayersByClub;
         if (getTeams && getPlayersByClub) {
           const teamRows = await getTeams();
-          if (!active) return;
+          if (!isActive()) return;
           const teamByName = new Map(
             teamRows
               .filter((team) => team.club_name)
@@ -2336,13 +2376,74 @@ export function CareerHubScreen({
               const team = teamByName.get(normalizeFixtureClubName(clubName));
               if (!team) return;
               const rows = await getPlayersByClub(team.id, startDate);
-              if (!active) return;
+              if (!isActive()) return;
               rosterCache.set(
                 normalizeFixtureClubName(clubName),
                 rows as PlayerRow[]
               );
             })
           );
+
+          for (const fixture of seasonFixtures) {
+            if (
+              fixture.status !== "played" ||
+              !fixture.score ||
+              fixture.comp !== "league"
+            ) {
+              continue;
+            }
+            const matchSeasonYear = getSeasonStartYear(fixture.date);
+            for (const side of [
+              {
+                clubName: fixture.homeTeam,
+                opponentName: fixture.awayTeam,
+                isHome: true,
+              },
+              {
+                clubName: fixture.awayTeam,
+                opponentName: fixture.homeTeam,
+                isHome: false,
+              },
+            ]) {
+              const team = teamByName.get(
+                normalizeFixtureClubName(side.clubName)
+              );
+              const baseRoster = rosterCache.get(
+                normalizeFixtureClubName(side.clubName)
+              );
+              if (!team || !baseRoster || baseRoster.length === 0) continue;
+              const existing = records.find(
+                (record) =>
+                  record.teamId === team.id &&
+                  getPlayerMatchSeasonYear(record) === matchSeasonYear &&
+                  record.fixtureId === fixture.id
+              );
+              if (existing?.players.length) continue;
+
+              const roster = transferCareerStore.error
+                ? baseRoster
+                : applyTransferRoster(
+                    baseRoster,
+                    team.id,
+                    fixture.date,
+                    transferCareerStore.store
+                  );
+              const estimate = createScoreBasedRecordedLeagueMatch(
+                team.id,
+                roster,
+                fixture.id,
+                fixture.date,
+                matchSeasonYear,
+                fixture.compName,
+                fixture.homeTeam,
+                fixture.awayTeam,
+                side.isHome,
+                fixture.score
+              );
+              if (!estimate) continue;
+              records = upsertPlayerMatchRecord(records, estimate);
+            }
+          }
 
           const processedMatchIds = new Set<string>();
           for (const fixture of seasonFixtures) {
@@ -2352,7 +2453,7 @@ export function CareerHubScreen({
               careerTeam.club_name,
               fixture.opponent,
               false,
-              leagueTeamNames
+              fixture.leagueTeams ?? leagueTeamNames
             );
             for (const match of matches) {
               if (processedMatchIds.has(match.id)) continue;
@@ -2411,20 +2512,15 @@ export function CareerHubScreen({
                 );
                 if (!estimate) continue;
                 records = upsertPlayerMatchRecord(records, estimate);
-                changed = true;
               }
             }
           }
         }
 
-        if (!active) return;
-        if (changed) {
-          window.localStorage.setItem(key, JSON.stringify(records));
-          setPlayerStatsSaveError(null);
-          window.dispatchEvent(new Event(PLAYER_STATS_UPDATED_EVENT));
-        }
+        if (!isActive()) return;
+        persistRecords();
       } catch (error) {
-        if (!active) return;
+        if (!isActive()) return;
         const message =
           error instanceof Error
             ? error.message
@@ -2434,7 +2530,9 @@ export function CareerHubScreen({
       }
     };
 
-    void fillMissingPlayerMatchStats();
+    playerStatsBackfillRef.current = () =>
+      fillMissingPlayerMatchStats(() => true);
+    void fillMissingPlayerMatchStats(() => active);
     return () => {
       active = false;
     };
@@ -2702,6 +2800,8 @@ export function CareerHubScreen({
               clubName={careerTeam.club_name}
               clubCountry={careerTeam.country}
               clubLeague={careerTeam.league}
+              requestedSection={requestedSquadSection}
+              onSectionRequestHandled={() => setRequestedSquadSection(null)}
             />
           )}
           {activeTab === "notification" && (
@@ -2722,6 +2822,7 @@ export function CareerHubScreen({
           {activeTab === "office" && (
             <OfficeTab
               saveId={saveId}
+              careerStartDate={startDate || "2026-07-01"}
               careerTeams={careerTeams}
               allLeagueTeams={allLeagueTeams}
               allLeagueTeamsLoading={europeanTeamRosterLoading}
@@ -2755,6 +2856,11 @@ export function CareerHubScreen({
               europeanLeaguePhaseDrawTarget={europeanLeaguePhaseDrawTarget}
               cupScheduleTarget={cupScheduleTarget}
               onOpenCupSchedule={handleOpenCupSchedule}
+              onNavigateCareerTab={setActiveTab}
+              onOpenSquadSection={(section) => {
+                setRequestedSquadSection(section);
+                setActiveTab("squad");
+              }}
               onCloseCupDraw={handleCloseCupDraw}
               onCloseContinentalPlayoffDraw={() =>
                 setContinentalPlayoffDrawTarget(null)
@@ -2814,10 +2920,11 @@ export function CareerHubScreen({
                   const existing = parsePlayerMatchRecords(
                     window.localStorage.getItem(key)
                   );
+                  const matchSeasonYear = getSeasonStartYear(todayFixture.date);
                   const record = {
                     fixtureId: todayFixture.id,
                     date: todayFixture.date,
-                    seasonYear,
+                    seasonYear: matchSeasonYear,
                     teamId: careerTeam.id,
                     competition: todayFixture.comp,
                     competitionName: todayFixture.compName,
@@ -2830,7 +2937,9 @@ export function CareerHubScreen({
                   };
                   window.localStorage.setItem(
                     key,
-                    JSON.stringify(upsertPlayerMatchRecord(existing, record))
+                    serializePlayerMatchRecords(
+                      upsertPlayerMatchRecord(existing, record)
+                    )
                   );
                   setPlayerStatsSaveError(null);
                   window.dispatchEvent(new Event(PLAYER_STATS_UPDATED_EVENT));

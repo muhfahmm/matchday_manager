@@ -7,6 +7,10 @@ import type { TransferListItem } from "../transferStore";
 import { parseTransferPlayer } from "../transferPlayerUtils";
 import { CustomSelect } from "../../../../components/CustomSelect";
 import { CustomInput } from "../../../../components/CustomInput";
+import { CountryPickerModal } from "../../../2team-picker/CountryPickerModal";
+import {
+  TeamFilterSelectionModal,
+} from "./TeamFilterSelectionModal";
 import {
   PlayerSearchDetailView,
   type PlayerSearchDetail,
@@ -211,6 +215,9 @@ export function PlayerSearchView({
   onShortlist,
 }: PlayerSearchViewProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
+  const teamPickerT = useTranslation("team-picker");
+  const countryNames = teamPickerT.values as Record<string, string>;
+  const isId = teamPickerT.chooseTeam === "Pilih Tim";
   const targetClubs = useMemo(
     () =>
       clubs
@@ -221,16 +228,11 @@ export function PlayerSearchView({
         ),
     [clubs, team.id]
   );
-  const countries = useMemo(
-    () =>
-      Array.from(new Set(clubs.map((club) => club.country))).sort((a, b) =>
-        a.localeCompare(b)
-      ),
-    [clubs]
-  );
   const [selectedClubId, setSelectedClubId] = useState("");
   const [country, setCountry] = useState("");
   const [league, setLeague] = useState("");
+  const [showTeamPicker, setShowTeamPicker] = useState(false);
+  const [showNationalityPicker, setShowNationalityPicker] = useState(false);
   const [search, setSearch] = useState("");
   const [nationality, setNationality] = useState("");
   const [position, setPosition] = useState("");
@@ -254,19 +256,6 @@ export function PlayerSearchView({
   const selectedClub = targetClubs.find(
     (club) => club.id === selectedClubId
   );
-  const availableLeagues = Array.from(
-    new Set(
-      clubs
-        .filter((club) => !country || club.country === country)
-        .map((club) => club.league)
-    )
-  ).sort((a, b) => a.localeCompare(b));
-  const availableClubs = targetClubs.filter(
-    (club) =>
-      (!country || club.country === country) &&
-      (!league || club.league === league)
-  );
-
   useEffect(() => {
     if (
       selectedClubId &&
@@ -542,21 +531,38 @@ export function PlayerSearchView({
           <SearchFilterCard
             title={t.transferSearchNationality ?? "Nationality/Region"}
           >
-            <label className="mt-auto flex flex-col items-center gap-2 text-xs text-ink-muted">
+            <button
+              type="button"
+              onClick={() => setShowNationalityPicker(true)}
+              aria-haspopup="dialog"
+              aria-label={`${t.transferSearchNationality ?? "Nationality/Region"}: ${
+                nationality
+                  ? countryNames[nationality] ?? nationality
+                  : t.transferSearchAny ?? "Any"
+              }`}
+              className="mt-auto flex w-full cursor-pointer flex-col items-center gap-2 rounded-menu border border-hairline bg-surface px-3 py-3 text-xs text-ink-muted hover:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
+            >
               <span aria-hidden="true" className="text-3xl text-accent-bright">
                 ⚑
               </span>
-              <CustomInput
-                aria-label={t.transferSearchNationality ?? "Nationality/Region"}
-                value={nationality}
-                maxLength={64}
-                onChange={(event) =>
-                  updateFilter(() => setNationality(event.target.value))
-                }
-                placeholder={t.transferSearchAny ?? "Any"}
-                className="text-center"
-              />
-            </label>
+              <span className="max-w-full truncate">
+                {nationality
+                  ? countryNames[nationality] ?? nationality
+                  : t.transferSearchAny ?? "Any"}
+              </span>
+              <svg
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                aria-hidden="true"
+                className="h-4 w-4 text-ink-muted"
+              >
+                <path
+                  fillRule="evenodd"
+                  d="M7.21 5.23a.75.75 0 011.06.02l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 11-1.04-1.08L11.17 10 7.23 6.29a.75.75 0 01-.02-1.06z"
+                  clipRule="evenodd"
+                />
+              </svg>
+            </button>
           </SearchFilterCard>
 
           <SearchFilterCard title={t.transferSearchAge ?? "Age"}>
@@ -594,70 +600,52 @@ export function PlayerSearchView({
             </div>
           </SearchFilterCard>
 
-          <SearchFilterCard
-            title={t.transferSearchCountryRegion ?? "Country/Region"}
-          >
-            <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
-              {t.transferSearchCountry ?? "Country/Region"}
-              <CustomSelect
-                value={country}
-                onChange={(value) =>
-                  updateFilter(() => {
-                    setCountry(value);
-                    setLeague("");
-                    setSelectedClubId("");
-                  })
-                }
-                ariaLabel={t.transferSearchCountry ?? "Country/Region"}
-                className="w-full"
-                menuWidthClass="w-full"
-                options={[
-                  { value: "", label: t.transferSearchAny ?? "Any" },
-                  ...countries.map((item) => ({ value: item, label: item })),
-                ]}
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
-              {t.transferSearchLeague ?? "League"}
-              <CustomSelect
-                value={league}
-                onChange={(value) =>
-                  updateFilter(() => {
-                    setLeague(value);
-                    setSelectedClubId("");
-                  })
-                }
-                ariaLabel={t.transferSearchLeague ?? "League"}
-                className="w-full"
-                menuWidthClass="w-full"
-                options={[
-                  { value: "", label: t.transferSearchAny ?? "Any" },
-                  ...availableLeagues.map((item) => ({
-                    value: item,
-                    label: item,
-                  })),
-                ]}
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
-              {t.transferSearchTeam ?? "Team"}
-              <CustomSelect
-                value={selectedClubId}
-                onChange={(value) =>
-                  updateFilter(() => setSelectedClubId(value))
-                }
-                ariaLabel={t.transferSearchTeam ?? "Team"}
-                className="w-full"
-                menuWidthClass="w-full"
-                options={[
-                  { value: "", label: t.transferSearchAny ?? "Any" },
-                  ...availableClubs.map((club) => ({
-                    value: club.id,
-                    label: club.club_name,
-                  })),
-                ]}
-              />
-            </label>
+          <SearchFilterCard title={t.transferSearchTeam ?? "Team"}>
+            <button
+              type="button"
+              onClick={() => setShowTeamPicker(true)}
+              aria-haspopup="dialog"
+              aria-label={`${t.transferSearchTeam ?? "Team"}: ${
+                country
+                  ? countryNames[country] ?? country
+                  : t.transferSearchAny ?? "Any"
+              }, ${league || t.transferSearchAny || "Any"}, ${
+                selectedClub?.club_name ?? t.transferSearchAny ?? "Any"
+              }`}
+              className="mt-auto flex w-full cursor-pointer flex-col rounded-menu border border-hairline bg-surface px-3 py-1 text-left hover:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
+            >
+              {[
+                {
+                  label: t.transferSearchCountry ?? "Country/Region",
+                  value: country
+                    ? countryNames[country] ?? country
+                    : t.transferSearchAny ?? "Any",
+                },
+                {
+                  label: t.transferSearchLeague ?? "League",
+                  value: league || t.transferSearchAny || "Any",
+                },
+                {
+                  label: t.transferSearchTeam ?? "Team",
+                  value: selectedClub?.club_name ?? t.transferSearchAny ?? "Any",
+                },
+              ].map((item) => (
+                <span
+                  key={item.label}
+                  className="flex min-h-11 items-center justify-between gap-3 border-b border-hairline/70 py-2 last:border-b-0"
+                >
+                  <span className="text-[11px] text-ink-muted">
+                    {item.label}
+                  </span>
+                  <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-ink">
+                    <span className="max-w-40 truncate">{item.value}</span>
+                    <span aria-hidden="true" className="text-lg text-ink-muted">
+                      ›
+                    </span>
+                  </span>
+                </span>
+              ))}
+            </button>
           </SearchFilterCard>
 
           <SearchFilterCard title={t.transferSearchBaselineOvr ?? "Baseline OVR"}>
@@ -874,6 +862,59 @@ export function PlayerSearchView({
           {t.transferSearchInitialPrompt ??
             "Adjust the filters, then search the player database."}
         </p>
+      )}
+      {showTeamPicker && (
+        <TeamFilterSelectionModal
+          clubs={targetClubs}
+          selectedCountry={country}
+          selectedLeague={league}
+          selectedClubId={selectedClubId}
+          translateCountry={(name) => countryNames[name] ?? name}
+          title={t.transferSearchChooseTeam ?? "Choose Team"}
+          anyLabel={t.transferSearchAny ?? "Any"}
+          countryLabel={t.transferSearchCountry ?? "Country/Region"}
+          leagueLabel={t.transferSearchLeague ?? "League"}
+          teamLabel={t.transferSearchTeam ?? "Team"}
+          previousLabel={
+            t.transferSearchPreviousOption ?? "Previous option"
+          }
+          nextLabel={t.transferSearchNextOption ?? "Next option"}
+          positionLabel={
+            t.transferSearchOptionPosition ?? "{current} of {total}"
+          }
+          cancelLabel={t.transferSearchCancel ?? "Cancel"}
+          applyLabel={t.transferSearchSelectOption ?? "Select"}
+          onApply={(selection) => {
+            const selectedTeam = targetClubs.find(
+              (club) => club.id === selection.clubId
+            );
+            updateFilter(() => {
+              setCountry(selectedTeam?.country ?? selection.country);
+              setLeague(selectedTeam?.league ?? selection.league);
+              setSelectedClubId(selection.clubId);
+            });
+            setShowTeamPicker(false);
+          }}
+          onClose={() => setShowTeamPicker(false)}
+        />
+      )}
+      {showNationalityPicker && (
+        <CountryPickerModal
+          isId={isId}
+          countries={[]}
+          selectedCountry={nationality}
+          translate={(name) => countryNames[name] ?? name}
+          allowAllCountries
+          showAllCountriesInitially
+          hideSearch
+          allowAnyCountry
+          anyLabel={t.transferSearchAny ?? "Any"}
+          onSelect={(selectedCountry) => {
+            updateFilter(() => setNationality(selectedCountry));
+            setShowNationalityPicker(false);
+          }}
+          onClose={() => setShowNationalityPicker(false)}
+        />
       )}
     </section>
   );

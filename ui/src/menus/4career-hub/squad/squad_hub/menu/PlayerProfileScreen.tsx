@@ -53,11 +53,11 @@ export function PlayerProfileScreen({
         : getPlayerCareerSeasonStats(
             matchRecords,
             player,
-            clubId,
+            undefined,
             getSeasonStartYear(careerStartDate),
             getSeasonStartYear(currentDate ?? careerStartDate)
           ),
-    [careerStartDate, clubId, currentDate, matchRecords, player]
+    [careerStartDate, currentDate, matchRecords, player]
   );
   const positions = Array.from(
     new Set(

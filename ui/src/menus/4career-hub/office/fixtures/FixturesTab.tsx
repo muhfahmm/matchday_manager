@@ -33,15 +33,15 @@ import {
   CONTINENTAL_PLAYOFF_DRAW_UPDATED_EVENT,
   getStoredContinentalPlayoffDraw,
   performContinentalPlayoffDraw,
-} from "../standings/continentalPlayoffBracketLogic";
+} from "../standings/continental/continentalPlayoffBracketLogic";
 import {
   CONTINENTAL_KNOCKOUT_DRAW_UPDATED_EVENT,
   getContinentalRoundOf16DrawTeams,
   getStoredContinentalKnockoutDraw,
   performContinentalKnockoutDraw,
   performContinentalRoundOf16Draw,
-} from "../standings/continentalKnockoutDrawLogic";
-import { getContinentalStandings } from "../standings/standingsData";
+} from "../standings/continental/continentalKnockoutDrawLogic";
+import { getContinentalStandings } from "../standings/shared/standingsData";
 import { processCalendar } from "../../../../backend/rustBackend";
 import type { EuropeanQualificationEntries } from "../../../../competitionLogic/europe/europeanSlotsLogic";
 import {

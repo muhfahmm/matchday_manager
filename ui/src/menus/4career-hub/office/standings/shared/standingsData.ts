@@ -1,12 +1,12 @@
 import {
   ENGLAND_DIVISIONS,
   type DivisionRules,
-} from "../../../../competitionLogic/england/rulesLogic.ts";
-import { PROMOTION_RELEGATION_RULES } from "../../../../competitionLogic/england/promotionRelegationRules.ts";
+} from "../../../../../competitionLogic/england/rulesLogic.ts";
+import { PROMOTION_RELEGATION_RULES } from "../../../../../competitionLogic/england/promotionRelegationRules.ts";
 import {
   getEuropeanAssociationProfile,
   type EuropeanCompetition,
-} from "../../../../competitionLogic/europe/europeanSlotsLogic.ts";
+} from "../../../../../competitionLogic/europe/europeanSlotsLogic.ts";
 
 export interface StandingRow {
   pos: number;

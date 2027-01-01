@@ -139,7 +139,7 @@ import {
   getDomesticCupNamesForLeague,
   hasSecondDivision,
   getLeagueStandings,
-} from "../../src/menus/4career-hub/office/standings/standingsData.ts";
+} from "../../src/menus/4career-hub/office/standings/shared/standingsData.ts";
 
 test("career date restores the latest season snapshot for the same save", () => {
   const values = new Map([

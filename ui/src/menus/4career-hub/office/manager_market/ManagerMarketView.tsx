@@ -3,7 +3,7 @@ import { useTranslation } from "../../../../i18n/useTranslation";
 import { CustomSelect } from "../../../../components/CustomSelect";
 import type { TeamOption } from "../../../2team-picker/TeamPickerScreen";
 import type { FixtureItem } from "../fixtures/fixturesData";
-import { getLeagueStandings } from "../standings/standingsData";
+import { getLeagueStandings } from "../standings/shared/standingsData";
 import {
   createCareerSeasonRecord,
   loadCareerSeasonRecords,

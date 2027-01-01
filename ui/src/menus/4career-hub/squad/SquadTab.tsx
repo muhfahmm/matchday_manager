@@ -15,6 +15,8 @@ interface SquadTabProps {
   clubName?: string;
   clubCountry?: string;
   clubLeague?: string;
+  requestedSection?: "squad_hub" | "team_management" | null;
+  onSectionRequestHandled?: () => void;
 }
 
 type SquadSection = "hub" | "squad_hub" | "team_management" | "team_sheets";
@@ -91,6 +93,8 @@ export function SquadTab({
   clubName = "Club",
   clubCountry,
   clubLeague,
+  requestedSection,
+  onSectionRequestHandled,
 }: SquadTabProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const [section, setSection] = useState<SquadSection>("hub");
@@ -98,6 +102,12 @@ export function SquadTab({
   const [teamSheets, setTeamSheets] = useState<(TeamSheetData | null)[]>(() => Array(5).fill(null));
   const [activeFormation, setActiveFormation] = useState(defaultFormation);
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!requestedSection) return;
+    setSection(requestedSection);
+    onSectionRequestHandled?.();
+  }, [onSectionRequestHandled, requestedSection]);
 
   useEffect(() => {
     if (!toast) return;

@@ -2,21 +2,21 @@ import { useEffect, useMemo, useState } from "react";
 import {
   getEuropeanKnockoutDrawDate,
   type EuropeanCompetitionId,
-} from "../../../../competitionLogic/europe/europeanScheduleLogic";
-import { useTranslation } from "../../../../i18n/useTranslation";
-import type { CupDrawTeamRosterEntry } from "../cup_draw/cupDrawLogic";
+} from "../../../../../competitionLogic/europe/europeanScheduleLogic";
+import { useTranslation } from "../../../../../i18n/useTranslation";
+import type { CupDrawTeamRosterEntry } from "../../cup_draw/cupDrawLogic";
 import {
   getEuropeanPlayoffFixtureId,
   getEuropeanPlayoffPenaltyShootoutScore,
   getContinentalKnockoutRoundWinners,
   getRecordedFixtureResult,
   normalizeFixtureClubName,
-} from "../fixtures/fixturesData";
+} from "../../fixtures/fixturesData";
 import {
   getContinentalStandings,
   type ContinentalCompetitionTeam,
   type StandingRow,
-} from "./standingsData";
+} from "../shared/standingsData";
 import { getStoredContinentalPlayoffDraw } from "./continentalPlayoffBracketLogic";
 import {
   CONTINENTAL_KNOCKOUT_DRAW_UPDATED_EVENT,
@@ -26,7 +26,7 @@ import {
   performContinentalRoundOf16Draw,
   type ContinentalKnockoutDraw,
 } from "./continentalKnockoutDrawLogic";
-import type { EuropeanKnockoutDrawRound } from "../../../../competitionLogic/europe/europeanScheduleLogic";
+import type { EuropeanKnockoutDrawRound } from "../../../../../competitionLogic/europe/europeanScheduleLogic";
 
 interface ContinentalKnockoutDrawPageProps {
   competition: EuropeanCompetitionId;
