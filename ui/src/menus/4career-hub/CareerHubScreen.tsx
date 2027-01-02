@@ -119,7 +119,7 @@ import {
   needsScoreEstimateRefresh,
   needsSubstituteAppearanceBackfill,
   parsePlayerMatchRecords,
-  persistPlayerMatchRecord,
+  persistPlayerMatchRecords,
   PLAYER_STATS_UPDATED_EVENT,
   rebalanceScoreEstimateRecord,
   upsertPlayerMatchRecord,
@@ -271,15 +271,12 @@ function logDebugSkipMetrics(
 }
 
 const CAREER_HUB_POLISH = [
-  "[&_.rounded-menu.bg-surface]:[background-image:linear-gradient(180deg,color-mix(in_oklab,var(--color-ink)_4%,transparent),transparent_72px)]",
-  "[&_.rounded-menu.bg-surface]:[box-shadow:inset_0_1px_0_color-mix(in_oklab,var(--color-ink)_7%,transparent),0_10px_24px_-18px_rgb(0_0_0_/_0.8)]",
   "[&_section_h2]:flex [&_section_h2]:items-center [&_section_h2]:gap-2 [&_section_h2]:tracking-[-0.01em]",
   "[&_section_h4]:flex [&_section_h4]:items-center [&_section_h4]:gap-2 [&_section_h4]:tracking-[-0.01em]",
   "[&_section_h2::before]:content-[''] [&_section_h2::before]:h-[0.95em] [&_section_h2::before]:w-[3px] [&_section_h2::before]:shrink-0 [&_section_h2::before]:bg-accent [&_section_h2::before]:[transform:skewX(-14deg)]",
   "[&_section_h4::before]:content-[''] [&_section_h4::before]:h-[0.95em] [&_section_h4::before]:w-[3px] [&_section_h4::before]:shrink-0 [&_section_h4::before]:bg-accent [&_section_h4::before]:[transform:skewX(-14deg)]",
-  "[&_.rounded-menu.bg-elevated]:transition-[border-color,background-color] [&_.rounded-menu.bg-elevated]:duration-150",
   "[&_section_div.rounded-menu.bg-elevated:hover]:border-[color-mix(in_oklab,var(--color-accent)_45%,transparent)]",
-  "[&_button]:transition-[background-color,border-color,color,transform] [&_button]:duration-150 [&_button:not(:disabled):active]:translate-y-px",
+  "[&_button:not(:disabled):active]:translate-y-px",
   "[&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-accent-bright",
   "[&_input:focus-visible]:outline-2 [&_input:focus-visible]:outline-offset-2 [&_input:focus-visible]:outline-accent-bright",
   "[&_[tabindex]:focus-visible]:outline-2 [&_[tabindex]:focus-visible]:outline-offset-2 [&_[tabindex]:focus-visible]:outline-accent-bright",
@@ -815,9 +812,12 @@ export function CareerHubScreen({
   const debugSkipPendingRef = useRef(false);
   const debugSkipControllerRef = useRef<AbortController | null>(null);
   const debugSkipRunMetricsRef = useRef<DebugSkipRunMetrics | null>(null);
+  const debugSkipCompletedSeasonRef = useRef<string | null>(null);
   const [seasonTransitioning, setSeasonTransitioning] = useState(false);
   const seasonTransitionInProgress = useRef(false);
-  const playerStatsBackfillRef = useRef<(() => Promise<void>) | null>(null);
+  const playerStatsBackfillRef = useRef<
+    ((scope?: "career" | "full") => Promise<void>) | null
+  >(null);
   const playerStatsBackfillRequestRef = useRef<AbortController | null>(null);
   const playerStatsBackfillRunRef = useRef<object | null>(null);
   const requestPlayerStatsBackfill = useCallback(() => {
@@ -1353,7 +1353,6 @@ export function CareerHubScreen({
       europeanTeamRoster,
       europeanQualificationEntries,
       drawRevision,
-      userResultsVersion,
       playoffStandingsRevision,
     ]
   );
@@ -1413,6 +1412,17 @@ export function CareerHubScreen({
       return;
     }
     let active = true;
+    const isDebugSkipFinalizing = debugSkipPendingRef.current;
+    const releaseEventBatch = beginCareerEventBatch();
+    const releasePlayedResultsBatch = beginPlayedResultsBatch();
+    const pendingPlayerMatchRecords: Parameters<
+      typeof persistPlayerMatchRecords
+    >[1] = [];
+    const persistPendingPlayerMatchRecords = () => {
+      if (pendingPlayerMatchRecords.length === 0) return;
+      persistPlayerMatchRecords(saveId, pendingPlayerMatchRecords);
+      pendingPlayerMatchRecords.length = 0;
+    };
     void (async () => {
     let settledAny = false;
     let injuriesForSimulation = injuryWorldState;
@@ -1457,6 +1467,7 @@ export function CareerHubScreen({
       injuryWorldState: injuriesForSimulation,
       staminaWorldState: staminaForSimulation,
       formation: manager?.formation ?? "4-3-3",
+      skipPlayerMatchRecord: isDebugSkipFinalizing,
     });
     const persistQuickSimStats = (result: ReturnType<typeof simulateSkippedMatch>) => {
       const nextInjuryState = result.injuryWorldState;
@@ -1464,16 +1475,14 @@ export function CareerHubScreen({
       if (nextInjuryState) {
         injuriesForSimulation = nextInjuryState;
         healthContext.injuryWorldState = nextInjuryState;
-        updateInjuryWorldState(() => nextInjuryState);
       }
       if (nextStaminaState) {
         staminaForSimulation = nextStaminaState;
         healthContext.staminaWorldState = nextStaminaState;
-        updateStaminaWorldState(() => nextStaminaState);
       }
       if (!result.playerMatchRecord) return;
       try {
-        persistPlayerMatchRecord(saveId, result.playerMatchRecord);
+        pendingPlayerMatchRecords.push(result.playerMatchRecord);
         recordsForRotation = mergePlayerMatchRecords(
           recordsForRotation,
           [result.playerMatchRecord]
@@ -1494,8 +1503,17 @@ export function CareerHubScreen({
         (fixture.date < currentDate ||
           (currentDate >= endOfSeasonDate &&
             fixture.date === currentDate)) &&
-        fixture.status !== "played"
+        fixture.status !== "played" &&
+        !getRecordedFixtureResult(fixture.id)
     );
+    if (isDebugSkipFinalizing) {
+      setDebugSkipProgress({
+        phase: "Finalizing",
+        completed: 0,
+        total: overdueFixtures.length,
+        simulatedMatches: 0,
+      });
+    }
     let processedFixtures = 0;
     for (const fixture of overdueFixtures) {
         if (!active) return;
@@ -1504,6 +1522,17 @@ export function CareerHubScreen({
           if (!active) return;
         }
         processedFixtures += 1;
+      if (
+        isDebugSkipFinalizing &&
+        (processedFixtures % 4 === 0 || processedFixtures === overdueFixtures.length)
+      ) {
+        setDebugSkipProgress({
+          phase: "Finalizing",
+          completed: processedFixtures,
+          total: overdueFixtures.length,
+          simulatedMatches: 0,
+        });
+      }
       const result = simulateSkippedMatch(
         fixture,
         skippedMatchOptions(
@@ -1552,7 +1581,8 @@ export function CareerHubScreen({
           careerTeam.club_name,
           fixture.opponent,
           fixture.leagueTeams,
-          healthContext
+          healthContext,
+          isDebugSkipFinalizing
         );
       }
       settledAny = true;
@@ -1715,16 +1745,18 @@ export function CareerHubScreen({
         healthContext
       ) > 0 || settledAny;
 
-    await syncEuropeanMatchesThroughDate(
-      currentDate,
-      careerTeam.club_name,
-      europeanTeamRoster,
-      seasonFixtures,
-      false,
-      false,
-      healthContext,
-      debugSkipControllerRef.current?.signal
-    );
+    if (!isDebugSkipFinalizing) {
+      await syncEuropeanMatchesThroughDate(
+        currentDate,
+        careerTeam.club_name,
+        europeanTeamRoster,
+        seasonFixtures,
+        false,
+        false,
+        healthContext,
+        debugSkipControllerRef.current?.signal
+      );
+    }
     if (!active) return;
     updateInjuryWorldState(() => healthContext.injuryWorldState);
     updateStaminaWorldState(() => healthContext.staminaWorldState);
@@ -1755,6 +1787,8 @@ export function CareerHubScreen({
       } else {
         setDebugSkipError(null);
       }
+      releasePlayedResultsBatch();
+      persistPendingPlayerMatchRecords();
       await flushCareerStorage();
       const skipMetrics = debugSkipRunMetricsRef.current;
       if (skipMetrics) {
@@ -1767,6 +1801,7 @@ export function CareerHubScreen({
         debugSkipRunMetricsRef.current = null;
       }
       debugSkipPendingRef.current = false;
+      debugSkipCompletedSeasonRef.current = `${saveId}:${seasonYear}`;
       setDebugSkipInProgress(false);
       setDebugSkipProgress(null);
       debugSkipControllerRef.current = null;
@@ -1785,6 +1820,19 @@ export function CareerHubScreen({
           debugSkipRunMetricsRef.current = null;
         }
       }
+    }).finally(() => {
+      releasePlayedResultsBatch();
+      try {
+        persistPendingPlayerMatchRecords();
+      } catch (error) {
+        console.error("Could not persist catch-up player statistics.", error);
+        if (debugSkipPendingRef.current) {
+          setDebugSkipError(
+            error instanceof Error ? error.message : String(error)
+          );
+        }
+      }
+      releaseEventBatch();
     });
     return () => {
       active = false;
@@ -2556,14 +2604,18 @@ export function CareerHubScreen({
         );
       }
       await flushCareerStorage();
-      await syncEuropeanMatchesThroughDate(
-        currentDate,
-        careerTeam.club_name,
-        europeanTeamRoster,
-        seasonFixtures,
-        true,
-        true
-      );
+      if (
+        debugSkipCompletedSeasonRef.current !== `${saveId}:${seasonYear}`
+      ) {
+        await syncEuropeanMatchesThroughDate(
+          currentDate,
+          careerTeam.club_name,
+          europeanTeamRoster,
+          seasonFixtures,
+          true,
+          true
+        );
+      }
       archiveAssociationCoefficientSeason(
         careerStorage,
         saveId,
@@ -3151,7 +3203,7 @@ export function CareerHubScreen({
             normalizeFixtureClubName(careerTeam.club_name),
         })
       );
-      await playerStatsBackfillRef.current?.();
+      await playerStatsBackfillRef.current?.("career");
       const fixtureIdsWithoutStats = findFixtureIdsWithoutStats(
         seasonFixtures,
         parsePlayerMatchRecords(
@@ -3310,7 +3362,10 @@ export function CareerHubScreen({
     }
     let active = true;
     const request = playerStatsBackfillRequest;
-    const fillMissingPlayerMatchStats = async (isActive: () => boolean) => {
+    const fillMissingPlayerMatchStats = async (
+      isActive: () => boolean,
+      scope: "career" | "full" = "full"
+    ) => {
       try {
         await initializeCareerStorage(saveId);
         if (!isActive()) return;
@@ -3391,6 +3446,7 @@ export function CareerHubScreen({
         };
 
         records = persistRecords();
+        if (scope === "career") return;
 
         const teamRowsById = new Map<string, TeamOption>();
         for (const club of allLeagueTeams) {
@@ -3723,8 +3779,9 @@ export function CareerHubScreen({
       }
     };
 
-    const runPlayerStatsBackfill = () =>
-      fillMissingPlayerMatchStats(() => true);
+    const runPlayerStatsBackfill = (
+      scope: "career" | "full" = "full"
+    ) => fillMissingPlayerMatchStats(() => true, scope);
     playerStatsBackfillRef.current = runPlayerStatsBackfill;
     if (!request || request.signal.aborted) {
       return () => {

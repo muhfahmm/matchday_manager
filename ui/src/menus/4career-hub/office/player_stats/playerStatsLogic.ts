@@ -817,6 +817,14 @@ export function persistPlayerMatchRecord(
   saveId: string,
   record: PlayerMatchRecord
 ): void {
+  persistPlayerMatchRecords(saveId, [record]);
+}
+
+export function persistPlayerMatchRecords(
+  saveId: string,
+  records: PlayerMatchRecord[]
+): void {
+  if (records.length === 0) return;
   if (typeof window === "undefined") {
     throw new Error("Player match statistics require a browser storage context.");
   }
@@ -824,7 +832,7 @@ export function persistPlayerMatchRecord(
   const latestRecords = parsePlayerMatchRecords(
     careerStorage.getItem(key)
   );
-  const mergedRecords = mergePlayerMatchRecords(latestRecords, [record]);
+  const mergedRecords = mergePlayerMatchRecords(latestRecords, records);
   if (JSON.stringify(mergedRecords) === JSON.stringify(latestRecords)) return;
   careerStorage.setItem(
     key,

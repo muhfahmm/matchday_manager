@@ -3627,7 +3627,8 @@ export function simulateOtherMatchesForDate(
   userClub: string,
   userOpponent: string,
   teams: string[] = DEFAULT_EPL_TEAMS,
-  healthContext?: MatchSimulationHealthContext
+  healthContext?: MatchSimulationHealthContext,
+  skipPlayerMatchRecord = false
 ): void {
   const others = getOtherMatchesForDate(
     date,
@@ -3664,6 +3665,7 @@ export function simulateOtherMatchesForDate(
         myTeamId: m.home,
         oppTeamId: m.away,
         healthContext,
+        skipPlayerMatchRecord,
       }
     );
     recordFixtureResult(m.id, simulated.homeScore, simulated.awayScore, true, undefined, {

@@ -54,6 +54,7 @@ export interface SkipMatchOptions {
   healthContext?: MatchSimulationHealthContext;
   formation?: string;
   oppFormation?: string;
+  skipPlayerMatchRecord?: boolean;
 }
 
 export interface MatchSimulationHealthContext {
@@ -423,6 +424,7 @@ export function simulateSkippedMatch(
     staminaWorldState: providedStaminaWorldState,
     formation = "4-3-3",
     oppFormation = "4-2-3-1",
+    skipPlayerMatchRecord = false,
   } = options;
   const myPlayers =
     providedMyPlayers ??
@@ -494,7 +496,7 @@ export function simulateSkippedMatch(
   );
   const { homeScore, awayScore, penalties } = score;
   const playerMatchRecord =
-    myPlayers && myPlayers.length >= 11
+    !skipPlayerMatchRecord && myPlayers && myPlayers.length >= 11
       ? {
           fixtureId: fixture.id,
           date: fixture.date,
