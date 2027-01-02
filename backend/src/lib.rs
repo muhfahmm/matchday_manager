@@ -1,3 +1,4 @@
+// backend/src/lib.rs
 pub mod calendar;
 pub mod standings;
 
