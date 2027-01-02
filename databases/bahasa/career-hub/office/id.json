@@ -174,6 +174,8 @@
   "playerStatsNoRecordedTitle": "Belum ada statistik pertandingan pemain",
   "playerStatsSquadUnavailable": "Data skuad tidak tersedia.",
   "playerStatsLoading": "Memuat data skuad dari database...",
+  "playerStatsNoCompetitionGoals": "Belum ada statistik gol yang tercatat untuk kompetisi dan musim ini.",
+  "playerStatsNoCompetitionAssists": "Belum ada statistik assist yang tercatat untuk kompetisi dan musim ini.",
   "playerStatsDatabaseError": "Data pemain tidak dapat dimuat dari database.",
   "playerStatsNoDatabasePlayers": "Tidak ada pemain klub ini di database.",
   "playerStatsNoSearchResults": "Tidak ada pemain yang cocok dengan pencarian.",

@@ -37,6 +37,7 @@ import { ScoutingTab } from "./scouting/ScoutingTab";
 import { AcademyTab } from "./academy/AcademyTab";
 import { OfficeTab } from "./office/OfficeTab";
 import {
+  loadCareerSeasonRecords,
   createCareerSeasonRecord,
   saveCareerSeasonRecord,
 } from "./office/my_career/careerRecords";
@@ -78,7 +79,17 @@ import {
   archiveAssociationCoefficientSeason,
   getEuropeanCoefficientStandings,
 } from "./office/league_coefficients/associationCoefficients";
-import { getLeagueStandings } from "./office/standings/shared/standingsData";
+import {
+  getDomesticCupNamesForLeague,
+  hasSecondDivision,
+  getLeagueStandings,
+} from "./office/standings/shared/standingsData";
+import { simulateDomesticCupBracket } from "./office/cup_draw/domesticCupBracketSimulation";
+import {
+  loadSeasonChampionRecords,
+  saveSeasonChampionRecords,
+  type SeasonChampionRecord,
+} from "./office/fixtures/champions_history_page/seasonChampions";
 import {
   simulateSkippedMatch,
   type MatchSimulationHealthContext,
@@ -174,7 +185,9 @@ import {
   matchesEuropeanQualificationDraw,
 } from "./office/fixtures/europeanQualificationSchedule";
 import {
+  FA_CUP_RULES,
   EFL_CUP_RULES,
+  getDomesticCupRules,
   type CupCompetitionId,
 } from "../../competitionLogic/england/rulesLogic";
 import { ContinentalPlayoffDrawPage } from "./office/standings/continental/ContinentalPlayoffDrawPage";
@@ -1282,12 +1295,7 @@ export function CareerHubScreen({
     seasonYear > getSeasonStartYear(startDate);
   const seasonFixtures = useMemo(
     () => {
-      if (
-        !careerStorageReady ||
-        europeanTeamRosterLoading
-      ) {
-        return [];
-      }
+      if (!careerStorageReady) return [];
       return measureSync("generateSeasonFixtures", () =>
         generateLeagueFixtures(
           careerTeam.club_name,
@@ -1318,8 +1326,6 @@ export function CareerHubScreen({
       userEuropeanEntry?.uel,
       userEuropeanEntry?.uecl,
       europeanTeamRoster,
-      europeanTeamRosterError,
-      europeanTeamRosterLoading,
       europeanQualificationEntries,
       drawRevision,
       userResultsVersion,
@@ -2809,6 +2815,294 @@ export function CareerHubScreen({
         leagueTeams,
         careerTeam.league
       );
+      const championRecords: SeasonChampionRecord[] = [];
+      const savedChampionKeys = new Set(
+        loadSeasonChampionRecords(careerStorage, saveId).map(
+          (record) => `${record.seasonYear}:${record.competitionId}`
+        )
+      );
+      const competitionSlug = (value: string) =>
+        value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+      const leagueRosters = new Map<
+        string,
+        {
+          country: string;
+          leagueName: string;
+          tier: number;
+          teams: Set<string>;
+        }
+      >();
+      const addLeagueTeam = (club: {
+        country?: string;
+        league?: string;
+        tier?: number;
+        club_name?: string;
+      }) => {
+        if (!club.country || !club.league || !club.club_name) return;
+        const key = `${club.country}:${club.league}`;
+        let division = leagueRosters.get(key);
+        if (!division) {
+          division = {
+            country: club.country,
+            leagueName: club.league,
+            tier: club.tier ?? 1,
+            teams: new Set<string>(),
+          };
+          leagueRosters.set(key, division);
+        }
+        division.tier = Math.min(division.tier, club.tier ?? 1);
+        division.teams.add(club.club_name);
+      };
+      for (const division of backgroundLeagueRosters) {
+        for (const club of division.teams) {
+          addLeagueTeam({
+            country: division.country,
+            league: division.leagueName,
+            tier: division.tier,
+            club_name: club,
+          });
+        }
+      }
+      for (const club of allLeagueTeams) addLeagueTeam(club);
+
+      for (const division of leagueRosters.values()) {
+        const teams = [...division.teams];
+        if (teams.length < 2) continue;
+        const rows = getLeagueStandings(
+          teams,
+          division.leagueName,
+          undefined,
+          false,
+          division.tier === 1,
+          division.country
+        );
+        const expectedMatches = (teams.length - 1) * 2;
+        if (
+          rows.length !== teams.length ||
+          rows.some((row) => row.played < expectedMatches) ||
+          !rows[0]?.club
+        ) {
+          continue;
+        }
+        championRecords.push({
+          seasonYear,
+          competitionId: `league:${competitionSlug(division.country)}:${competitionSlug(division.leagueName)}`,
+          competitionName: division.leagueName,
+          competitionType: "league",
+          country: division.country,
+          championClub: rows[0].club,
+        });
+      }
+
+      const addCupChampion = (
+        competitionId: CupCompetitionId,
+        competitionName: string,
+        country: string,
+        finalRound: number
+      ) => {
+        const finalMatches =
+          competitionId === "efl_cup"
+            ? eflCupFinalMatches
+            : getStoredCupDraw(competitionId, finalRound, seasonYear);
+        const champion = finalMatches.length === 1
+          ? finalMatches[0].winner
+          : undefined;
+        if (!champion) return;
+        championRecords.push({
+          seasonYear,
+          competitionId: `domestic-cup:${competitionSlug(country)}:${competitionSlug(competitionName)}`,
+          competitionName,
+          competitionType: "domestic-cup",
+          country,
+          championClub: champion,
+        });
+      };
+
+      const faCupFinalRound =
+        FA_CUP_RULES.rounds[FA_CUP_RULES.rounds.length - 1];
+      addCupChampion("fa_cup", FA_CUP_RULES.name, "England", faCupFinalRound.round);
+      addCupChampion(
+        "efl_cup",
+        EFL_CUP_RULES.name,
+        "England",
+        eflCupFinalRound.round
+      );
+      const domesticCupName = getDomesticCupNamesForLeague(
+        allLeagueTeams,
+        careerTeam.country,
+        careerTeam.league,
+        careerTeam.cup_competitions
+      ).find((name) => !/fa cup|carabao|efl cup/i.test(name));
+      if (domesticCupName) {
+        const domesticCupRules = getDomesticCupRules(
+          domesticCupName,
+          cupTeamRoster.length || 18
+        );
+        const domesticCupFinal =
+          domesticCupRules.rounds[domesticCupRules.rounds.length - 1];
+        addCupChampion(
+          "domestic_cup",
+          domesticCupName,
+          careerTeam.country,
+          domesticCupFinal.round
+        );
+      }
+
+      const domesticCupTeamsByCountry = new Map<
+        string,
+        {
+          teams: Map<string, { club_name: string; ovr?: number }>;
+          leagues: { name: string; tier: number }[];
+        }
+      >();
+      for (const club of allLeagueTeams) {
+        if (!club.country || !club.league || !club.club_name) continue;
+        let country = domesticCupTeamsByCountry.get(club.country);
+        if (!country) {
+          country = { teams: new Map(), leagues: [] };
+          domesticCupTeamsByCountry.set(club.country, country);
+        }
+        country.teams.set(club.club_name, {
+          club_name: club.club_name,
+          ovr: club.ovr,
+        });
+        if (!country.leagues.some((league) => league.name === club.league)) {
+          country.leagues.push({
+            name: club.league,
+            tier: club.tier ?? 1,
+          });
+        }
+      }
+      for (const [countryName, countryData] of domesticCupTeamsByCountry) {
+        const primaryLeague = [...countryData.leagues].sort(
+          (first, second) => first.tier - second.tier
+        )[0];
+        if (!primaryLeague) continue;
+        const cupNames = getDomesticCupNamesForLeague(
+          allLeagueTeams,
+          countryName,
+          primaryLeague.name,
+          countryName === careerTeam.country
+            ? careerTeam.cup_competitions
+            : undefined
+        ).filter((name) => !/fa cup|carabao|efl cup/i.test(name));
+        if (cupNames.length === 0) continue;
+
+        const countryTeams = [...countryData.teams.values()];
+        for (const cupName of cupNames) {
+          const competitionId = `domestic-cup:${competitionSlug(countryName)}:${competitionSlug(cupName)}`;
+          if (
+            championRecords.some(
+              (record) =>
+                record.seasonYear === seasonYear &&
+                record.competitionId === competitionId
+            )
+          ) {
+            continue;
+          }
+          await new Promise<void>((resolve) => setTimeout(resolve, 0));
+          const simulatedRounds = simulateDomesticCupBracket(
+            countryName,
+            cupName,
+            seasonYear,
+            countryTeams,
+            !hasSecondDivision(
+              [...careerTeams, ...allLeagueTeams],
+              countryName
+            )
+          );
+          const finalMatch =
+            simulatedRounds[simulatedRounds.length - 1]?.matches[0];
+          const score = finalMatch?.score
+            ? /^(\d+)-(\d+)(?: \((\d+)-(\d+)p\))?$/.exec(
+                finalMatch.score
+              )
+            : null;
+          const championClub =
+            score && finalMatch
+              ? Number(score[1]) !== Number(score[2])
+                ? Number(score[1]) > Number(score[2])
+                  ? finalMatch.home
+                  : finalMatch.away
+                : score[3] && score[4]
+                  ? Number(score[3]) > Number(score[4])
+                    ? finalMatch.home
+                    : finalMatch.away
+                  : undefined
+              : undefined;
+          if (!championClub) continue;
+          championRecords.push({
+            seasonYear,
+            competitionId,
+            competitionName: cupName,
+            competitionType: "domestic-cup",
+            country: countryName,
+            championClub,
+          });
+        }
+      }
+
+      const continentalChampions: {
+        competitionId: EuropeanCompetitionId;
+        name: string;
+      }[] = [
+        { competitionId: "ucl", name: "UEFA Champions League" },
+        { competitionId: "uel", name: "UEFA Europa League" },
+        { competitionId: "uecl", name: "UEFA Conference League" },
+      ];
+      for (const competition of continentalChampions) {
+        const champion = getRecordedEuropeanCompetitionChampion(
+          competition.competitionId,
+          seasonYear
+        );
+        if (!champion) continue;
+        championRecords.push({
+          seasonYear,
+          competitionId: `continental:${competition.competitionId}`,
+          competitionName: competition.name,
+          competitionType: "continental",
+          country: "Europe",
+          championClub: champion,
+        });
+      }
+
+      for (const savedSeason of loadCareerSeasonRecords(careerStorage, saveId)) {
+        if (savedSeason.seasonYear >= seasonYear) continue;
+        for (const trophy of savedSeason.trophies) {
+          const isLeagueTitle = trophy === savedSeason.league;
+          const continentalId =
+            /champions|ucl/i.test(trophy)
+              ? "ucl"
+              : /europa|uel/i.test(trophy)
+                ? "uel"
+                : /conference|uecl/i.test(trophy)
+                  ? "uecl"
+                  : undefined;
+          const competitionId = isLeagueTitle
+            ? `league:${competitionSlug(savedSeason.country)}:${competitionSlug(trophy)}`
+            : continentalId
+              ? `continental:${continentalId}`
+              : `domestic-cup:${competitionSlug(savedSeason.country)}:${competitionSlug(trophy)}`;
+          const key = `${savedSeason.seasonYear}:${competitionId}`;
+          if (savedChampionKeys.has(key)) continue;
+          championRecords.push({
+            seasonYear: savedSeason.seasonYear,
+            competitionId,
+            competitionName: trophy,
+            competitionType: isLeagueTitle
+              ? "league"
+              : continentalId
+                ? "continental"
+                : "domestic-cup",
+            country: continentalId ? "Europe" : savedSeason.country,
+            championClub: savedSeason.clubName,
+          });
+          savedChampionKeys.add(key);
+        }
+      }
+
+      saveSeasonChampionRecords(careerStorage, saveId, championRecords);
       saveCareerSeasonRecord(
         careerStorage,
         saveId,

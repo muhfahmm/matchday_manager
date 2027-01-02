@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "test:europe": "node --experimental-strip-types --test tests/europe/europeanQualification.test.ts tests/career/budgetOverview.test.ts tests/career/careerStorage.test.ts tests/career/careerEventBatch.test.ts tests/career/batchedPersister.test.ts tests/career/officeRequestCache.test.ts tests/career/playerStats.test.ts tests/career/playerStatsCodec.test.ts tests/career/rotationSquad.test.ts tests/career/injuryEngine.test.ts tests/career/staminaEngine.test.ts tests/career/trainingIntensity.test.ts tests/career/objectives.test.ts tests/career/transfers.test.ts tests/career/associationCoefficients.test.ts tests/career/matchScore.test.ts tests/career/skipMatchSim.test.ts tests/career/fixturesData.test.ts",
+    "test:europe": "node --experimental-strip-types --test tests/europe/europeanQualification.test.ts tests/career/budgetOverview.test.ts tests/career/careerStorage.test.ts tests/career/careerEventBatch.test.ts tests/career/batchedPersister.test.ts tests/career/officeRequestCache.test.ts tests/career/playerStats.test.ts tests/career/playerStatsCodec.test.ts tests/career/rotationSquad.test.ts tests/career/injuryEngine.test.ts tests/career/staminaEngine.test.ts tests/career/trainingIntensity.test.ts tests/career/objectives.test.ts tests/career/transfers.test.ts tests/career/associationCoefficients.test.ts tests/career/matchScore.test.ts tests/career/skipMatchSim.test.ts tests/career/fixturesData.test.ts tests/career/seasonChampions.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {

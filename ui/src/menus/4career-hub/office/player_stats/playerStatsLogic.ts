@@ -747,6 +747,34 @@ export function aggregatePlayerStats(
     );
 }
 
+export function getCompetitionTopPlayers(
+  records: readonly PlayerMatchRecord[],
+  seasonYear: number,
+  competitionName: string,
+  metric: "goals" | "assists"
+): AggregatedPlayerStats[] {
+  const normalizeCompetitionName = (name: string) =>
+    name.trim().toLocaleLowerCase().replace(/^uefa\s+/, "");
+  const targetCompetition = normalizeCompetitionName(competitionName);
+  const competitionRecords = records.filter(
+    (record) =>
+      record.seasonYear === seasonYear &&
+      normalizeCompetitionName(record.competitionName) === targetCompetition
+  );
+  const tieBreaker = metric === "goals" ? "assists" : "goals";
+
+  return aggregatePlayerStats(competitionRecords)
+    .filter((stats) => stats[metric] > 0)
+    .sort(
+      (first, second) =>
+        second[metric] - first[metric] ||
+        second[tieBreaker] - first[tieBreaker] ||
+        second.averageRating - first.averageRating ||
+        first.player.name.localeCompare(second.player.name)
+    )
+    .slice(0, 3);
+}
+
 export function getPlayerSeasonStats(
   records: PlayerMatchRecord[],
   player: PlayerRow,

@@ -3,6 +3,7 @@ import { LeagueClubActionsMenu } from "../../../../../components/LeagueClubActio
 import { useTranslation } from "../../../../../i18n/useTranslation";
 import {
   careerStorage,
+  flushCareerStorage,
   getCareerStorageRevision,
   initializeCareerStorage,
 } from "../../../careerStorage.ts";
@@ -20,6 +21,7 @@ import {
 import {
   getCupMatchFixtureDate,
   getLeaguePlayoffFixtures,
+  getSeasonEndDate,
   getSeasonStartYear,
   getRecordedFixtureResult,
   getRecordedLeagueResults,
@@ -68,6 +70,12 @@ import {
   type StandingsClubPageView,
   type StandingsClubFixture,
 } from "./StandingsClubPage";
+import { SeasonChampionsView } from "../../fixtures/champions_history_page/SeasonChampionsView";
+import {
+  isCompleteLeagueTable,
+  loadSeasonChampionRecords,
+  saveSeasonChampionRecords,
+} from "../../fixtures/champions_history_page/seasonChampions";
 
 type StandingsSubTab = "league" | "ucl" | "uel" | "uecl" | "cup";
 
@@ -174,6 +182,7 @@ export function StandingsTab({
 }: StandingsTabProps) {
   const t = useTranslation("career-hub");
   const [subTab, setSubTab] = useState<string>("league");
+  const [showSeasonChampions, setShowSeasonChampions] = useState(false);
   const seasonStartYear = getSeasonStartYear(currentDate);
   const saveRevision = getCareerStorageRevision(saveId) ?? 0;
   const resultsRevision = getUserResultsVersion();
@@ -581,6 +590,59 @@ export function StandingsTab({
     resultsRevision,
     saveId,
     saveRevision,
+    seasonStartYear,
+    selectedCountry,
+    selectedLeague,
+  ]);
+  useEffect(() => {
+    const teams = activeDivision?.teams ?? [];
+    if (
+      currentDate < getSeasonEndDate(seasonStartYear) ||
+      leagueCalculationLoading ||
+      leagueCalculationError ||
+      !teams.length ||
+      !isCompleteLeagueTable(leagueRows, teams.length) ||
+      !leagueRows[0]?.club
+    ) {
+      return;
+    }
+
+    const competitionSlug = (value: string) =>
+      value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const competitionId =
+      `league:${competitionSlug(selectedCountry)}:${competitionSlug(selectedLeague)}`;
+    const champion = leagueRows[0].club;
+    try {
+      const existing = loadSeasonChampionRecords(careerStorage, saveId).find(
+        (record) =>
+          record.seasonYear === seasonStartYear &&
+          record.competitionId === competitionId
+      );
+      if (existing?.championClub === champion) return;
+
+      saveSeasonChampionRecords(careerStorage, saveId, [
+        {
+          seasonYear: seasonStartYear,
+          competitionId,
+          competitionName: selectedLeague,
+          competitionType: "league",
+          country: selectedCountry,
+          championClub: champion,
+        },
+      ]);
+      void flushCareerStorage().catch((error: unknown) => {
+        console.error("Could not persist the completed league champion.", error);
+      });
+    } catch (error) {
+      console.error("Could not archive the completed league champion.", error);
+    }
+  }, [
+    activeDivision,
+    currentDate,
+    leagueCalculationError,
+    leagueCalculationLoading,
+    leagueRows,
+    saveId,
     seasonStartYear,
     selectedCountry,
     selectedLeague,
@@ -1330,6 +1392,40 @@ export function StandingsTab({
     );
   }
 
+  if (showSeasonChampions) {
+    const competitionSlug = (value: string) =>
+      value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const activeChampionCompetition =
+      subTab === "ucl" || subTab === "uel" || subTab === "uecl"
+        ? {
+            id: `continental:${subTab}`,
+            name:
+              subTab === "ucl"
+                ? "UEFA Champions League"
+                : subTab === "uel"
+                  ? "UEFA Europa League"
+                  : "UEFA Conference League",
+          }
+        : subTab.startsWith("cup:")
+          ? {
+              id: `domestic-cup:${competitionSlug(selectedCountry)}:${competitionSlug(subTab.slice(4))}`,
+              name: subTab.slice(4),
+            }
+          : {
+              id: `league:${competitionSlug(selectedCountry)}:${competitionSlug(selectedLeague)}`,
+              name: selectedLeague,
+            };
+    return (
+      <SeasonChampionsView
+        saveId={saveId}
+        firstSeasonYear={getSeasonStartYear(careerStartDate)}
+        competitionId={activeChampionCompetition.id}
+        competitionName={activeChampionCompetition.name}
+        onBack={() => setShowSeasonChampions(false)}
+      />
+    );
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <div className="rounded-menu border border-hairline bg-surface p-4">
@@ -1406,9 +1502,18 @@ export function StandingsTab({
                 "Could not load teams across all leagues."}
             </p>
           )}
-          <h2 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
-            {t.standings}
-          </h2>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowSeasonChampions(true)}
+              className="cursor-pointer rounded-menu border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-bold text-accent-bright transition hover:bg-accent/20 focus-visible:outline-2 focus-visible:outline-accent-bright"
+            >
+              {dict.seasonChampionsButton ?? "Season Champions"}
+            </button>
+            <h2 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+              {t.standings}
+            </h2>
+          </div>
         </div>
 
         {subTab === "league" && teamsLoading && (

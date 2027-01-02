@@ -30,6 +30,7 @@ const SAVE_SCOPED_KEY_PREFIXES = [
   "matchday_standings_watchlist_v1:",
   "matchday_budget_plan:",
   "matchday_career_records_v1:",
+  "matchday_season_champions_v1:",
   "matchday_career_history_v1:",
   "matchday_manager_market_v1:",
   "matchday_association_coefficients_v1:",

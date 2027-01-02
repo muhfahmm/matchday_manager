@@ -6,6 +6,7 @@ import {
   createScoreBasedRecordedLeagueMatch,
   createScoreBasedPlayerMatchRecord,
   formatAppearanceBreakdown,
+  getCompetitionTopPlayers,
   getPlayerCareerSeasonStats,
   getPlayedNonLeagueFixtures,
   needsSubstituteAppearanceBackfill,
@@ -131,6 +132,56 @@ test("quick substitutions prioritize the least-used compatible bench player", ()
 
   assert.equal(result.substitutions.length, 1);
   assert.equal(result.substitutions[0].inPlayerId, "unused-bench");
+});
+
+test("competition leaderboards return the top three for only the selected season and competition", () => {
+  const createPlayerRecord = (
+    fixtureId: string,
+    playerId: string,
+    name: string,
+    goals: number,
+    assists: number,
+    seasonYear = 2026,
+    competitionName = "Premier League"
+  ): PlayerMatchRecord => ({
+    ...sampleRecord(fixtureId, goals),
+    seasonYear,
+    competitionName,
+    players: [{
+      ...sampleRecord(fixtureId, goals).players[0],
+      playerId,
+      name,
+      goals,
+      assists,
+    }],
+  });
+  const records = [
+    createPlayerRecord("top-1", "p1", "Player One", 10, 1),
+    createPlayerRecord("top-2", "p2", "Player Two", 8, 4),
+    createPlayerRecord("top-3", "p3", "Player Three", 6, 6),
+    createPlayerRecord("top-4", "p4", "Player Four", 4, 8),
+    createPlayerRecord("other-cup", "cup", "Cup Player", 99, 99, 2026, "FA Cup"),
+    createPlayerRecord("other-season", "old", "Old Player", 99, 99, 2025),
+  ];
+
+  assert.deepEqual(
+    getCompetitionTopPlayers(
+      records,
+      2026,
+      "Premier League",
+      "goals"
+    ).map((stats) => stats.player.id),
+    ["p1", "p2", "p3"]
+  );
+  assert.deepEqual(
+    getCompetitionTopPlayers(
+      records,
+      2026,
+      "UEFA Premier League",
+      "assists"
+    ).map((stats) => stats.player.id),
+    ["p4", "p3", "p2"]
+  );
 });
 
 test("quick substitutions rotate every compatible reserve over repeated matches", () => {
