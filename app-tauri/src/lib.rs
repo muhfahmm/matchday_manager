@@ -1,3 +1,4 @@
+// app-tauri/src/lib.rs
 mod appearance;
 
 use tauri::AppHandle;
