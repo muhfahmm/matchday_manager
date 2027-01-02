@@ -183,7 +183,7 @@ export function TransferListsView({
                         type="button"
                         aria-pressed={active}
                         onClick={() => setSelectedShortlistId(itemId)}
-                        className={`grid w-full grid-cols-[34px_52px_minmax(100px,1fr)_48px_52px_minmax(90px,auto)] items-center gap-2 px-3 py-2 text-left text-xs transition hover:bg-accent/5 focus-visible:outline-2 focus-visible:outline-accent-bright ${
+                        className={`grid w-full grid-cols-[34px_52px_minmax(100px,1fr)_48px_52px_minmax(90px,auto)] items-center gap-2 px-3 py-2 text-left text-xs transition-colors duration-100 hover:bg-accent/5 focus-visible:outline-2 focus-visible:outline-accent-bright ${
                           active
                             ? "bg-accent/10 ring-1 ring-inset ring-accent"
                             : ""

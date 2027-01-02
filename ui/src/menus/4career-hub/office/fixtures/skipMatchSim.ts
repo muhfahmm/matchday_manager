@@ -4,10 +4,7 @@ import {
   type PlayerMatchRecord,
   type PlayerMatchAppearance,
 } from "../player_stats/playerStatsLogic.ts";
-import {
-  buildLineup,
-  placeholderSquad,
-} from "../../../match_menu/matchLineup.ts";
+import { placeholderSquad } from "../../../match_menu/matchLineup.ts";
 import {
   simulateQuickSubstitutions,
 } from "../../../match_menu/rotation_squad/aiSubstitutions.ts";
@@ -17,6 +14,7 @@ import {
   buildWeeklyRotatedLineup,
 } from "../../../match_menu/rotation_squad/weeklyRotation.ts";
 import type { FixtureItem } from "./fixturesData";
+import { simulateMatchScore } from "./matchScore.ts";
 import {
   filterEligiblePlayers,
   isPlayerEligibleForMatch,
@@ -33,8 +31,6 @@ import type {
   StaminaTeamInput,
   StaminaWorldState,
 } from "../../squad/logic/stamina_logic/types.ts";
-
-const RATING_WEIGHT = 0.045;
 
 function seasonStartYear(date: string): number {
   const [year, month] = (date ?? "").split("-").map(Number);
@@ -78,10 +74,136 @@ export interface SkipMatchResult {
 }
 
 interface QuickTeamSimulation {
-  effectiveRating: number;
+  attackRating: number;
+  defenseRating: number;
   substitutions: number;
   appearances: PlayerMatchAppearance[];
   staminaPlayers: NonNullable<StaminaTeamInput["players"]>;
+}
+
+export interface TeamStrengthProfile {
+  attack: number;
+  defense: number;
+}
+
+function positionGroup(
+  position: string
+): "goalkeeper" | "defender" | "midfielder" | "forward" {
+  const normalized = position.trim().toUpperCase();
+  if (normalized.startsWith("GK") || normalized.includes("GOALKEEPER")) {
+    return "goalkeeper";
+  }
+  if (/^(ST|CF|FW|FWD|LW|RW|LF|RF|SS|W)/.test(normalized)) {
+    return "forward";
+  }
+  if (/^(D|CB|LB|RB|WB)/.test(normalized)) {
+    return "defender";
+  }
+  return "midfielder";
+}
+
+export function calculateTeamStrengthProfile(
+  appearances: readonly PlayerMatchAppearance[],
+  baseRating: number,
+  formRatings: ReadonlyMap<string, number> = new Map()
+): TeamStrengthProfile {
+  const attackWeights = {
+    goalkeeper: 0.12,
+    defender: 0.45,
+    midfielder: 0.9,
+    forward: 1.25,
+  };
+  const defenseWeights = {
+    goalkeeper: 1.3,
+    defender: 1.15,
+    midfielder: 0.8,
+    forward: 0.35,
+  };
+  let attackTotal = 0;
+  let attackWeight = 0;
+  let defenseTotal = 0;
+  let defenseWeight = 0;
+
+  for (const appearance of appearances) {
+    const minutes = Math.max(0, Math.min(90, appearance.minutes));
+    if (minutes === 0) continue;
+
+    const group = positionGroup(
+      appearance.position ||
+        appearance.player.primary_position ||
+        appearance.player.position
+    );
+    const rating = Math.max(
+      35,
+      Math.min(
+        99,
+        appearance.player.ovr + (formRatings.get(appearance.player.id) ?? 0)
+      )
+    );
+    const attackShare = minutes * attackWeights[group];
+    const defenseShare = minutes * defenseWeights[group];
+    attackTotal += rating * attackShare;
+    attackWeight += attackShare;
+    defenseTotal += rating * defenseShare;
+    defenseWeight += defenseShare;
+  }
+
+  if (attackWeight === 0 || defenseWeight === 0) {
+    return { attack: baseRating, defense: baseRating };
+  }
+
+  return {
+    attack: Math.max(
+      35,
+      Math.min(99, attackTotal / attackWeight)
+    ),
+    defense: Math.max(
+      35,
+      Math.min(99, defenseTotal / defenseWeight)
+    ),
+  };
+}
+
+export function buildRecentFormRatings(
+  records: readonly PlayerMatchRecord[],
+  matchDate: string
+): Map<string, number> {
+  const ratingsByPlayer = new Map<string, { date: string; rating: number }[]>();
+
+  for (const record of records) {
+    if (record.date >= matchDate) continue;
+    for (const line of record.players) {
+      if (
+        line.minutes <= 0 ||
+        !Number.isFinite(line.rating) ||
+        !line.playerId
+      ) {
+        continue;
+      }
+      const ratings = ratingsByPlayer.get(line.playerId) ?? [];
+      ratings.push({ date: record.date, rating: line.rating });
+      ratingsByPlayer.set(line.playerId, ratings);
+    }
+  }
+
+  const formRatings = new Map<string, number>();
+  for (const [playerId, ratings] of ratingsByPlayer) {
+    ratings.sort((a, b) => b.date.localeCompare(a.date));
+    const recent = ratings.slice(0, 5);
+    let weightedRating = 0;
+    let totalWeight = 0;
+    recent.forEach((entry, index) => {
+      const weight = recent.length - index;
+      weightedRating += entry.rating * weight;
+      totalWeight += weight;
+    });
+    const averageRating = weightedRating / totalWeight;
+    formRatings.set(
+      playerId,
+      Math.max(-3, Math.min(3, (averageRating - 6.5) * 1.1))
+    );
+  }
+  return formRatings;
 }
 
 function injuryParticipantsAfterMatch(
@@ -113,12 +235,6 @@ function injuryParticipantsAfterMatch(
   });
 }
 
-function averageOvr(players: PlayerRow[]): number {
-  return players.length === 0
-    ? 0
-    : players.reduce((total, player) => total + player.ovr, 0) / players.length;
-}
-
 function generatedSquad(teamId: string, rating: number): PlayerRow[] {
   return placeholderSquad(teamId).map((player, index) => {
     const variation = (hashString(`${teamId}-${player.id}`) % 7) - 3;
@@ -136,6 +252,7 @@ function simulateQuickTeam(
   formation: string,
   matchDate: string,
   records: readonly PlayerMatchRecord[],
+  formRatings: ReadonlyMap<string, number>,
   seed: string,
   injuryWorldState?: InjuryWorldState,
   staminaWorldState?: StaminaWorldState
@@ -149,7 +266,6 @@ function simulateQuickTeam(
     matchDate,
     injuryWorldState
   );
-  const preferredLineup = buildLineup(players, formation);
   const rotatedLineup = buildWeeklyRotatedLineup(
     players,
     formation,
@@ -163,9 +279,6 @@ function simulateQuickTeam(
     recentMinutes,
     seasonMinutesByPlayer(records, matchDate)
   );
-  const rotationDelta =
-    averageOvr(rotatedLineup.starters.map((entry) => entry.player)) -
-    averageOvr(preferredLineup.starters.map((entry) => entry.player));
   const appearances = new Map<string, PlayerMatchAppearance>();
   for (const entry of rotatedLineup.starters) {
     appearances.set(entry.player.id, {
@@ -203,6 +316,11 @@ function simulateQuickTeam(
       appearance,
     ])
   );
+  const strength = calculateTeamStrengthProfile(
+    [...appearances.values()],
+    baseRating,
+    formRatings
+  );
   const daysSinceMatch = (playerId: string): number => {
     const lastMatchDate = getPlayerStaminaState(
       playerId,
@@ -220,9 +338,8 @@ function simulateQuickTeam(
     );
   };
   return {
-    effectiveRating:
-      baseRating +
-      (rotationDelta + simulated.qualityDelta) * 0.65,
+    attackRating: strength.attack,
+    defenseRating: strength.defense,
     substitutions: simulated.substitutions.length,
     appearances: [...appearances.values()],
     staminaPlayers: teamPlayers.map((player) => ({
@@ -260,50 +377,31 @@ function getHealthContextRoster(
   );
 }
 
-function createRng(seed: number): () => number {
-  let s = seed || 1;
-  return () => {
-    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
-}
-
-function sampleGoals(lambda: number, rand: () => number): number {
-  const L = Math.exp(-lambda);
-  let k = 0;
-  let p = 1;
-  do {
-    k++;
-    p *= rand();
-  } while (p > L && k < 7);
-  return k - 1;
-}
-
 function restModifier(restDays: number): number {
   if (restDays >= 5) return 0.12;
   if (restDays <= 2) return -0.15;
   return 0;
 }
 
-function simulatePenalties(rand: () => number): { myPen: number; oppPen: number } {
-  let myPen = 0;
-  let oppPen = 0;
-  for (let i = 0; i < 5; i++) {
-    if (rand() < 0.76) myPen++;
-    if (rand() < 0.76) oppPen++;
-  }
-  while (myPen === oppPen) {
-    const myHit = rand() < 0.74;
-    const oppHit = rand() < 0.74;
-    if (myHit) myPen++;
-    if (oppHit) oppPen++;
-  }
-  return { myPen, oppPen };
+export function calculateExpectedGoals(
+  attackRating: number,
+  opponentDefenseRating: number,
+  isHome: boolean,
+  restDays: number
+): number {
+  const ratingGap = Math.max(
+    -50,
+    Math.min(50, attackRating - opponentDefenseRating)
+  );
+  const venueBaseline = isHome ? 1.42 : 1.1;
+  const expectedGoals =
+    venueBaseline * Math.exp(ratingGap * 0.025) + restModifier(restDays);
+  return Math.max(0.25, Math.min(4.2, expectedGoals));
 }
 
 /**
- * Simulates a skipped match with symmetric home advantage, rest modifiers,
- * team OVR rating difference, and optional knockout penalty shootout.
+ * Simulates a skipped match using lineup strength, recent player form,
+ * rest modifiers, and an optional knockout penalty shootout.
  */
 export function simulateSkippedMatch(
   fixture: FixtureItem,
@@ -344,8 +442,8 @@ export function simulateSkippedMatch(
     providedInjuryWorldState ?? healthContext?.injuryWorldState;
   const staminaWorldState =
     providedStaminaWorldState ?? healthContext?.staminaWorldState;
+  const formRatings = buildRecentFormRatings(playerMatchRecords, fixture.date);
 
-  const rand = createRng(hashString(`${saveSeed}-${fixture.id}-${fixture.date}`));
   const mySquad = simulateQuickTeam(
     myTeamId,
     myPlayers,
@@ -353,6 +451,7 @@ export function simulateSkippedMatch(
     formation,
     fixture.date,
     playerMatchRecords,
+    formRatings,
     `${saveSeed}-${fixture.id}-my`,
     injuryWorldState,
     staminaWorldState
@@ -364,6 +463,7 @@ export function simulateSkippedMatch(
     oppFormation,
     fixture.date,
     playerMatchRecords,
+    formRatings,
     `${saveSeed}-${fixture.id}-opp`,
     injuryWorldState,
     staminaWorldState
@@ -372,25 +472,27 @@ export function simulateSkippedMatch(
     my: mySquad.substitutions,
     opponent: oppSquad.substitutions,
   };
-  const ratingDiff = mySquad.effectiveRating - oppSquad.effectiveRating;
-
-  const myHomeMod = fixture.isHome ? 0.22 : -0.12;
-  const oppHomeMod = fixture.isHome ? -0.12 : 0.22;
-
-  const myXg = Math.max(
-    0.35,
-    1.25 + ratingDiff * RATING_WEIGHT + myHomeMod + restModifier(fixture.restDays)
+  const myXg = calculateExpectedGoals(
+    mySquad.attackRating,
+    oppSquad.defenseRating,
+    fixture.isHome,
+    fixture.restDays
   );
-  const oppXg = Math.max(
-    0.35,
-    1.25 - ratingDiff * RATING_WEIGHT + oppHomeMod + restModifier(oppRestDays)
+  const oppXg = calculateExpectedGoals(
+    oppSquad.attackRating,
+    mySquad.defenseRating,
+    !fixture.isHome,
+    oppRestDays
   );
 
-  const myGoals = sampleGoals(myXg, rand);
-  const oppGoals = sampleGoals(oppXg, rand);
-
-  let homeScore = fixture.isHome ? myGoals : oppGoals;
-  let awayScore = fixture.isHome ? oppGoals : myGoals;
+  const score = simulateMatchScore(
+    `${saveSeed}-${fixture.id}-${fixture.date}`,
+    myXg,
+    oppXg,
+    fixture.isHome,
+    requiresWinner
+  );
+  const { homeScore, awayScore, penalties } = score;
   const playerMatchRecord =
     myPlayers && myPlayers.length >= 11
       ? {
@@ -462,12 +564,10 @@ export function simulateSkippedMatch(
   }
 
   if (requiresWinner && homeScore === awayScore) {
-    const { myPen, oppPen } = simulatePenalties(rand);
-    const penalties = fixture.isHome
-      ? { home: myPen, away: oppPen }
-      : { home: oppPen, away: myPen };
-    const winner: "home" | "away" =
-      penalties.home > penalties.away ? "home" : "away";
+    if (!penalties) {
+      throw new Error("Knockout score simulation did not produce penalties.");
+    }
+    const winner: "home" | "away" = penalties.home > penalties.away ? "home" : "away";
     return {
       homeScore,
       awayScore,

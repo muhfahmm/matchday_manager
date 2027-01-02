@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
 import type { FixtureItem } from "./fixturesData";
 import type { CupDrawCalendarEvent } from "../cup_draw/cupDrawLogic";
@@ -31,6 +31,7 @@ interface FixturesCalendarGridProps {
   rotateIds: Record<string, boolean>;
   currentDate?: string;
   endOfSeasonDate: string;
+  disabled?: boolean;
   viewDate?: string;
   onSelectDate?: (dateStr: string) => void;
   onSelectFixture: (fixture: FixtureItem) => void;
@@ -52,6 +53,7 @@ export function FixturesCalendarGrid({
   rotateIds,
   currentDate = "2026-07-01",
   endOfSeasonDate,
+  disabled = false,
   viewDate,
   onSelectDate,
   onSelectFixture,
@@ -143,24 +145,42 @@ export function FixturesCalendarGrid({
     }
   };
 
-  const fixturesByDay = new Map<number, FixtureItem[]>();
-  const drawsByDay = new Map<number, CupDrawCalendarEvent[]>();
-  for (const f of fixtures) {
-    const [fy, fm, fd] = f.date.split("-").map(Number);
-    if (fy === year && fm === month + 1 && fd) {
-      const list = fixturesByDay.get(fd) ?? [];
-      list.push(f);
-      fixturesByDay.set(fd, list);
+  const fixturesByDate = useMemo(() => {
+    const byDate = new Map<string, FixtureItem[]>();
+    for (const fixture of fixtures) {
+      const entries = byDate.get(fixture.date) ?? [];
+      entries.push(fixture);
+      byDate.set(fixture.date, entries);
     }
-  }
-  for (const event of cupDrawEvents) {
-    const [ey, em, ed] = event.date.split("-").map(Number);
-    if (ey === year && em === month + 1 && ed) {
-      const list = drawsByDay.get(ed) ?? [];
-      list.push(event);
-      drawsByDay.set(ed, list);
+    return byDate;
+  }, [fixtures]);
+  const cupDrawsByDate = useMemo(() => {
+    const byDate = new Map<string, CupDrawCalendarEvent[]>();
+    for (const event of cupDrawEvents) {
+      const entries = byDate.get(event.date) ?? [];
+      entries.push(event);
+      byDate.set(event.date, entries);
     }
-  }
+    return byDate;
+  }, [cupDrawEvents]);
+  const europeanPlayoffDrawsByDate = useMemo(() => {
+    const byDate = new Map<string, EuropeanPlayoffDrawEvent[]>();
+    for (const event of europeanPlayoffDrawEvents) {
+      const entries = byDate.get(event.date) ?? [];
+      entries.push(event);
+      byDate.set(event.date, entries);
+    }
+    return byDate;
+  }, [europeanPlayoffDrawEvents]);
+  const europeanKnockoutDrawsByDate = useMemo(() => {
+    const byDate = new Map<string, EuropeanKnockoutDrawEvent[]>();
+    for (const event of europeanKnockoutDrawEvents) {
+      const entries = byDate.get(event.date) ?? [];
+      entries.push(event);
+      byDate.set(event.date, entries);
+    }
+    return byDate;
+  }, [europeanKnockoutDrawEvents]);
 
   return (
     <div className="laptop-compact-calendar-spacing flex h-full flex-col gap-2">
@@ -173,14 +193,16 @@ export function FixturesCalendarGrid({
           <button
             type="button"
             onClick={handlePrevMonth}
-            className="cursor-pointer rounded-menu border border-hairline bg-elevated px-2.5 py-1 text-xs font-bold text-ink hover:border-accent"
+            disabled={disabled}
+            className="cursor-pointer rounded-menu border border-hairline bg-elevated px-2.5 py-1 text-xs font-bold text-ink hover:border-accent disabled:cursor-not-allowed disabled:opacity-50"
           >
             ‹
           </button>
           <button
             type="button"
             onClick={handleNextMonth}
-            className="cursor-pointer rounded-menu border border-hairline bg-elevated px-2.5 py-1 text-xs font-bold text-ink hover:border-accent"
+            disabled={disabled}
+            className="cursor-pointer rounded-menu border border-hairline bg-elevated px-2.5 py-1 text-xs font-bold text-ink hover:border-accent disabled:cursor-not-allowed disabled:opacity-50"
           >
             ›
           </button>
@@ -207,21 +229,19 @@ export function FixturesCalendarGrid({
 
         {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((day) => {
           const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-          const dayFixtures = fixturesByDay.get(day) ?? [];
-          const dayDrawEvents = drawsByDay.get(day) ?? [];
-          const dayEuropeanDrawEvents = europeanPlayoffDrawEvents.filter(
-            (event) => event.date === dateStr
-          );
+          const dayFixtures = fixturesByDate.get(dateStr) ?? [];
+          const dayDrawEvents = cupDrawsByDate.get(dateStr) ?? [];
+          const dayEuropeanDrawEvents =
+            europeanPlayoffDrawsByDate.get(dateStr) ?? [];
           const dayEuropeanKnockoutDrawEvents =
-            europeanKnockoutDrawEvents.filter(
-              (event) => event.date === dateStr
-            );
+            europeanKnockoutDrawsByDate.get(dateStr) ?? [];
           const hasLeaguePhaseDraw =
             europeanLeaguePhaseDrawEvent?.date === dateStr;
           const isCurrentDay = dateStr === currentDate;
           const isPastDay = dateStr < currentDate;
           const isEndOfSeasonDay = dateStr === endOfSeasonDate;
-          const canSelect = dateStr > currentDate && Boolean(onSelectDate);
+          const canSelect =
+            !disabled && dateStr > currentDate && Boolean(onSelectDate);
           return (
             <div
               key={day}
@@ -434,13 +454,14 @@ export function FixturesCalendarGrid({
                       key={f.id}
                       onClick={(e) => {
                         e.stopPropagation();
-                        onSelectFixture(f);
+                        if (!disabled) onSelectFixture(f);
                       }}
                       onContextMenu={(e) => {
+                        if (disabled) return;
                         e.preventDefault();
                         onContextMenu(e, f);
                       }}
-                      className={`flex min-h-0 flex-1 cursor-pointer flex-col justify-between rounded border px-1.5 py-1 text-[10px] leading-tight transition hover:border-accent ${compCardStyle} ${
+                      className={`flex min-h-0 flex-1 ${disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"} flex-col justify-between rounded border px-1.5 py-1 text-[10px] leading-tight transition-colors duration-100 hover:border-accent ${compCardStyle} ${
                         f.status === "next" ? "ring-1 ring-accent" : ""
                       }`}
                     >

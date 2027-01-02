@@ -1,4 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
+import {
+  CAREER_STORAGE_READY_EVENT,
+  careerStorage,
+} from "../../careerStorage.ts";
 import { useTranslation } from "../../../../i18n/useTranslation";
 import type { TeamOption } from "../../../2team-picker/TeamPickerScreen";
 import type { CupDrawTeamRosterEntry } from "../cup_draw/cupDrawLogic";
@@ -46,7 +50,7 @@ export function LeagueCoefficientsView({
     const refresh = () => {
       try {
         setHistory(loadArchivedAssociationCoefficientSeasons(
-          window.localStorage,
+          careerStorage,
           saveId
         ));
         setHistoryError(null);
@@ -62,12 +66,14 @@ export function LeagueCoefficientsView({
     refresh();
     window.addEventListener(LEAGUE_STANDINGS_UPDATED_EVENT, refresh);
     window.addEventListener(ASSOCIATION_COEFFICIENTS_UPDATED_EVENT, refresh);
+    window.addEventListener(CAREER_STORAGE_READY_EVENT, refresh);
     return () => {
       window.removeEventListener(LEAGUE_STANDINGS_UPDATED_EVENT, refresh);
       window.removeEventListener(
         ASSOCIATION_COEFFICIENTS_UPDATED_EVENT,
         refresh
       );
+      window.removeEventListener(CAREER_STORAGE_READY_EVENT, refresh);
     };
   }, [saveId]);
 

@@ -1,4 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
+import {
+  CAREER_STORAGE_READY_EVENT,
+  careerStorage,
+} from "../../careerStorage.ts";
 import { useTranslation } from "../../../../i18n/useTranslation";
 import { getLeagueStandings } from "../standings/shared/standingsData";
 import {
@@ -79,7 +83,7 @@ export function MyCareerView({
   useEffect(() => {
     const refreshHistory = () => {
       try {
-        setHistory(loadCareerSeasonRecords(window.localStorage, saveId));
+        setHistory(loadCareerSeasonRecords(careerStorage, saveId));
         setHistoryError(null);
       } catch (error) {
         console.error("Could not load career records.", error);
@@ -93,11 +97,14 @@ export function MyCareerView({
       CAREER_SEASON_RECORDS_UPDATED_EVENT,
       refreshHistory
     );
-    return () =>
+    window.addEventListener(CAREER_STORAGE_READY_EVENT, refreshHistory);
+    return () => {
       window.removeEventListener(
         CAREER_SEASON_RECORDS_UPDATED_EVENT,
         refreshHistory
       );
+      window.removeEventListener(CAREER_STORAGE_READY_EVENT, refreshHistory);
+    };
   }, [saveId]);
 
   const currentRecord = useMemo(

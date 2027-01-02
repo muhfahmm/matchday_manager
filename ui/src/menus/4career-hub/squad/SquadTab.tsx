@@ -69,14 +69,14 @@ function HubCard({ title, subtitle, action, onClick, children }: {
     <button
       type="button"
       onClick={onClick}
-      className="group flex cursor-pointer flex-col gap-5 rounded-menu border border-hairline bg-surface p-5 text-left shadow-lg shadow-black/20 transition hover:border-accent/70 hover:shadow-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-bright motion-safe:hover:-translate-y-0.5"
+      className="group flex cursor-pointer flex-col gap-5 rounded-menu border border-hairline bg-surface p-5 text-left transition-colors duration-100 hover:border-accent/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-bright"
     >
       <span className="block border-b border-hairline pb-3">
         <span className="block text-lg font-extrabold text-ink">{title}</span>
         {subtitle && <span className="mt-0.5 block text-xs font-semibold text-accent-bright">{subtitle}</span>}
       </span>
       <span className="block flex-1">{children}</span>
-      <span className="block rounded-menu bg-accent/15 py-2.5 text-center text-xs font-bold text-accent-bright transition group-hover:bg-accent group-hover:text-canvas">
+      <span className="block rounded-menu bg-accent/15 py-2.5 text-center text-xs font-bold text-accent-bright transition-colors duration-100 group-hover:bg-accent group-hover:text-canvas">
         {action}
       </span>
     </button>
@@ -151,7 +151,7 @@ export function SquadTab({
           <button
             type="button"
             onClick={() => setSection("hub")}
-            className="cursor-pointer self-start rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-accent focus-visible:outline-2 focus-visible:outline-accent-bright"
+            className="cursor-pointer self-start rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink transition-colors duration-100 hover:border-accent focus-visible:outline-2 focus-visible:outline-accent-bright"
           >
             ← {t.backToSquad ?? "Back to Squad"}
           </button>

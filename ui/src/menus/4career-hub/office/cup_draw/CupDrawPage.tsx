@@ -627,7 +627,7 @@ export function CupDrawPage({
                               !isUserMatch ||
                               phase === "drawing"
                             }
-                            className="w-full cursor-pointer rounded-menu border border-hairline bg-surface p-2 text-left text-[11px] transition hover:border-accent hover:bg-elevated disabled:cursor-default disabled:opacity-60"
+                            className="w-full cursor-pointer rounded-menu border border-hairline bg-surface p-2 text-left text-[11px] transition-colors duration-100 hover:border-accent hover:bg-elevated disabled:cursor-default disabled:opacity-60"
                           >
                             {match.path && (
                               <div className="mb-1 flex justify-end">

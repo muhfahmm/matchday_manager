@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/core-domain",
     "crates/match-engine",
+    "crates/season-engine",
     "crates/world-sim",
     "crates/persistence",
     "crates/cli-tools",

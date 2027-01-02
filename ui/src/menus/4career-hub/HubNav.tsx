@@ -10,6 +10,7 @@ interface HubNavProps<K extends string> {
   items: HubNavItem<K>[];
   active: K;
   onSelect: (key: K) => void;
+  actionsDisabled?: boolean;
   club: { shortname: string; name: string; league: string };
   settingsLabel: string;
   mainMenuLabel: string;
@@ -50,6 +51,7 @@ export function HubNav<K extends string>({
   items,
   active,
   onSelect,
+  actionsDisabled = false,
   club,
   settingsLabel,
   mainMenuLabel,
@@ -63,11 +65,12 @@ export function HubNav<K extends string>({
   const activeInMore = secondary.some((item) => item.key === active);
 
   const select = (key: K) => {
+    if (actionsDisabled) return;
     onSelect(key);
     setMoreOpen(false);
   };
 
-  const sideButton = `flex w-full cursor-pointer flex-col items-center gap-1 rounded-menu px-1 py-2 text-center text-[10px] font-semibold transition lg:min-h-[42px] lg:flex-row lg:gap-3 lg:px-3 lg:text-left lg:text-[13px] ${FOCUS}`;
+  const sideButton = `flex w-full cursor-pointer flex-col items-center gap-1 rounded-menu px-1 py-2 text-center text-[10px] font-semibold transition-colors duration-100 lg:min-h-[42px] lg:flex-row lg:gap-3 lg:px-3 lg:text-left lg:text-[13px] ${FOCUS}`;
   const idle = "text-ink-muted hover:bg-elevated hover:text-ink";
   const tabButton = `flex min-h-[56px] min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 text-[10px] font-semibold ${FOCUS}`;
 
@@ -106,9 +109,10 @@ export function HubNav<K extends string>({
                 aria-current={active === item.key ? "page" : undefined}
                 title={item.label}
                 onClick={() => select(item.key)}
+                disabled={actionsDisabled}
                 className={`${sideButton} ${
                   active === item.key ? "bg-accent text-canvas" : idle
-                }`}
+                } disabled:cursor-not-allowed disabled:opacity-50`}
               >
                 <Icon path={item.path} />
                 <span className="w-full truncate">{item.label}</span>
@@ -120,16 +124,18 @@ export function HubNav<K extends string>({
         <div className="shrink-0 space-y-1 border-t border-hairline p-2 lg:p-3">
           <button
             type="button"
-            onClick={onOpenPreferences}
-            className={`${sideButton} ${idle}`}
+            onClick={actionsDisabled ? undefined : onOpenPreferences}
+            disabled={actionsDisabled}
+            className={`${sideButton} ${idle} disabled:cursor-not-allowed disabled:opacity-50`}
           >
             <Icon path={SETTINGS_PATH} />
             <span className="w-full truncate">{settingsLabel}</span>
           </button>
           <button
             type="button"
-            onClick={onExitToMenu}
-            className={`${sideButton} ${idle}`}
+            onClick={actionsDisabled ? undefined : onExitToMenu}
+            disabled={actionsDisabled}
+            className={`${sideButton} ${idle} disabled:cursor-not-allowed disabled:opacity-50`}
           >
             <Icon path={EXIT_PATH} />
             <span className="w-full truncate">{mainMenuLabel}</span>
@@ -145,11 +151,12 @@ export function HubNav<K extends string>({
                 key={item.key}
                 type="button"
                 onClick={() => select(item.key)}
+                disabled={actionsDisabled}
                 className={`flex min-h-12 items-center gap-3 rounded-menu px-3 text-xs font-semibold ${
                   active === item.key
                     ? "bg-accent text-canvas"
                     : "bg-elevated text-ink"
-                }`}
+                } disabled:cursor-not-allowed disabled:opacity-50`}
               >
                 <Icon path={item.path} />
                 <span className="truncate">{item.label}</span>
@@ -157,16 +164,18 @@ export function HubNav<K extends string>({
             ))}
             <button
               type="button"
-              onClick={onOpenPreferences}
-              className="flex min-h-12 items-center gap-3 rounded-menu border border-hairline px-3 text-xs font-semibold text-ink"
+              onClick={actionsDisabled ? undefined : onOpenPreferences}
+              disabled={actionsDisabled}
+              className="flex min-h-12 items-center gap-3 rounded-menu border border-hairline px-3 text-xs font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Icon path={SETTINGS_PATH} />
               <span className="truncate">{settingsLabel}</span>
             </button>
             <button
               type="button"
-              onClick={onExitToMenu}
-              className="flex min-h-12 items-center gap-3 rounded-menu border border-hairline px-3 text-xs font-semibold text-ink-muted"
+              onClick={actionsDisabled ? undefined : onExitToMenu}
+              disabled={actionsDisabled}
+              className="flex min-h-12 items-center gap-3 rounded-menu border border-hairline px-3 text-xs font-semibold text-ink-muted disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Icon path={EXIT_PATH} />
               <span className="truncate">{mainMenuLabel}</span>
@@ -180,11 +189,12 @@ export function HubNav<K extends string>({
               type="button"
               aria-current={active === item.key ? "page" : undefined}
               onClick={() => select(item.key)}
+              disabled={actionsDisabled}
               className={`${tabButton} ${
                 active === item.key && !moreOpen
                   ? "text-accent-bright"
                   : "text-ink-muted"
-              }`}
+              } disabled:cursor-not-allowed disabled:opacity-50`}
             >
               <Icon path={item.path} />
               <span className="w-full truncate px-1 text-center">
@@ -195,10 +205,13 @@ export function HubNav<K extends string>({
           <button
             type="button"
             aria-expanded={moreOpen}
-            onClick={() => setMoreOpen((open) => !open)}
+            onClick={() => {
+              if (!actionsDisabled) setMoreOpen((open) => !open);
+            }}
+            disabled={actionsDisabled}
             className={`${tabButton} ${
               moreOpen || activeInMore ? "text-accent-bright" : "text-ink-muted"
-            }`}
+            } disabled:cursor-not-allowed disabled:opacity-50`}
           >
             <Icon path={MORE_PATH} />
             <span>{moreLabel}</span>

@@ -2,6 +2,7 @@ import {
   getRecordedFixtureResult,
   type FixtureItem,
 } from "../fixtures/fixturesData";
+import { careerStorage } from "../../careerStorage.ts";
 
 export type CareerMatchResult = "W" | "D" | "L";
 export type CareerMatchCategory =
@@ -218,7 +219,7 @@ export function createCareerSeasonRecord(input: {
 
 export function getCareerHistory(saveId: string): CareerSeasonRecord[] {
   try {
-    const raw = localStorage.getItem(getStorageKey(saveId));
+    const raw = careerStorage.getItem(getStorageKey(saveId));
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (
@@ -239,7 +240,7 @@ export function getCareerHistory(saveId: string): CareerSeasonRecord[] {
     );
   } catch (error) {
     console.error("Could not load saved career history.", error);
-    throw new Error("Could not load saved career history.");
+    throw error;
   }
 }
 
@@ -253,10 +254,10 @@ export function saveCareerSeasonRecord(
   history.push(record);
   history.sort((first, second) => first.seasonYear - second.seasonYear);
   try {
-    localStorage.setItem(getStorageKey(saveId), JSON.stringify(history));
+    careerStorage.setItem(getStorageKey(saveId), JSON.stringify(history));
   } catch (error) {
     console.error("Could not persist the career season archive.", error);
-    throw new Error("Could not save this season to the career archive.");
+    throw error;
   }
 }
 
@@ -267,5 +268,5 @@ export function removeCareerSeasonRecord(
   const history = getCareerHistory(saveId).filter(
     (season) => season.seasonYear !== seasonYear
   );
-  localStorage.setItem(getStorageKey(saveId), JSON.stringify(history));
+  careerStorage.setItem(getStorageKey(saveId), JSON.stringify(history));
 }

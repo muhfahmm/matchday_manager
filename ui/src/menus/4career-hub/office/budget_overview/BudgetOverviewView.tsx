@@ -3,6 +3,10 @@ import {
   getActiveLang,
   useTranslation,
 } from "../../../../i18n/useTranslation";
+import {
+  careerStorage,
+  initializeCareerStorage,
+} from "../../careerStorage.ts";
 import type { TeamOption } from "../../../2team-picker/TeamPickerScreen";
 import type { PlayerRow } from "../../home/HomeTab";
 import {
@@ -78,35 +82,48 @@ export function BudgetOverviewView({
   const [storageError, setStorageError] = useState(false);
 
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(storageKey);
-      if (saved !== null) {
-        const parsed: unknown = JSON.parse(saved);
-        if (
-          typeof parsed !== "number" ||
-          !Number.isInteger(parsed) ||
-          parsed < 0 ||
-          parsed > 60
-        ) {
-          throw new Error("Saved budget planning allocation is invalid.");
+    let active = true;
+    void initializeCareerStorage(saveId)
+      .then(() => {
+        if (!active) return;
+        try {
+          const saved = careerStorage.getItem(storageKey);
+          if (saved !== null) {
+            const parsed: unknown = JSON.parse(saved);
+            if (
+              typeof parsed !== "number" ||
+              !Number.isInteger(parsed) ||
+              parsed < 0 ||
+              parsed > 60
+            ) {
+              throw new Error("Saved budget planning allocation is invalid.");
+            }
+            setWageReservePercent(parsed);
+          } else {
+            setWageReservePercent(20);
+          }
+          setStorageError(false);
+        } catch (error) {
+          setStorageError(true);
+          console.error("Could not load budget planning allocation.", error);
+        } finally {
+          setLoadedStorageKey(storageKey);
         }
-        setWageReservePercent(parsed);
-      } else {
-        setWageReservePercent(20);
-      }
-      setStorageError(false);
-    } catch (error) {
-      setStorageError(true);
-      console.error("Could not load budget planning allocation.", error);
-    } finally {
-      setLoadedStorageKey(storageKey);
-    }
-  }, [storageKey]);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setStorageError(true);
+        console.error("Could not initialize career storage.", error);
+      });
+    return () => {
+      active = false;
+    };
+  }, [saveId, storageKey]);
 
   useEffect(() => {
     if (loadedStorageKey !== storageKey || storageError) return;
     try {
-      window.localStorage.setItem(
+      careerStorage.setItem(
         storageKey,
         JSON.stringify(wageReservePercent)
       );

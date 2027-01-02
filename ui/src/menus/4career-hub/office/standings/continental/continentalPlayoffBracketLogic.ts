@@ -4,6 +4,12 @@ import {
   type EuropeanCompetitionId,
 } from "../../../../../competitionLogic/europe/europeanScheduleLogic";
 import type { StandingRow } from "../shared/standingsData";
+import {
+  clearCareerSaveItem,
+  getCareerSaveItem,
+  setCareerSaveItem,
+} from "../../../careerStorage.ts";
+import { dispatchCareerEvent } from "../../../careerEventBatch.ts";
 
 const PLAYOFF_DRAWS_STORAGE_KEY = "matchday_continental_playoff_draws";
 export const CONTINENTAL_PLAYOFF_DRAW_UPDATED_EVENT =
@@ -37,7 +43,7 @@ export interface ContinentalPlayoffBracket {
 
 function getStoredDraws(): Record<string, ContinentalPlayoffDraw> {
   try {
-    const stored = sessionStorage.getItem(PLAYOFF_DRAWS_STORAGE_KEY);
+    const stored = getCareerSaveItem(PLAYOFF_DRAWS_STORAGE_KEY);
     return stored
       ? (JSON.parse(stored) as Record<string, ContinentalPlayoffDraw>)
       : {};
@@ -120,18 +126,18 @@ export function performContinentalPlayoffDraw(
   const draws = getStoredDraws();
   draws[drawStorageId(competition, seasonYear)] = draw;
   try {
-    sessionStorage.setItem(PLAYOFF_DRAWS_STORAGE_KEY, JSON.stringify(draws));
+    setCareerSaveItem(PLAYOFF_DRAWS_STORAGE_KEY, JSON.stringify(draws));
   } catch (error) {
     console.error("Could not save continental playoff draw.", error);
     throw new Error("Could not save continental playoff draw.");
   }
-  window.dispatchEvent(new Event(CONTINENTAL_PLAYOFF_DRAW_UPDATED_EVENT));
+  dispatchCareerEvent(new Event(CONTINENTAL_PLAYOFF_DRAW_UPDATED_EVENT));
   return draw;
 }
 
 export function resetContinentalPlayoffDraws(): void {
   try {
-    sessionStorage.removeItem(PLAYOFF_DRAWS_STORAGE_KEY);
+    clearCareerSaveItem(PLAYOFF_DRAWS_STORAGE_KEY);
   } catch (error) {
     console.error("Could not reset continental playoff draws.", error);
     throw new Error("Could not reset continental playoff draws.");

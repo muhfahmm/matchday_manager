@@ -96,7 +96,7 @@ export function saveInjuryWorldState(
     throw new Error("Injury state cannot be saved under a different save ID.");
   }
   storage.setItem(storageKey(saveId), JSON.stringify(worldState));
-  if (typeof window !== "undefined" && storage === window.localStorage) {
+  if (typeof window !== "undefined") {
     window.dispatchEvent(new Event(PLAYER_INJURIES_UPDATED_EVENT));
   }
 }

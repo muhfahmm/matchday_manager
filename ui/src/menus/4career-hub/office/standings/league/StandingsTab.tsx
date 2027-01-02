@@ -2,6 +2,12 @@ import { useState, useMemo, useEffect } from "react";
 import { LeagueClubActionsMenu } from "../../../../../components/LeagueClubActionsMenu";
 import { useTranslation } from "../../../../../i18n/useTranslation";
 import {
+  careerStorage,
+  getCareerStorageRevision,
+  initializeCareerStorage,
+} from "../../../careerStorage.ts";
+import { getOfficeRequest } from "../../officeRequestCache";
+import {
   applyEuropeanCupWinnerZones,
   LEAGUE_STANDINGS_UPDATED_EVENT,
   getLeagueStandings,
@@ -19,12 +25,15 @@ import {
   getRecordedLeagueResults,
   getRecordedContinentalResults,
   getOtherMatchesForDate,
+  getUserResultsVersion,
   normalizeFixtureClubName,
   PLAYOFF_FIXTURES_UPDATED_EVENT,
-  syncEuropeanMatchesThroughDate,
   type FixtureItem,
 } from "../../fixtures/fixturesData";
-import { calculateStandings } from "../../../../../backend/rustBackend";
+import {
+  calculateStandings,
+  type RustStandingRow,
+} from "../../../../../backend/rustBackend";
 import {
   getCupRoundLegCount,
   shiftCupScheduleDate,
@@ -165,6 +174,9 @@ export function StandingsTab({
 }: StandingsTabProps) {
   const t = useTranslation("career-hub");
   const [subTab, setSubTab] = useState<string>("league");
+  const seasonStartYear = getSeasonStartYear(currentDate);
+  const saveRevision = getCareerStorageRevision(saveId) ?? 0;
+  const resultsRevision = getUserResultsVersion();
 
   const leagueName = team?.league ?? "Premier League";
   const homeCountry = team?.country ?? "England";
@@ -245,23 +257,32 @@ export function StandingsTab({
   }, [homeCountry, leagueName]);
 
   useEffect(() => {
-    const seasonYear = getSeasonStartYear(currentDate);
-    if (!saveId || !window.matchdayApi?.getSeasonMovements) return;
-    window.matchdayApi
-      .getSeasonMovements({ saveId, seasonYear: seasonYear - 1 })
+    let active = true;
+    const getSeasonMovements = window.matchdayApi?.getSeasonMovements;
+    if (!saveId || !getSeasonMovements) {
+      setSeasonMovements([]);
+      return () => {
+        active = false;
+      };
+    }
+    void getOfficeRequest(
+      saveId,
+      saveRevision,
+      `season-movements:${seasonStartYear - 1}`,
+      () => getSeasonMovements({ saveId, seasonYear: seasonStartYear - 1 })
+    )
       .then((movements) => {
-        console.log("Season movement badges", {
-          saveId,
-          seasonYear: seasonYear - 1,
-          count: movements.length,
-        });
-        setSeasonMovements(movements);
+        if (active) setSeasonMovements(movements);
       })
       .catch((error: unknown) => {
+        if (!active) return;
         console.error("Could not load season movements.", error);
         setSeasonMovements([]);
       });
-  }, [saveId, currentDate]);
+    return () => {
+      active = false;
+    };
+  }, [saveId, saveRevision, seasonStartYear]);
 
   const countryDivisions = useMemo(() => {
     const divisions = new Map<
@@ -384,35 +405,53 @@ export function StandingsTab({
   const pinnedStorageKey = `matchday_standings_watchlist_v1:${saveId}`;
 
   useEffect(() => {
+    let active = true;
     let loadedClubs = new Set<string>();
-    try {
-      const stored = window.localStorage.getItem(pinnedStorageKey);
-      if (stored) {
-        const parsed: unknown = JSON.parse(stored);
-        if (
-          !Array.isArray(parsed) ||
-          !parsed.every((clubName) => typeof clubName === "string")
-        ) {
-          throw new Error("Saved standings watchlist must be an array of names.");
+    void initializeCareerStorage(saveId)
+      .then(() => {
+        if (!active) return;
+        try {
+          const stored = careerStorage.getItem(pinnedStorageKey);
+          if (stored) {
+            const parsed: unknown = JSON.parse(stored);
+            if (
+              !Array.isArray(parsed) ||
+              !parsed.every((clubName) => typeof clubName === "string")
+            ) {
+              throw new Error("Saved standings watchlist must be an array of names.");
+            }
+            loadedClubs = new Set(parsed.map(pinnedClubKey));
+          }
+          setPinnedClubNames(loadedClubs);
+          setPinsLoadedForSave(saveId);
+        } catch (error) {
+          console.error("Could not load the standings watchlist.", error);
+          setClubActionFeedback(
+            dict.clubWatchlistLoadError ??
+              "Could not load the saved club watchlist."
+          );
+          setPinsLoadedForSave(null);
         }
-        loadedClubs = new Set(parsed.map(pinnedClubKey));
-      }
-      setPinnedClubNames(loadedClubs);
-      setPinsLoadedForSave(saveId);
-    } catch (error) {
-      console.error("Could not load the standings watchlist.", error);
-      setClubActionFeedback(
-        dict.clubWatchlistLoadError ??
-          "Could not load the saved club watchlist."
-      );
-      setPinsLoadedForSave(null);
-    }
-  }, [pinnedStorageKey]);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        console.error("Could not initialize career storage.", error);
+        setClubActionFeedback(
+          error instanceof Error
+            ? error.message
+            : "Could not initialize career storage."
+        );
+        setPinsLoadedForSave(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [dict.clubWatchlistLoadError, pinnedStorageKey, saveId]);
 
   useEffect(() => {
     if (pinsLoadedForSave !== saveId) return;
     try {
-      window.localStorage.setItem(
+      careerStorage.setItem(
         pinnedStorageKey,
         JSON.stringify([...pinnedClubNames])
       );
@@ -487,13 +526,21 @@ export function StandingsTab({
   useEffect(() => {
     let active = true;
     const teams = activeDivision?.teams ?? [];
+    if (teams.length === 0) {
+      setLeagueRows([]);
+      setLeagueCalculationLoading(false);
+      setLeagueCalculationError(null);
+      return () => {
+        active = false;
+      };
+    }
     setLeagueCalculationLoading(true);
     setLeagueCalculationError(null);
     const zonesByPosition: Record<number, string> = {};
     for (const row of localLeagueRows) {
       if (row.zone) zonesByPosition[row.pos] = row.zone;
     }
-    void calculateStandings({
+    const standingsInput = {
       teams,
       matches: getRecordedLeagueResults(teams).map(
         ({ home, away, homeScore, awayScore }) => ({
@@ -504,7 +551,13 @@ export function StandingsTab({
         })
       ),
       zonesByPosition,
-    })
+    };
+    void getOfficeRequest(
+      saveId,
+      saveRevision,
+      `standings-league:${seasonStartYear}:${selectedCountry}:${selectedLeague}:${resultsRevision}:${leagueStandingsVersion}:${Object.values(zonesByPosition).join(",")}`,
+      () => calculateStandings(standingsInput)
+    )
       .then((rows) => {
         if (active) setLeagueRows(rows);
       })
@@ -525,6 +578,11 @@ export function StandingsTab({
     activeDivision,
     leagueStandingsVersion,
     localLeagueRows,
+    resultsRevision,
+    saveId,
+    saveRevision,
+    seasonStartYear,
+    selectedCountry,
     selectedLeague,
   ]);
   const matchdayOneComplete =
@@ -940,47 +998,76 @@ export function StandingsTab({
       })()
     : [];
   const europeanCompetitionTeams = competitionTeams;
+  const europeanRosterKey = europeanCompetitionTeams
+    .map(
+      (club) =>
+        `${normalizeFixtureClubName(club.club_name)}:${Number(club.ucl)}${Number(club.uel)}${Number(club.uecl)}`
+    )
+    .join(",");
   useEffect(() => {
     let active = true;
+    if (europeanTeamRosterLoading) {
+      setContinentalCalculationLoading(true);
+      return () => {
+        active = false;
+      };
+    }
+    if (europeanTeamRosterError) {
+      setContinentalRows({ ucl: [], uel: [], uecl: [] });
+      setContinentalCalculationLoading(false);
+      setContinentalCalculationError(europeanTeamRosterError);
+      return () => {
+        active = false;
+      };
+    }
+    if (europeanCompetitionTeams.length === 0) {
+      setContinentalRows({ ucl: [], uel: [], uecl: [] });
+      setContinentalCalculationLoading(false);
+      setContinentalCalculationError(null);
+      return () => {
+        active = false;
+      };
+    }
     setContinentalCalculationLoading(true);
     setContinentalCalculationError(null);
     const competitions = ["ucl", "uel", "uecl"] as const;
-    const refreshStandings = async () => {
-      await syncEuropeanMatchesThroughDate(
-        currentDate,
-        userClubName ?? "",
-        europeanTeamRoster,
-        userFixtures
-      );
-      return Promise.all(
-        competitions.map(async (competition) => {
-          const teams = europeanCompetitionTeams
-            .filter((entry) => entry[competition])
-            .map((entry) => entry.club_name);
-          const teamKeys = new Set(
-            teams.map((club) => normalizeFixtureClubName(club))
-          );
-          const rows = await calculateStandings({
-            teams,
-            matches: getRecordedContinentalResults(competition)
-              .map(({ home, away, homeScore, awayScore }) => ({
-                home,
-                away,
-                homeScore,
-                awayScore,
-              }))
-              .filter(
-                (match) =>
-                  teamKeys.has(normalizeFixtureClubName(match.home)) &&
-                  teamKeys.has(normalizeFixtureClubName(match.away))
-              ),
-            defaultZone: competition,
-          });
-          return [competition, rows] as const;
-        })
-      );
-    };
-    void refreshStandings()
+    const refreshStandings = Promise.all(
+      competitions.map(async (competition) => {
+        const teams = europeanCompetitionTeams
+          .filter((entry) => entry[competition])
+          .map((entry) => entry.club_name);
+        if (teams.length === 0) {
+          return [competition, [] as RustStandingRow[]] as const;
+        }
+        const teamKeys = new Set(
+          teams.map((club) => normalizeFixtureClubName(club))
+        );
+        const standingsInput = {
+          teams,
+          matches: getRecordedContinentalResults(competition)
+            .map(({ home, away, homeScore, awayScore }) => ({
+              home,
+              away,
+              homeScore,
+              awayScore,
+            }))
+            .filter(
+              (match) =>
+                teamKeys.has(normalizeFixtureClubName(match.home)) &&
+                teamKeys.has(normalizeFixtureClubName(match.away))
+            ),
+          defaultZone: competition,
+        };
+        const rows = await getOfficeRequest(
+          saveId,
+          saveRevision,
+          `standings-${competition}:${seasonStartYear}:${resultsRevision}:${leagueStandingsVersion}:${europeanRosterKey}`,
+          () => calculateStandings(standingsInput)
+        );
+        return [competition, rows] as const;
+      })
+    );
+    void refreshStandings
       .then((rows) => {
         if (active) {
           const nextRows: Record<"ucl" | "uel" | "uecl", StandingRow[]> = {
@@ -1008,12 +1095,15 @@ export function StandingsTab({
       active = false;
     };
   }, [
-    currentDate,
     europeanCompetitionTeams,
-    europeanTeamRoster,
+    europeanRosterKey,
+    europeanTeamRosterError,
+    europeanTeamRosterLoading,
     leagueStandingsVersion,
-    userClubName,
-    userFixtures,
+    resultsRevision,
+    saveId,
+    saveRevision,
+    seasonStartYear,
   ]);
   const uclRows = continentalRows.ucl;
   const uelRows = continentalRows.uel;
@@ -1057,7 +1147,7 @@ export function StandingsTab({
     activeCupName,
     domesticCupTeams.length || activeDivision?.teams.length || 18
   );
-  const seasonYear = getSeasonStartYear(currentDate);
+  const seasonYear = seasonStartYear;
   const showDomesticCupSimulation =
     cupId === "domestic_cup" &&
     (selectedCountry !== homeCountry ||

@@ -118,6 +118,19 @@ function sortTeams(teams: TeamOption[]): TeamOption[] {
 declare global {
   interface Window {
     matchdayApi?: {
+      loadCareerEntries?: (
+        saveId: string
+      ) => Promise<{
+        entries: { key: string; saveId: string; value: string }[];
+        saveRevision: number;
+      }>;
+      writeCareerEntry?: (entry: {
+        key: string;
+        saveId: string;
+        value: string;
+        saveRevision: number;
+      }) => Promise<void>;
+      flushCareerWrites?: () => Promise<void>;
       getTeams: () => Promise<TeamOption[]>;
       getContinentalTeams: () => Promise<
         {
@@ -182,7 +195,11 @@ declare global {
         }[];
         playoffTies: PlayoffTie[];
         movements: SeasonMovement[];
-      }) => Promise<{ applied: boolean; alreadyApplied: boolean }>;
+      }) => Promise<{
+        applied: boolean;
+        alreadyApplied: boolean;
+        saveRevision: number;
+      }>;
       processCalendar: (input: {
         currentDate: string;
         fixtures: Record<string, unknown>[];
@@ -576,7 +593,7 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
     </div>
   );
 
-  const roundButton = `flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-hairline bg-surface text-lg text-ink-muted transition hover:border-accent hover:text-ink disabled:cursor-not-allowed disabled:opacity-30 ${FOCUS}`;
+  const roundButton = `flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-hairline bg-surface text-lg text-ink-muted transition-colors duration-100 hover:border-accent hover:text-ink disabled:cursor-not-allowed disabled:opacity-30 ${FOCUS}`;
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-canvas text-ink">
@@ -590,7 +607,7 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
           aria-busy={countryListRefreshing}
           disabled={countries.length === 0 || countryListRefreshing}
           onClick={() => void openCountryPicker()}
-          className={`flex h-10 min-w-0 cursor-pointer items-center gap-2 self-start rounded-menu border border-hairline bg-elevated pl-1.5 pr-3.5 text-xs font-semibold text-ink transition hover:border-accent disabled:cursor-not-allowed disabled:opacity-50 sm:self-auto ${FOCUS}`}
+          className={`flex h-10 min-w-0 cursor-pointer items-center gap-2 self-start rounded-menu border border-hairline bg-elevated pl-1.5 pr-3.5 text-xs font-semibold text-ink transition-colors duration-100 hover:border-accent disabled:cursor-not-allowed disabled:opacity-50 sm:self-auto ${FOCUS}`}
         >
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-menu bg-canvas text-[10px] font-bold text-accent-bright">
             {countryMark(selectedCountry || t.countries)}
@@ -687,7 +704,7 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
                 type="button"
                 onClick={handleRandomTeam}
                 disabled={filteredTeams.length === 0}
-                className={`min-w-0 cursor-pointer truncate rounded-xl border border-hairline bg-elevated px-3 py-2 text-[11px] font-bold text-ink transition hover:border-accent disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`}
+                className={`min-w-0 cursor-pointer truncate rounded-xl border border-hairline bg-elevated px-3 py-2 text-[11px] font-bold text-ink transition-colors duration-100 hover:border-accent disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`}
               >
                 ⇄ {t.randomTeam}
               </button>
@@ -766,7 +783,7 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
                 <div className="relative flex flex-wrap items-center gap-4">
                   <label
                     title="Upload club logo"
-                    className="flex h-20 w-20 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-2xl border border-hairline bg-canvas text-xl font-extrabold text-ink transition hover:border-accent focus-within:ring-2 focus-within:ring-accent-bright"
+                    className="flex h-20 w-20 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-2xl border border-hairline bg-canvas text-xl font-extrabold text-ink transition-colors duration-100 hover:border-accent focus-within:ring-2 focus-within:ring-accent-bright"
                   >
                     {selectedTeam.logo_image ? (
                       <img
@@ -856,7 +873,7 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
                             <label
                               key={kit.field}
                               title={`Upload ${kit.label} kit`}
-                              className="flex min-w-0 cursor-pointer flex-col items-center gap-2 rounded-xl border border-hairline bg-elevated p-3 transition hover:-translate-y-0.5 hover:border-accent focus-within:ring-2 focus-within:ring-accent-bright motion-reduce:transform-none"
+                              className="flex min-w-0 cursor-pointer flex-col items-center gap-2 rounded-xl border border-hairline bg-elevated p-3 transition-colors duration-100 hover:border-accent focus-within:ring-2 focus-within:ring-accent-bright"
                             >
                               {kit.image ? (
                                 <img src={kit.image} alt={`${selectedTeam.club_name} ${kit.label}`} className="h-16 w-16 object-contain" />
@@ -1007,7 +1024,7 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
         <button
           type="button"
           onClick={onBack}
-          className={`h-11 cursor-pointer rounded-xl border border-hairline bg-elevated px-5 text-sm font-semibold text-ink transition hover:border-accent ${FOCUS}`}
+          className={`h-11 cursor-pointer rounded-xl border border-hairline bg-elevated px-5 text-sm font-semibold text-ink transition-colors duration-100 hover:border-accent ${FOCUS}`}
         >
           ‹<span className="sr-only sm:not-sr-only sm:ml-1">{t.back}</span>
         </button>
@@ -1027,7 +1044,7 @@ export function TeamPickerScreen({ onBack, onConfirmTeam }: TeamPickerScreenProp
             type="button"
             disabled={!selectedTeam}
             onClick={() => selectedTeam && onConfirmTeam?.(selectedTeam, startDate)}
-            className={`h-11 cursor-pointer rounded-xl bg-accent px-4 text-sm font-extrabold sm:px-6 text-canvas transition hover:bg-accent-bright disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`}
+            className={`h-11 cursor-pointer rounded-xl bg-accent px-4 text-sm font-extrabold sm:px-6 text-canvas transition-colors duration-100 hover:bg-accent-bright disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`}
           >
             {t.confirmButton} ›
           </button>

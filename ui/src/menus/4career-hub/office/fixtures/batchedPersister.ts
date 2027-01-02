@@ -2,13 +2,15 @@ export interface BatchedPersister {
   schedule: () => void;
   flush: () => void;
   cancel: () => void;
+  beginBatch: () => () => void;
 }
 
 export function createBatchedPersister(write: () => void): BatchedPersister {
   let isPending = false;
+  let batchDepth = 0;
 
   const flush = () => {
-    if (!isPending) return;
+    if (!isPending || batchDepth > 0) return;
     isPending = false;
     try {
       write();
@@ -21,11 +23,21 @@ export function createBatchedPersister(write: () => void): BatchedPersister {
     schedule: () => {
       if (isPending) return;
       isPending = true;
-      queueMicrotask(flush);
+      if (batchDepth === 0) queueMicrotask(flush);
     },
     flush,
     cancel: () => {
       isPending = false;
+    },
+    beginBatch: () => {
+      batchDepth += 1;
+      let ended = false;
+      return () => {
+        if (ended) return;
+        ended = true;
+        batchDepth -= 1;
+        if (batchDepth === 0) flush();
+      };
     },
   };
 }

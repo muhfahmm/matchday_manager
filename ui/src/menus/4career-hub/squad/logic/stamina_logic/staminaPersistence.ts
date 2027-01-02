@@ -107,7 +107,7 @@ export function saveStaminaWorldState(
     throw new Error("Stamina state cannot be saved under a different save ID.");
   }
   storage.setItem(storageKey(saveId), JSON.stringify(worldState));
-  if (typeof window !== "undefined" && storage === window.localStorage) {
+  if (typeof window !== "undefined") {
     window.dispatchEvent(new Event(PLAYER_STAMINA_UPDATED_EVENT));
   }
 }

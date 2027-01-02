@@ -1,4 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
+import {
+  CAREER_STORAGE_READY_EVENT,
+  careerStorage,
+} from "../../careerStorage.ts";
 import { useTranslation } from "../../../../i18n/useTranslation";
 import { CustomSelect } from "../../../../components/CustomSelect";
 import type { TeamOption } from "../../../2team-picker/TeamPickerScreen";
@@ -305,7 +309,7 @@ export function ManagerMarketView({
     let active = true;
     const refreshMarket = () => {
       try {
-        setMarketState(loadManagerMarketState(window.localStorage, saveId));
+        setMarketState(loadManagerMarketState(careerStorage, saveId));
         setStorageError(null);
       } catch (error) {
         console.error("Could not load manager market state.", error);
@@ -316,7 +320,7 @@ export function ManagerMarketView({
     };
     const refreshHistory = () => {
       try {
-        setHistory(loadCareerSeasonRecords(window.localStorage, saveId));
+        setHistory(loadCareerSeasonRecords(careerStorage, saveId));
       } catch (error) {
         console.error("Could not load manager reputation history.", error);
         if (active) {
@@ -331,9 +335,13 @@ export function ManagerMarketView({
     setMarketLoading(false);
     window.addEventListener(MANAGER_MARKET_UPDATED_EVENT, refreshMarket);
     window.addEventListener(CAREER_SEASON_RECORDS_UPDATED_EVENT, refreshHistory);
+    window.addEventListener(CAREER_STORAGE_READY_EVENT, refreshMarket);
+    window.addEventListener(CAREER_STORAGE_READY_EVENT, refreshHistory);
     return () => {
       active = false;
       window.removeEventListener(MANAGER_MARKET_UPDATED_EVENT, refreshMarket);
+      window.removeEventListener(CAREER_STORAGE_READY_EVENT, refreshMarket);
+      window.removeEventListener(CAREER_STORAGE_READY_EVENT, refreshHistory);
       window.removeEventListener(
         CAREER_SEASON_RECORDS_UPDATED_EVENT,
         refreshHistory
@@ -343,7 +351,7 @@ export function ManagerMarketView({
 
   const saveState = (next: ManagerMarketState) => {
     try {
-      saveManagerMarketState(window.localStorage, saveId, next);
+      saveManagerMarketState(careerStorage, saveId, next);
       setMarketState(next);
       setStorageError(null);
       setActionMessage(null);

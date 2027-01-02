@@ -87,7 +87,7 @@ function CustomDropdown<T extends string>({
                     onChange(opt.value);
                     setOpen(false);
                   }}
-                  className={`w-full cursor-pointer rounded px-2.5 py-1.5 text-left transition hover:bg-elevated ${
+                  className={`w-full cursor-pointer rounded px-2.5 py-1.5 text-left transition-colors duration-100 hover:bg-elevated ${
                     isSelected
                       ? "font-semibold text-ink"
                       : "text-ink-muted hover:text-ink"

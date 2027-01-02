@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { TeamOption } from "../2team-picker/TeamPickerScreen";
+import { careerStorage } from "../4career-hub/careerStorage.ts";
 import type { PlayerRow } from "../4career-hub/home/HomeTab";
 import type { FixtureItem } from "../4career-hub/office/fixtures/fixturesData";
 import { normalizeClub, placeholderSquad } from "./matchLineup";
@@ -78,7 +79,7 @@ export function MatchMenuScreen({
         }
         return api.getPlayersByClub(opp.id).then((ps) => {
           if (!active) return;
-          const transferStore = loadTransferStore(window.localStorage, saveId);
+          const transferStore = loadTransferStore(careerStorage, saveId);
           setOpponentPlayers(
             applyTransferRoster(
               ps as PlayerRow[],

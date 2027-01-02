@@ -7,6 +7,11 @@ import { CustomSelect } from "../../../../components/CustomSelect";
 import type { TeamOption } from "../../../2team-picker/TeamPickerScreen";
 import type { PlayerRow } from "../../home/HomeTab";
 import {
+  CAREER_STORAGE_READY_EVENT,
+  CAREER_STORAGE_UPDATED_EVENT,
+  careerStorage,
+} from "../../careerStorage.ts";
+import {
   aggregatePlayerStats,
   formatAppearanceBreakdown,
   parsePlayerMatchRecords,
@@ -57,7 +62,7 @@ export function PlayerStatsView({
   useEffect(() => {
     const loadRecords = () => {
       try {
-        const raw = window.localStorage.getItem(
+        const raw = careerStorage.getItem(
           `matchday_player_stats_v1:${saveId}`
         );
         setRecords(parsePlayerMatchRecords(raw));
@@ -73,9 +78,13 @@ export function PlayerStatsView({
     };
     loadRecords();
     window.addEventListener(PLAYER_STATS_UPDATED_EVENT, loadRecords);
+    window.addEventListener(CAREER_STORAGE_READY_EVENT, loadRecords);
+    window.addEventListener(CAREER_STORAGE_UPDATED_EVENT, loadRecords);
     window.addEventListener("storage", loadRecords);
     return () => {
       window.removeEventListener(PLAYER_STATS_UPDATED_EVENT, loadRecords);
+      window.removeEventListener(CAREER_STORAGE_READY_EVENT, loadRecords);
+      window.removeEventListener(CAREER_STORAGE_UPDATED_EVENT, loadRecords);
       window.removeEventListener("storage", loadRecords);
     };
   }, [saveId]);

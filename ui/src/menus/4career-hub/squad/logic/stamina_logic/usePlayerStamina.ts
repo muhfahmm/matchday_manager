@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  CAREER_STORAGE_READY_EVENT,
+  careerStorage,
+  initializeCareerStorage,
+} from "../../../careerStorage.ts";
+import {
   createEmptyStaminaWorldState,
   loadStaminaWorldState,
   PLAYER_STAMINA_UPDATED_EVENT,
@@ -13,10 +18,11 @@ export function usePlayerStamina(saveId: string, fallbackDate: string) {
   const worldStateRef = useRef<StaminaWorldState | null>(null);
 
   useEffect(() => {
+    let active = true;
     const reload = () => {
       try {
         const loaded = loadStaminaWorldState(
-          window.localStorage,
+          careerStorage,
           saveId,
           fallbackDate
         );
@@ -30,11 +36,23 @@ export function usePlayerStamina(saveId: string, fallbackDate: string) {
         console.error("Could not load player stamina data.", cause);
       }
     };
-    reload();
+    void initializeCareerStorage(saveId)
+      .then(() => {
+        if (active) reload();
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        setError(
+          cause instanceof Error ? cause.message : "Could not initialize career storage."
+        );
+      });
     window.addEventListener(PLAYER_STAMINA_UPDATED_EVENT, reload);
+    window.addEventListener(CAREER_STORAGE_READY_EVENT, reload);
     window.addEventListener("storage", reload);
     return () => {
+      active = false;
       window.removeEventListener(PLAYER_STAMINA_UPDATED_EVENT, reload);
+      window.removeEventListener(CAREER_STORAGE_READY_EVENT, reload);
       window.removeEventListener("storage", reload);
     };
   }, [fallbackDate, saveId]);
@@ -45,7 +63,7 @@ export function usePlayerStamina(saveId: string, fallbackDate: string) {
         worldStateRef.current ??
         createEmptyStaminaWorldState(saveId, fallbackDate);
       const next = update(current);
-      saveStaminaWorldState(window.localStorage, saveId, next);
+      saveStaminaWorldState(careerStorage, saveId, next);
       worldStateRef.current = next;
       setWorldState(next);
       setError(null);

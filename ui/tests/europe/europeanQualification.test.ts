@@ -20,6 +20,7 @@ import {
 import { getEuropeanCompetitionQualification } from "../../src/competitionLogic/europe/europeanSeasonQualification.ts";
 import {
   ensureEuropeanLeaguePhaseSchedule,
+  getEuropeanLeaguePhaseParticipantCount,
   getEuropeanLeaguePhaseOpponents,
   getEuropeanLeaguePhaseFixtureId,
   getEuropeanLeaguePhaseRoundMatches,
@@ -61,6 +62,73 @@ import {
   isEuropeanQualificationLegDateReached,
   matchesEuropeanQualificationDraw,
 } from "../../src/menus/4career-hub/office/fixtures/europeanQualificationSchedule.ts";
+import {
+  calculateContinentalKnockoutAggregate,
+  getContinentalKnockoutAggregateWinner,
+} from "../../src/menus/4career-hub/office/standings/continental/continentalKnockoutAggregate.ts";
+
+test("continental aggregate follows actual leg hosts, not team position or draw order", () => {
+  const firstLeg = {
+    homeClub: "Unseeded FC",
+    awayClub: "Seeded FC",
+    homeScore: 2,
+    awayScore: 0,
+    score: "2-0",
+  };
+  const secondLeg = {
+    homeClub: "Seeded FC",
+    awayClub: "Unseeded FC",
+    homeScore: 1,
+    awayScore: 0,
+    score: "1-0",
+  };
+
+  assert.deepEqual(
+    calculateContinentalKnockoutAggregate(
+      "Seeded FC",
+      "Unseeded FC",
+      firstLeg,
+      secondLeg
+    ),
+    { firstTeamGoals: 1, secondTeamGoals: 2 }
+  );
+  assert.equal(
+    getContinentalKnockoutAggregateWinner(
+      "Seeded FC",
+      "Unseeded FC",
+      firstLeg,
+      secondLeg
+    ),
+    "Unseeded FC"
+  );
+});
+
+test("continental tied aggregate advances the winner of the recorded penalty shootout", () => {
+  const firstLeg = {
+    homeClub: "Unseeded FC",
+    awayClub: "Seeded FC",
+    homeScore: 1,
+    awayScore: 0,
+    score: "1-0",
+  };
+  const secondLeg = {
+    homeClub: "Seeded FC",
+    awayClub: "Unseeded FC",
+    homeScore: 0,
+    awayScore: 1,
+    score: "0-1 (4-5p)",
+  };
+
+  assert.equal(
+    getContinentalKnockoutAggregateWinner(
+      "Seeded FC",
+      "Unseeded FC",
+      firstLeg,
+      secondLeg
+    ),
+    "Unseeded FC"
+  );
+});
 
 test("UCL skip-draw preference controls every European knockout draw", () => {
   const preferences = new Set(["ucl_playoff"]);
@@ -1603,6 +1671,8 @@ test(
 test("league-phase roster validation requires exactly 36 unique clubs per competition", () => {
   const ucl = Array.from({ length: 36 }, (_, index) => ({
     club_name: `Club ${index + 1}`,
+    country: "England",
+    ovr: 75,
     ucl: true,
   }));
   const uel = Array.from({ length: 36 }, (_, index) => ({
@@ -1611,9 +1681,13 @@ test("league-phase roster validation requires exactly 36 unique clubs per compet
   }));
   const uecl = Array.from({ length: 36 }, (_, index) => ({
     club_name: `UECL Club ${index + 1}`,
+    country: "England",
+    ovr: 75,
     uecl: true,
   }));
 
+  assert.equal(getEuropeanLeaguePhaseParticipantCount("ucl", []), 0);
+  assert.equal(getEuropeanLeaguePhaseParticipantCount("ucl", ucl), 36);
   assert.equal(
     validateEuropeanLeaguePhaseRoster([...ucl, ...uel, ...uecl]).valid,
     true
@@ -1814,6 +1888,11 @@ test("all three competitions generate complete league-phase schedules", () => {
     value: { dispatchEvent: () => true },
   });
   try {
+    assert.deepEqual(
+      getEuropeanLeaguePhaseOpponents("ucl", "Arsenal", [], 2027),
+      [],
+      "an unassigned competition should not fail calendar fixture generation"
+    );
     for (const competition of ["ucl", "uel", "uecl"] as const) {
       const competitionRoster = roster.filter((team) => team[competition]);
       assert.deepEqual(

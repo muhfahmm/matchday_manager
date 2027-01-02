@@ -10,7 +10,8 @@
     "electron:start": "electron .",
     "build": "npm --prefix ui run build",
     "test:europe": "npm --prefix ui run test:europe",
-    "test:db": "node --test electron/db.test.cjs"
+    "test:db": "node --test electron/db.test.cjs electron/promotionRelegationDb.test.cjs",
+    "test:save-store": "node --test electron/careerSaveStore.test.cjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.5.0",

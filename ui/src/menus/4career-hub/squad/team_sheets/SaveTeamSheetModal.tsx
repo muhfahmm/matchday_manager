@@ -32,7 +32,7 @@ export function SaveTeamSheetModal({
               key={idx}
               type="button"
               onClick={() => onSelectSlot(idx)}
-              className="flex cursor-pointer items-center justify-between rounded-menu border border-hairline bg-elevated px-3.5 py-2.5 text-left text-xs transition hover:border-accent"
+              className="flex cursor-pointer items-center justify-between rounded-menu border border-hairline bg-elevated px-3.5 py-2.5 text-left text-xs transition-colors duration-100 hover:border-accent"
             >
               <div>
                 <div className="font-bold text-ink">Slot {idx + 1}</div>

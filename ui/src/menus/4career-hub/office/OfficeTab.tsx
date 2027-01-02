@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../../i18n/useTranslation";
 import type { TeamOption } from "../../../menus/2team-picker/TeamPickerScreen";
 import type { PlayerRow } from "../home/HomeTab";
@@ -16,7 +16,18 @@ import type {
   BackgroundLeagueRoster,
   FixtureItem,
 } from "./fixtures/fixturesData";
+import {
+  getUserResultsVersion,
+  getSeasonStartYear,
+  withRecordedFixtureResults,
+} from "./fixtures/fixturesData";
 import type { EuropeanQualificationEntries } from "../../../competitionLogic/europe/europeanSlotsLogic";
+import { processCalendar } from "../../../backend/rustBackend";
+import { getCareerStorageRevision } from "../careerStorage";
+import {
+  getOfficeRequest,
+  getOfficeRequestObjectId,
+} from "./officeRequestCache";
 import { BackButton, HubGrid } from "../shared/HubCards";
 import { ObjectivesView } from "./objectives/ObjectivesView";
 import { calculateObjectivesOverview } from "./objectives/objectivesLogic";
@@ -32,6 +43,7 @@ import { MyCareerView } from "./my_career/MyCareerView";
 import { ManagerMarketView } from "./manager_market/ManagerMarketView";
 import { PlayerStatsView } from "./player_stats/PlayerStatsView";
 import { LeagueCoefficientsView } from "./league_coefficients/LeagueCoefficientsView";
+import type { DebugSkipProgress } from "../debug/skipProgress";
 
 type OfficeSection =
   | "hub"
@@ -78,7 +90,9 @@ interface OfficeTabProps {
   endOfSeasonDate?: string;
   onDateChange?: (date: string) => void;
   onDebugSkipToEndSeason: () => void;
+  onCancelDebugSkip: () => void;
   debugSkipInProgress: boolean;
+  debugSkipProgress: DebugSkipProgress | null;
   debugSkipError: string | null;
   cupDrawTarget?: {
     competitionId: CupCompetitionId;
@@ -108,6 +122,7 @@ interface OfficeTabProps {
   onOpenCupSchedule?: (selection: CupScheduleSelection) => void;
   onNavigateCareerTab?: (tab: "transfers") => void;
   onOpenSquadSection?: (section: "squad_hub" | "team_management") => void;
+  onOpenPlayerStats?: () => void | (() => void);
   onCloseCupDraw?: () => void;
   onCloseContinentalPlayoffDraw?: () => void;
   onCloseContinentalKnockoutDraw?: () => void;
@@ -144,7 +159,9 @@ export function OfficeTab({
   endOfSeasonDate,
   onDateChange,
   onDebugSkipToEndSeason,
+  onCancelDebugSkip,
   debugSkipInProgress,
+  debugSkipProgress,
   debugSkipError,
   cupDrawTarget,
   continentalPlayoffDrawTarget,
@@ -154,19 +171,70 @@ export function OfficeTab({
   onOpenCupSchedule,
   onNavigateCareerTab,
   onOpenSquadSection,
+  onOpenPlayerStats,
   onCloseCupDraw,
   onCloseContinentalPlayoffDraw,
   onCloseContinentalKnockoutDraw,
   onCloseEuropeanLeaguePhaseDraw,
 }: OfficeTabProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
-  const objectiveLeagueTeams = leagueTeams ?? [];
-  const objectivesOverview = calculateObjectivesOverview(
-    team,
-    getLeagueStandings(objectiveLeagueTeams, team?.league ?? ""),
+  const saveRevision = getCareerStorageRevision(saveId) ?? 0;
+  const seasonStartYear = getSeasonStartYear(
+    currentDate ?? careerStartDate
+  );
+  useEffect(() => {
+    if (debugSkipInProgress) return;
+    if (currentDate && seasonFixtures.length > 0) {
+      const fixtures = withRecordedFixtureResults(
+        seasonFixtures,
+        getUserResultsVersion()
+      );
+      void getOfficeRequest(
+        saveId,
+        saveRevision,
+        `process-calendar:${currentDate}:${getOfficeRequestObjectId(fixtures)}`,
+        () => processCalendar({ currentDate, fixtures })
+      ).catch((error: unknown) => {
+        console.error("Could not prefetch Office calendar data.", error);
+      });
+    }
+
+    const getSeasonMovements = window.matchdayApi?.getSeasonMovements;
+    if (getSeasonMovements) {
+      void getOfficeRequest(
+        saveId,
+        saveRevision,
+        `season-movements:${seasonStartYear - 1}`,
+        () => getSeasonMovements({ saveId, seasonYear: seasonStartYear - 1 })
+      ).catch((error: unknown) => {
+        console.error("Could not prefetch Office season movements.", error);
+      });
+    }
+  }, [
+    currentDate,
+    saveId,
+    saveRevision,
     seasonFixtures,
-    currentDate ?? `${seasonYear}-07-01`,
-    endOfSeasonDate ?? `${seasonYear + 1}-06-30`
+    seasonStartYear,
+    debugSkipInProgress,
+  ]);
+  const objectivesOverview = useMemo(
+    () =>
+      calculateObjectivesOverview(
+        team,
+        getLeagueStandings(leagueTeams ?? [], team?.league ?? ""),
+        seasonFixtures,
+        currentDate ?? `${seasonYear}-07-01`,
+        endOfSeasonDate ?? `${seasonYear + 1}-06-30`
+      ),
+    [
+      currentDate,
+      endOfSeasonDate,
+      leagueTeams,
+      seasonFixtures,
+      seasonYear,
+      team,
+    ]
   );
   const [section, setSection] = useState<OfficeSection>(
     cupDrawTarget
@@ -197,6 +265,10 @@ export function OfficeTab({
     europeanLeaguePhaseDrawTarget,
     cupScheduleTarget,
   ]);
+  useEffect(() => {
+    if (section !== "stats") return;
+    return onOpenPlayerStats?.();
+  }, [onOpenPlayerStats, section]);
 
   if (section !== "hub") {
     return (
@@ -375,6 +447,7 @@ export function OfficeTab({
           <FixturesTab
             key={cupScheduleTarget?.matchId ?? "calendar"}
             saveId={saveId}
+            seasonFixtures={seasonFixtures}
             players={players}
             worldPlayers={worldPlayers}
             allLeagueTeams={allLeagueTeams}
@@ -389,7 +462,9 @@ export function OfficeTab({
             endOfSeasonDate={endOfSeasonDate}
             onDateChange={onDateChange}
             onDebugSkipToEndSeason={onDebugSkipToEndSeason}
+            onCancelDebugSkip={onCancelDebugSkip}
             debugSkipInProgress={debugSkipInProgress}
+            debugSkipProgress={debugSkipProgress}
             debugSkipError={debugSkipError}
             cupScheduleTarget={cupScheduleTarget}
           />

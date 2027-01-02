@@ -12,6 +12,7 @@ import {
 } from "../../../../competitionLogic/england/cupDrawSeed";
 import type { FixtureItem } from "../fixtures/fixturesData";
 import { simulateSkippedMatch } from "../fixtures/skipMatchSim";
+import { formatScoreWithPenalties } from "../fixtures/cupPenaltyLogic";
 import {
   getCupRoundLegCount,
   getCupMatchFixtureDate,
@@ -25,6 +26,12 @@ import {
   type EuropeanCompetitionId,
 } from "../../../../competitionLogic/europe/europeanScheduleLogic";
 import type { EuropeanQualificationPath } from "../../../../competitionLogic/europe/europeanSlotsLogic";
+import {
+  clearCareerSaveItem,
+  getCareerSaveItem,
+  setCareerSaveItem,
+} from "../../careerStorage.ts";
+import { dispatchCareerEvent } from "../../careerEventBatch.ts";
 import type { AutoSkipDrawCompetitionId } from "./skipDrawPreferences";
 export { isEuropeanDrawAutoEnabled } from "./skipDrawPreferences";
 export type { AutoSkipDrawCompetitionId } from "./skipDrawPreferences";
@@ -213,16 +220,16 @@ export function clearCupDrawAutoSkipCompetitions(): void {
 }
 
 export function notifyCupDrawUpdated(): void {
-  window.dispatchEvent(new Event(CUP_DRAW_UPDATED_EVENT));
+  dispatchCareerEvent(new Event(CUP_DRAW_UPDATED_EVENT));
 }
 
 function loadCupDraws(seasonYear: number): Record<string, CupDrawMatch[]> {
   try {
-    const current = sessionStorage.getItem(CUP_DRAW_STORAGE_KEY);
+    const current = getCareerSaveItem(CUP_DRAW_STORAGE_KEY);
     if (current) {
       const draws = JSON.parse(current) as Record<string, CupDrawMatch[]>;
       if (
-        !sessionStorage.getItem(DOMESTIC_CUP_DRAW_MIGRATION_KEY)
+        !getCareerSaveItem(DOMESTIC_CUP_DRAW_MIGRATION_KEY)
       ) {
         for (const key of Object.keys(draws)) {
           if (/^\d+-domestic_cup-r/.test(key)) {
@@ -230,14 +237,14 @@ function loadCupDraws(seasonYear: number): Record<string, CupDrawMatch[]> {
             cupDrawCache.delete(key);
           }
         }
-        sessionStorage.setItem(
+        setCareerSaveItem(
           DOMESTIC_CUP_DRAW_MIGRATION_KEY,
           "cleared-invalid-odd-team-draws"
         );
-        sessionStorage.setItem(CUP_DRAW_STORAGE_KEY, JSON.stringify(draws));
+        setCareerSaveItem(CUP_DRAW_STORAGE_KEY, JSON.stringify(draws));
       }
       if (
-        !sessionStorage.getItem(DOMESTIC_CUP_AGGREGATE_MIGRATION_KEY)
+        !getCareerSaveItem(DOMESTIC_CUP_AGGREGATE_MIGRATION_KEY)
       ) {
         let changed = false;
         for (const [key, matches] of Object.entries(draws)) {
@@ -255,18 +262,18 @@ function loadCupDraws(seasonYear: number): Record<string, CupDrawMatch[]> {
             changed = true;
           }
         }
-        sessionStorage.setItem(
+        setCareerSaveItem(
           DOMESTIC_CUP_AGGREGATE_MIGRATION_KEY,
           "resolved-existing-aggregate-ties"
         );
         if (changed) {
-          sessionStorage.setItem(CUP_DRAW_STORAGE_KEY, JSON.stringify(draws));
+          setCareerSaveItem(CUP_DRAW_STORAGE_KEY, JSON.stringify(draws));
         }
       }
       return draws;
     }
 
-    const previous = sessionStorage.getItem(PREVIOUS_CUP_DRAW_STORAGE_KEY);
+    const previous = getCareerSaveItem(PREVIOUS_CUP_DRAW_STORAGE_KEY);
     if (!previous) return {};
 
     const oldDraws = JSON.parse(previous) as Record<string, CupDrawMatch[]>;
@@ -277,7 +284,7 @@ function loadCupDraws(seasonYear: number): Record<string, CupDrawMatch[]> {
         )
         .map(([key, matches]) => [`${seasonYear}-${key}`, matches])
     ) as Record<string, CupDrawMatch[]>;
-    sessionStorage.setItem(
+    setCareerSaveItem(
       CUP_DRAW_STORAGE_KEY,
       JSON.stringify(migratedDraws)
     );
@@ -767,7 +774,7 @@ export function saveCupDraw(
   cupDrawCache.set(storageKey, matches);
 
   try {
-    sessionStorage.setItem(CUP_DRAW_STORAGE_KEY, JSON.stringify(draws));
+    setCareerSaveItem(CUP_DRAW_STORAGE_KEY, JSON.stringify(draws));
   } catch (error) {
     console.error("Could not persist cup draw; keeping it for this session.", error);
   }
@@ -938,13 +945,17 @@ export function recordStoredCupDrawWinner(
   return { winner, score };
 }
 
-export function settleCupMatchesBeforeDate(
+function* settleCupMatchesBeforeDateSteps(
   currentDate: string,
   seasonYear = getSeasonStartYear(currentDate),
   domesticTeamCount = 18,
   domesticCupName = "Domestic Cup",
-  teamRoster: CupDrawTeamRosterEntry[] = []
-): void {
+  teamRoster: CupDrawTeamRosterEntry[] = [],
+  options: {
+    signal?: AbortSignal;
+    onMatchSimulated?: () => void;
+  } = {}
+): Generator<void> {
   const competitions: CupCompetitionId[] = [
     "efl_cup",
     "fa_cup",
@@ -968,10 +979,12 @@ export function settleCupMatchesBeforeDate(
         seasonYear
       );
       if (round.legs === 2) {
-        matches.forEach((match, matchIndex) => {
-          if (match.isBye) return;
+        for (let matchIndex = 0; matchIndex < matches.length; matchIndex += 1) {
+          const match = matches[matchIndex];
+          if (match.isBye || options.signal?.aborted) continue;
 
           for (const leg of [1, 2] as const) {
+            if (options.signal?.aborted) break;
             const latestMatch =
               getStoredCupDraw(
                 competitionId,
@@ -1043,15 +1056,21 @@ export function settleCupMatchesBeforeDate(
               `${result.homeScore}-${result.awayScore}`,
               result.penalties
             );
+            options.onMatchSimulated?.();
+            yield;
           }
-        });
+        }
         continue;
       }
 
       let changed = false;
-
-      const settledMatches = matches.map((match, matchIndex) => {
-        if (match.isBye) return match;
+      const settledMatches: CupDrawMatch[] = [];
+      for (let matchIndex = 0; matchIndex < matches.length; matchIndex += 1) {
+        const match = matches[matchIndex];
+        if (match.isBye || options.signal?.aborted) {
+          settledMatches.push(match);
+          continue;
+        }
         const date = getCupMatchFixtureDate(
           competitionId,
           round.round,
@@ -1059,7 +1078,10 @@ export function settleCupMatchesBeforeDate(
           1,
           seasonYear
         );
-        if (date >= currentDate || (match.winner && match.score)) return match;
+        if (date >= currentDate || (match.winner && match.score)) {
+          settledMatches.push(match);
+          continue;
+        }
 
         const fixture: FixtureItem = {
           id: match.id,
@@ -1119,18 +1141,76 @@ export function settleCupMatchesBeforeDate(
         }
 
         changed = true;
-        return {
+        options.onMatchSimulated?.();
+        settledMatches.push({
           ...match,
           winner,
-          score: `${homeScore}-${awayScore}`,
-        };
-      });
+          score: formatScoreWithPenalties(
+            `${homeScore}-${awayScore}`,
+            result.penalties
+          ),
+        });
+        yield;
+      }
 
       if (changed) {
         saveCupDraw(competitionId, round.round, seasonYear, settledMatches);
       }
     }
   }
+}
+
+export function settleCupMatchesBeforeDate(
+  currentDate: string,
+  seasonYear = getSeasonStartYear(currentDate),
+  domesticTeamCount = 18,
+  domesticCupName = "Domestic Cup",
+  teamRoster: CupDrawTeamRosterEntry[] = [],
+  options: {
+    signal?: AbortSignal;
+    onMatchSimulated?: () => void;
+  } = {}
+): void {
+  for (const _step of settleCupMatchesBeforeDateSteps(
+    currentDate,
+    seasonYear,
+    domesticTeamCount,
+    domesticCupName,
+    teamRoster,
+    options
+  )) {
+    // Keep existing callers synchronous.
+  }
+}
+
+async function settleCupMatchesBeforeDateInBatches(
+  currentDate: string,
+  seasonYear: number,
+  domesticTeamCount: number,
+  domesticCupName: string,
+  teamRoster: CupDrawTeamRosterEntry[],
+  options: {
+    signal: AbortSignal;
+    onMatchSimulated: () => void;
+    onProgress: (simulatedMatches: number) => void;
+  }
+): Promise<void> {
+  let processedMatches = 0;
+  for (const _step of settleCupMatchesBeforeDateSteps(
+    currentDate,
+    seasonYear,
+    domesticTeamCount,
+    domesticCupName,
+    teamRoster,
+    options
+  )) {
+    processedMatches += 1;
+    if (processedMatches % 24 !== 0) continue;
+    options.onProgress(processedMatches);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    if (options.signal.aborted) return;
+  }
+  options.onProgress(processedMatches);
 }
 
 export function simulateCupDrawsThroughDate(
@@ -1178,14 +1258,104 @@ export function simulateCupDrawsThroughDate(
   );
 }
 
+export async function simulateCupDrawsThroughDateInBatches(
+  events: readonly CupDrawCalendarEvent[],
+  targetDate: string,
+  domesticTeamRoster: CupDrawTeamRosterEntry[],
+  europeanTeamRoster: CupDrawTeamRosterEntry[],
+  options: {
+    signal: AbortSignal;
+    onProgress: (
+      completedEvents: number,
+      totalEvents: number,
+      simulatedMatches: number
+    ) => void;
+  }
+): Promise<number> {
+  const domesticCupName =
+    events.find((event) => event.competitionId === "domestic_cup")?.cupName ??
+    "Domestic Cup";
+  const fullRoster = [...domesticTeamRoster, ...europeanTeamRoster];
+  const scheduledEvents = [...events]
+    .filter((event) => event.date <= targetDate)
+    .sort((first, second) => first.date.localeCompare(second.date));
+  let simulatedMatches = 0;
+  let completedEvents = 0;
+  const countMatch = () => {
+    simulatedMatches += 1;
+  };
+  const publishMatchProgress = () =>
+    options.onProgress(
+      completedEvents,
+      scheduledEvents.length,
+      simulatedMatches
+    );
+
+  for (let index = 0; index < scheduledEvents.length; index += 1) {
+    if (options.signal.aborted) break;
+    const event = scheduledEvents[index];
+    completedEvents = index;
+    await settleCupMatchesBeforeDateInBatches(
+      event.date,
+      event.seasonYear,
+      domesticTeamRoster.length,
+      domesticCupName,
+      fullRoster,
+      {
+        signal: options.signal,
+        onMatchSimulated: countMatch,
+        onProgress: publishMatchProgress,
+      }
+    );
+    if (options.signal.aborted) break;
+
+    if (!isCupDrawCompleted(event)) {
+      const roster =
+        event.competitionId === "ucl_qualifying"
+          ? europeanTeamRoster
+          : domesticTeamRoster;
+      if (!performCupDraw(event, roster)?.length) {
+        throw new Error(
+          `Could not draw ${event.cupName} ${event.roundName} for ${event.seasonYear}.`
+        );
+      }
+    }
+
+    completedEvents = index + 1;
+    publishMatchProgress();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  }
+
+  if (!options.signal.aborted) {
+    const seasonYear =
+      scheduledEvents[0]?.seasonYear ?? getSeasonStartYear(targetDate);
+    await settleCupMatchesBeforeDateInBatches(
+      shiftCupScheduleDate(targetDate, 1),
+      seasonYear,
+      domesticTeamRoster.length,
+      domesticCupName,
+      fullRoster,
+      {
+        signal: options.signal,
+        onMatchSimulated: countMatch,
+        onProgress: publishMatchProgress,
+      }
+    );
+  }
+  publishMatchProgress();
+  return simulatedMatches;
+}
+
 export function clearStoredCupDraws(): void {
   cupDrawCache.clear();
   try {
-    sessionStorage.removeItem(CUP_DRAW_STORAGE_KEY);
-    sessionStorage.removeItem(PREVIOUS_CUP_DRAW_STORAGE_KEY);
-    sessionStorage.removeItem(LEGACY_CUP_DRAW_STORAGE_KEY);
-    sessionStorage.removeItem(OLDER_CUP_DRAW_STORAGE_KEY);
-    sessionStorage.removeItem(OLDEST_CUP_DRAW_STORAGE_KEY);
+    clearCareerSaveItem(CUP_DRAW_STORAGE_KEY);
+    clearCareerSaveItem(PREVIOUS_CUP_DRAW_STORAGE_KEY);
+    clearCareerSaveItem(LEGACY_CUP_DRAW_STORAGE_KEY);
+    clearCareerSaveItem(OLDER_CUP_DRAW_STORAGE_KEY);
+    clearCareerSaveItem(OLDEST_CUP_DRAW_STORAGE_KEY);
+    clearCareerSaveItem(DOMESTIC_CUP_DRAW_MIGRATION_KEY);
+    clearCareerSaveItem(DOMESTIC_CUP_AGGREGATE_MIGRATION_KEY);
   } catch (error) {
     console.error("Could not clear saved cup draws.", error);
   }

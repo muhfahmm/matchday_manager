@@ -34,7 +34,7 @@ export function ScoutingTab() {
       <button
         type="button"
         onClick={() => setSection("network")}
-        className="flex cursor-pointer flex-col justify-between rounded-menu border border-hairline bg-surface p-6 text-left transition hover:border-accent hover:bg-elevated/40"
+        className="flex cursor-pointer flex-col justify-between rounded-menu border border-hairline bg-surface p-6 text-left transition-colors duration-100 hover:border-accent hover:bg-elevated/40"
       >
         <div className="text-center">
           <h3 className="text-lg font-extrabold text-ink">
@@ -56,7 +56,7 @@ export function ScoutingTab() {
       <button
         type="button"
         onClick={() => setSection("shortlist")}
-        className="flex cursor-pointer flex-col justify-between rounded-menu border border-hairline bg-surface p-6 text-left transition hover:border-accent hover:bg-elevated/40"
+        className="flex cursor-pointer flex-col justify-between rounded-menu border border-hairline bg-surface p-6 text-left transition-colors duration-100 hover:border-accent hover:bg-elevated/40"
       >
         <div className="text-center">
           <h3 className="text-lg font-extrabold text-ink">
@@ -78,7 +78,7 @@ export function ScoutingTab() {
       <button
         type="button"
         onClick={() => setSection("assignments")}
-        className="flex cursor-pointer flex-col justify-between rounded-menu border border-hairline bg-surface p-6 text-left transition hover:border-accent hover:bg-elevated/40"
+        className="flex cursor-pointer flex-col justify-between rounded-menu border border-hairline bg-surface p-6 text-left transition-colors duration-100 hover:border-accent hover:bg-elevated/40"
       >
         <div className="text-center">
           <h3 className="text-lg font-extrabold text-ink">

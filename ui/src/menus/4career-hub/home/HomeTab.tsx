@@ -1,10 +1,7 @@
+import { useMemo } from "react";
 import { useTranslation } from "../../../i18n/useTranslation";
 import type { TeamOption } from "../../2team-picker/TeamPickerScreen";
-import {
-  generateLeagueFixtures,
-  normalizeFixtureClubName,
-  getSeasonStartYear,
-} from "../office/fixtures/fixturesData";
+import type { FixtureItem } from "../office/fixtures/fixturesData";
 import { getLeagueStandings, getTeamForm } from "../office/standings/shared/standingsData";
 import type { InjuryWorldState } from "../squad/logic/injuries_logic/types";
 
@@ -40,7 +37,7 @@ interface HomeTabProps {
   currentDate?: string;
   injuryWorldState?: InjuryWorldState | null;
   leagueTeams?: string[];
-  europeanTeams?: import("../office/cup_draw/cupDrawLogic").CupDrawTeamRosterEntry[];
+  nextFixture?: FixtureItem;
 }
 
 function formatBudget(amount: number): string {
@@ -56,33 +53,13 @@ export function HomeTab({
   currentDate = "2026-07-01",
   injuryWorldState,
   leagueTeams,
-  europeanTeams = [],
+  nextFixture: nextMatch,
 }: HomeTabProps) {
   const t = useTranslation("career-hub");
-  const userEuropeanEntry = europeanTeams.find(
-    (club) =>
-      normalizeFixtureClubName(club.club_name) ===
-      normalizeFixtureClubName(team.club_name)
+  const leagueStandings = useMemo(
+    () => getLeagueStandings(leagueTeams ?? [], team.league),
+    [leagueTeams, team.league]
   );
-
-  const nextMatch = (() => {
-    const all = generateLeagueFixtures(
-      team?.club_name ?? "Man City",
-      team?.league ?? "Premier League",
-      team?.cup_competitions ?? "FA Cup | Carabao Cup | Champions League",
-      team?.stadium_name,
-      leagueTeams,
-      getSeasonStartYear(currentDate),
-      {
-        ucl: userEuropeanEntry?.ucl,
-        uel: userEuropeanEntry?.uel,
-        uecl: userEuropeanEntry?.uecl,
-      },
-      europeanTeams
-    );
-    return all.find((f) => f.date >= currentDate) ?? all[all.length - 1];
-  })();
-  const leagueStandings = getLeagueStandings(leagueTeams ?? [], team.league);
   const normClub = (n: string) =>
     n
       .toLowerCase()

@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  CAREER_STORAGE_READY_EVENT,
+  careerStorage,
+  initializeCareerStorage,
+} from "../../../careerStorage.ts";
+import {
   loadTrainingIntensities,
   saveTrainingIntensities,
   type TrainingIntensity,
@@ -19,7 +24,7 @@ export function useTrainingIntensity(saveId: string) {
     let active = true;
     const reload = () => {
       try {
-        const loaded = loadTrainingIntensities(window.localStorage, saveId);
+        const loaded = loadTrainingIntensities(careerStorage, saveId);
         if (!active) return;
         intensitiesRef.current = loaded;
         setIntensities(loaded);
@@ -38,12 +43,25 @@ export function useTrainingIntensity(saveId: string) {
     intensitiesRef.current = {};
     setIntensities({});
     setError(null);
-    reload();
+    void initializeCareerStorage(saveId)
+      .then(() => {
+        if (active) reload();
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "Could not initialize career storage."
+        );
+      });
     window.addEventListener(TRAINING_INTENSITIES_UPDATED_EVENT, reload);
+    window.addEventListener(CAREER_STORAGE_READY_EVENT, reload);
     window.addEventListener("storage", reload);
     return () => {
       active = false;
       window.removeEventListener(TRAINING_INTENSITIES_UPDATED_EVENT, reload);
+      window.removeEventListener(CAREER_STORAGE_READY_EVENT, reload);
       window.removeEventListener("storage", reload);
     };
   }, [saveId]);
@@ -55,7 +73,7 @@ export function useTrainingIntensity(saveId: string) {
           throw new Error("A player ID is required for training intensity.");
         }
         const next = { ...intensitiesRef.current, [playerId]: intensity };
-        saveTrainingIntensities(window.localStorage, saveId, next);
+        saveTrainingIntensities(careerStorage, saveId, next);
         intensitiesRef.current = next;
         setIntensities(next);
         setError(null);

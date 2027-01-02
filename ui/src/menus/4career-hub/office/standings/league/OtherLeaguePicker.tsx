@@ -100,7 +100,7 @@ export function OtherLeaguePicker({
         onClick={() => setIsOpen(true)}
         disabled={loading || Boolean(error)}
         title={error ?? undefined}
-        className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink-muted transition hover:text-ink"
+        className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink-muted transition-colors duration-100 hover:text-ink"
       >
         {loading
           ? isId

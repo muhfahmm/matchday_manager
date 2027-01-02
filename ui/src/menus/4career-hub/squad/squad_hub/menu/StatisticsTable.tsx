@@ -2,6 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../../../../i18n/useTranslation";
 import type { PlayerRow } from "../../../home/HomeTab";
 import {
+  CAREER_STORAGE_READY_EVENT,
+  CAREER_STORAGE_UPDATED_EVENT,
+  careerStorage,
+} from "../../../careerStorage.ts";
+import {
   aggregatePlayerStats,
   formatAppearanceBreakdown,
   parsePlayerMatchRecords,
@@ -155,7 +160,7 @@ export function StatisticsTable({
       try {
         setRecords(
           parsePlayerMatchRecords(
-            window.localStorage.getItem(`matchday_player_stats_v1:${saveId}`)
+            careerStorage.getItem(`matchday_player_stats_v1:${saveId}`)
           )
         );
         setLoadError(null);
@@ -169,9 +174,13 @@ export function StatisticsTable({
 
     loadRecords();
     window.addEventListener(PLAYER_STATS_UPDATED_EVENT, loadRecords);
+    window.addEventListener(CAREER_STORAGE_READY_EVENT, loadRecords);
+    window.addEventListener(CAREER_STORAGE_UPDATED_EVENT, loadRecords);
     window.addEventListener("storage", loadRecords);
     return () => {
       window.removeEventListener(PLAYER_STATS_UPDATED_EVENT, loadRecords);
+      window.removeEventListener(CAREER_STORAGE_READY_EVENT, loadRecords);
+      window.removeEventListener(CAREER_STORAGE_UPDATED_EVENT, loadRecords);
       window.removeEventListener("storage", loadRecords);
     };
   }, [saveId]);

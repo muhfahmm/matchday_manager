@@ -22,7 +22,7 @@ export function HubGrid<K extends string>({
           key={card.id}
           type="button"
           onClick={() => onOpen(card.id)}
-          className={`group flex min-h-56 cursor-pointer flex-col rounded-menu border border-hairline bg-surface p-5 text-left shadow-lg shadow-black/20 transition hover:border-accent/70 hover:bg-elevated/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-bright motion-safe:hover:-translate-y-0.5 ${
+          className={`group flex min-h-56 cursor-pointer flex-col rounded-menu border border-hairline bg-surface p-5 text-left transition-colors duration-100 hover:border-accent/70 hover:bg-elevated/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-bright ${
             card.wide ? "xl:col-span-2" : ""
           }`}
         >
@@ -42,7 +42,7 @@ export function HubGrid<K extends string>({
               {card.desc}
             </span>
           </span>
-          <span className="block rounded-menu bg-accent/15 py-2.5 text-center text-xs font-bold text-accent-bright transition group-hover:bg-accent group-hover:text-canvas">
+          <span className="block rounded-menu bg-accent/15 py-2.5 text-center text-xs font-bold text-accent-bright transition-colors duration-100 group-hover:bg-accent group-hover:text-canvas">
             {card.action}
           </span>
         </button>
@@ -62,7 +62,7 @@ export function BackButton({
     <button
       type="button"
       onClick={onClick}
-      className="shrink-0 cursor-pointer self-start rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-accent focus-visible:outline-2 focus-visible:outline-accent-bright"
+      className="shrink-0 cursor-pointer self-start rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink transition-colors duration-100 hover:border-accent focus-visible:outline-2 focus-visible:outline-accent-bright"
     >
       ← {label}
     </button>

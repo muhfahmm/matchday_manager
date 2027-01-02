@@ -1,6 +1,12 @@
 import type {
   CupDrawTeamRosterEntry,
 } from "../../menus/4career-hub/office/cup_draw/cupDrawLogic";
+import {
+  clearCareerSaveItem,
+  getCareerSaveItem,
+  setCareerSaveItem,
+} from "../../menus/4career-hub/careerStorage.ts";
+import { dispatchCareerEvent } from "../../menus/4career-hub/careerEventBatch.ts";
 
 export type EuropeanLeaguePhaseCompetition = "ucl" | "uel" | "uecl";
 
@@ -95,6 +101,13 @@ function getParticipants(
     );
 }
 
+export function getEuropeanLeaguePhaseParticipantCount(
+  competition: EuropeanLeaguePhaseCompetition,
+  teamRoster: CupDrawTeamRosterEntry[]
+): number {
+  return getParticipants(competition, teamRoster).length;
+}
+
 export function getEuropeanLeaguePhasePots(
   competition: EuropeanLeaguePhaseCompetition,
   teamRoster: CupDrawTeamRosterEntry[]
@@ -149,9 +162,7 @@ export function getStoredEuropeanLeaguePhaseSchedule(
     return undefined;
   }
   try {
-    const stored = sessionStorage.getItem(
-      EUROPEAN_LEAGUE_PHASE_DRAW_STORAGE_KEY
-    );
+    const stored = getCareerSaveItem(EUROPEAN_LEAGUE_PHASE_DRAW_STORAGE_KEY);
     if (!stored) return undefined;
     const draws = JSON.parse(stored) as Record<
       string,
@@ -191,7 +202,7 @@ export function saveEuropeanLeaguePhaseSchedule(
   if (typeof sessionStorage === "undefined") {
     throw new Error("Session storage is unavailable for the European draw.");
   }
-  const stored = sessionStorage.getItem(EUROPEAN_LEAGUE_PHASE_DRAW_STORAGE_KEY);
+  const stored = getCareerSaveItem(EUROPEAN_LEAGUE_PHASE_DRAW_STORAGE_KEY);
   const draws = stored
     ? (JSON.parse(stored) as Record<
         string,
@@ -202,7 +213,7 @@ export function saveEuropeanLeaguePhaseSchedule(
     rosterKey: getScheduleCacheKey(competition, seasonYear, participants),
     schedule,
   };
-  sessionStorage.setItem(
+  setCareerSaveItem(
     EUROPEAN_LEAGUE_PHASE_DRAW_STORAGE_KEY,
     JSON.stringify(draws)
   );
@@ -210,17 +221,17 @@ export function saveEuropeanLeaguePhaseSchedule(
     getScheduleCacheKey(competition, seasonYear, participants),
     schedule
   );
-  window.dispatchEvent(new Event(EUROPEAN_LEAGUE_PHASE_DRAW_UPDATED_EVENT));
+  dispatchCareerEvent(new Event(EUROPEAN_LEAGUE_PHASE_DRAW_UPDATED_EVENT));
 }
 
 export function clearEuropeanLeaguePhaseDraws(): void {
   leaguePhaseScheduleCache.clear();
   try {
-    sessionStorage.removeItem(EUROPEAN_LEAGUE_PHASE_DRAW_STORAGE_KEY);
+    clearCareerSaveItem(EUROPEAN_LEAGUE_PHASE_DRAW_STORAGE_KEY);
   } catch (error) {
     console.error("Could not clear European League Phase draws.", error);
   }
-  window.dispatchEvent(new Event(EUROPEAN_LEAGUE_PHASE_DRAW_UPDATED_EVENT));
+  dispatchCareerEvent(new Event(EUROPEAN_LEAGUE_PHASE_DRAW_UPDATED_EVENT));
 }
 
 function getScheduleCacheKey(
@@ -335,6 +346,7 @@ export function getEuropeanLeaguePhaseOpponents(
     (team) =>
       normalizeClubName(team.club_name) === normalizeClubName(clubName)
   );
+  if (participants.length === 0) return [];
   if (participants.length !== 36) {
     throw new Error(
       `${competition.toUpperCase()} requires exactly 36 league-phase participants; found ${participants.length}.`

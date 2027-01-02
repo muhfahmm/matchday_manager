@@ -4,8 +4,15 @@ import {
   type EuropeanKnockoutDrawRound,
 } from "../../../../../competitionLogic/europe/europeanScheduleLogic";
 import type { StandingRow } from "../shared/standingsData";
+import {
+  careerStorage,
+  getCareerSaveStorageKey,
+} from "../../../careerStorage.ts";
+import { dispatchCareerEvent } from "../../../careerEventBatch.ts";
 
 const KNOCKOUT_DRAWS_STORAGE_KEY = "matchday_continental_knockout_draws";
+const SCOPED_KNOCKOUT_DRAWS_STORAGE_KEY =
+  "matchday_continental_knockout_draws_v1";
 export const CONTINENTAL_KNOCKOUT_DRAW_UPDATED_EVENT =
   "matchday-continental-knockout-draw-updated";
 
@@ -47,11 +54,25 @@ export function getEuropeanFinalFixtureId(
 
 function getStoredDraws(): Record<string, ContinentalKnockoutDraw> {
   try {
-    const persistentDraws = localStorage.getItem(KNOCKOUT_DRAWS_STORAGE_KEY);
+    const scopedKey = getCareerSaveStorageKey(
+      SCOPED_KNOCKOUT_DRAWS_STORAGE_KEY
+    );
+    const scopedDraws = scopedKey
+      ? careerStorage.getItem(scopedKey)
+      : null;
+    const legacyPersistentDraws = careerStorage.getItem(
+      KNOCKOUT_DRAWS_STORAGE_KEY
+    );
     const stored =
-      persistentDraws ?? sessionStorage.getItem(KNOCKOUT_DRAWS_STORAGE_KEY);
-    if (!persistentDraws && stored) {
-      localStorage.setItem(KNOCKOUT_DRAWS_STORAGE_KEY, stored);
+      scopedDraws ??
+      legacyPersistentDraws ??
+      sessionStorage.getItem(KNOCKOUT_DRAWS_STORAGE_KEY);
+    if (!scopedDraws && stored && scopedKey) {
+      careerStorage.setItem(scopedKey, stored);
+      if (legacyPersistentDraws) {
+        careerStorage.setItem(KNOCKOUT_DRAWS_STORAGE_KEY, "{}");
+      }
+      sessionStorage.removeItem(KNOCKOUT_DRAWS_STORAGE_KEY);
     }
     return stored
       ? (JSON.parse(stored) as Record<string, ContinentalKnockoutDraw>)
@@ -162,12 +183,16 @@ export function performContinentalRoundOf16Draw(
   const draws = getStoredDraws();
   draws[drawStorageId(competition, seasonYear, "round_of_16")] = draw;
   try {
-    localStorage.setItem(KNOCKOUT_DRAWS_STORAGE_KEY, JSON.stringify(draws));
+    careerStorage.setItem(
+      getCareerSaveStorageKey(SCOPED_KNOCKOUT_DRAWS_STORAGE_KEY) ??
+        KNOCKOUT_DRAWS_STORAGE_KEY,
+      JSON.stringify(draws)
+    );
   } catch (error) {
     console.error("Could not save continental Round of 16 draw.", error);
     throw new Error("Could not save continental Round of 16 draw.");
   }
-  window.dispatchEvent(new Event(CONTINENTAL_KNOCKOUT_DRAW_UPDATED_EVENT));
+  dispatchCareerEvent(new Event(CONTINENTAL_KNOCKOUT_DRAW_UPDATED_EVENT));
   return draw;
 }
 
@@ -222,18 +247,69 @@ export function performContinentalKnockoutDraw(
   const draws = getStoredDraws();
   draws[drawStorageId(competition, seasonYear, round)] = draw;
   try {
-    localStorage.setItem(KNOCKOUT_DRAWS_STORAGE_KEY, JSON.stringify(draws));
+    careerStorage.setItem(
+      getCareerSaveStorageKey(SCOPED_KNOCKOUT_DRAWS_STORAGE_KEY) ??
+        KNOCKOUT_DRAWS_STORAGE_KEY,
+      JSON.stringify(draws)
+    );
   } catch (error) {
     console.error(`Could not save continental ${round} draw.`, error);
     throw new Error(`Could not save continental ${round} draw.`);
   }
-  window.dispatchEvent(new Event(CONTINENTAL_KNOCKOUT_DRAW_UPDATED_EVENT));
+  dispatchCareerEvent(new Event(CONTINENTAL_KNOCKOUT_DRAW_UPDATED_EVENT));
   return draw;
+}
+
+export function clearContinentalKnockoutDrawsFromRound(
+  competition: EuropeanCompetitionId,
+  seasonYear: number,
+  fromRound: EuropeanKnockoutDrawRound
+): boolean {
+  const rounds: EuropeanKnockoutDrawRound[] = [
+    "round_of_16",
+    "quarter_final",
+    "semi_final",
+  ];
+  const firstRoundIndex = rounds.indexOf(fromRound);
+  if (firstRoundIndex < 0) return false;
+
+  const draws = getStoredDraws();
+  let changed = false;
+  for (const round of rounds.slice(firstRoundIndex)) {
+    const key = drawStorageId(competition, seasonYear, round);
+    if (draws[key]) {
+      delete draws[key];
+      changed = true;
+    }
+  }
+  if (!changed) return false;
+
+  try {
+    careerStorage.setItem(
+      getCareerSaveStorageKey(SCOPED_KNOCKOUT_DRAWS_STORAGE_KEY) ??
+        KNOCKOUT_DRAWS_STORAGE_KEY,
+      JSON.stringify(draws)
+    );
+  } catch (error) {
+    console.error(
+      `Could not clear continental knockout draws from ${fromRound}.`,
+      error
+    );
+    throw new Error(
+      `Could not clear continental knockout draws from ${fromRound}.`
+    );
+  }
+  dispatchCareerEvent(new Event(CONTINENTAL_KNOCKOUT_DRAW_UPDATED_EVENT));
+  return true;
 }
 
 export function resetContinentalKnockoutDraws(): void {
   try {
-    localStorage.removeItem(KNOCKOUT_DRAWS_STORAGE_KEY);
+    const scopedKey = getCareerSaveStorageKey(
+      SCOPED_KNOCKOUT_DRAWS_STORAGE_KEY
+    );
+    careerStorage.setItem(scopedKey ?? KNOCKOUT_DRAWS_STORAGE_KEY, "{}");
+    if (scopedKey) careerStorage.setItem(KNOCKOUT_DRAWS_STORAGE_KEY, "{}");
     sessionStorage.removeItem(KNOCKOUT_DRAWS_STORAGE_KEY);
   } catch (error) {
     console.error("Could not reset continental knockout draws.", error);

@@ -12,6 +12,7 @@ import {
   decodePlayerMatchRecords,
   serializePlayerMatchRecords,
 } from "./playerStatsCodec.ts";
+import { careerStorage } from "../../careerStorage.ts";
 import type { InjuryWorldState } from "../../squad/logic/injuries_logic/types.ts";
 import type { StaminaWorldState } from "../../squad/logic/stamina_logic/types";
 
@@ -793,11 +794,11 @@ export function persistPlayerMatchRecord(
   }
   const key = `matchday_player_stats_v1:${saveId}`;
   const latestRecords = parsePlayerMatchRecords(
-    window.localStorage.getItem(key)
+    careerStorage.getItem(key)
   );
   const mergedRecords = mergePlayerMatchRecords(latestRecords, [record]);
   if (JSON.stringify(mergedRecords) === JSON.stringify(latestRecords)) return;
-  window.localStorage.setItem(
+  careerStorage.setItem(
     key,
     serializePlayerMatchRecords(mergedRecords)
   );

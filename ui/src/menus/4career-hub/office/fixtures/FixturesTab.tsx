@@ -2,10 +2,12 @@
 import { useState, useMemo, useEffect } from "react";
 import { useTranslation } from "../../../../i18n/useTranslation";
 import {
-  generateLeagueFixtures,
   getSeasonEndDate,
   getSeasonStartYear,
+  getUserResultsVersion,
+  fixtureRequiresPenaltyShootout,
   normalizeFixtureClubName,
+  withRecordedFixtureResults,
   recordFixtureResult,
   getContinentalKnockoutRoundWinners,
   getContinentalPlayoffRoundWinners,
@@ -49,6 +51,11 @@ import {
 } from "../standings/continental/continentalKnockoutDrawLogic";
 import { getContinentalStandings } from "../standings/shared/standingsData";
 import { processCalendar } from "../../../../backend/rustBackend";
+import { getCareerStorageRevision } from "../../careerStorage";
+import {
+  getOfficeRequest,
+  getOfficeRequestObjectId,
+} from "../officeRequestCache";
 import type { EuropeanQualificationEntries } from "../../../../competitionLogic/europe/europeanSlotsLogic";
 import {
   EUROPEAN_LEAGUE_PHASE_DRAW_UPDATED_EVENT,
@@ -61,6 +68,7 @@ import { SkipCupDrawingModal } from "../cup_draw/SkipCupDrawingModal";
 import { usePlayerInjuries } from "../../squad/logic/injuries_logic/usePlayerInjuries";
 import { usePlayerStamina } from "../../squad/logic/stamina_logic";
 import { SkipToEndSeasonButton } from "../../debug/SkipToEndSeasonButton";
+import type { DebugSkipProgress } from "../../debug/skipProgress";
 import {
   CUP_DRAW_AUTO_SKIP_UPDATED_EVENT,
   CUP_DRAW_UPDATED_EVENT,
@@ -82,6 +90,7 @@ type FixturesSubTab = "all" | "league" | "cup" | "results" | "congestion";
 
 interface FixturesTabProps {
   saveId: string;
+  seasonFixtures: FixtureItem[];
   players: PlayerRow[];
   worldPlayers: (PlayerRow & { club_id?: string })[];
   allLeagueTeams: TeamOption[];
@@ -107,7 +116,9 @@ interface FixturesTabProps {
   endOfSeasonDate?: string;
   onDateChange?: (date: string) => void;
   onDebugSkipToEndSeason: () => void;
+  onCancelDebugSkip: () => void;
   debugSkipInProgress: boolean;
+  debugSkipProgress: DebugSkipProgress | null;
   debugSkipError: string | null;
   cupScheduleTarget?: CupScheduleSelection | null;
 }
@@ -170,6 +181,7 @@ function conductEuropeanKnockoutDraw(
 
 export function FixturesTab({
   saveId,
+  seasonFixtures,
   players,
   worldPlayers,
   allLeagueTeams,
@@ -184,7 +196,9 @@ export function FixturesTab({
   endOfSeasonDate: controlledEndOfSeasonDate,
   onDateChange,
   onDebugSkipToEndSeason,
+  onCancelDebugSkip,
   debugSkipInProgress,
+  debugSkipProgress,
   debugSkipError,
   cupScheduleTarget,
 }: FixturesTabProps) {
@@ -206,8 +220,10 @@ export function FixturesTab({
   const [autoSkipVersion, setAutoSkipVersion] = useState(0);
   const [skippingTo, setSkippingTo] = useState<string | null>(null);
   const [calendarFocusDate, setCalendarFocusDate] = useState<string | undefined>();
+  const [calendarRetryVersion, setCalendarRetryVersion] = useState(0);
   const [processedCalendar, setProcessedCalendar] = useState<{
     scope: string;
+    sourceFixtures: FixtureItem[];
     fixtures: FixtureItem[];
   } | null>(null);
   const [calendarError, setCalendarError] = useState<string | null>(null);
@@ -265,56 +281,29 @@ export function FixturesTab({
     y: number;
     fixture: FixtureItem;
   } | null>(null);
+  useEffect(() => {
+    if (!debugSkipInProgress) return;
+    setContextMenu(null);
+    setShowMatchweeks(false);
+    setShowSkipDrawing(false);
+    setSkipTargetDate(null);
+  }, [debugSkipInProgress]);
   const userClubName = team?.club_name ?? team?.name ?? "Man City";
   const userEuropeanEntry = europeanTeamRoster.find(
     (club) =>
       normalizeFixtureClubName(club.club_name) ===
       normalizeFixtureClubName(userClubName)
   );
-  const calendarScope = JSON.stringify([
-    userClubName,
-    team?.league,
-    team?.cup_competitions,
-    team?.stadium_name,
-    getSeasonStartYear(currentDate),
-    leagueTeams,
-    europeanTeamRoster,
-    europeanQualificationEntries,
-  ]);
-
   const generatedFixtures = useMemo(
     () =>
-      generateLeagueFixtures(
-        userClubName,
-        team?.league ?? "Premier League",
-        team?.cup_competitions ?? "FA Cup, Carabao Cup, Champions League",
-        team?.stadium_name,
-        leagueTeams,
-        getSeasonStartYear(currentDate),
-        {
-          ucl: userEuropeanEntry?.ucl,
-          uel: userEuropeanEntry?.uel,
-          uecl: userEuropeanEntry?.uecl,
-        },
-        europeanTeamRoster,
-        europeanQualificationEntries
+      withRecordedFixtureResults(
+        seasonFixtures,
+        getUserResultsVersion()
       ),
-    [
-      userClubName,
-      team?.league,
-      team?.cup_competitions,
-      team?.stadium_name,
-      userEuropeanEntry?.ucl,
-      userEuropeanEntry?.uel,
-      userEuropeanEntry?.uecl,
-      europeanTeamRoster,
-      europeanQualificationEntries,
-      leagueTeams,
-      currentDate,
-      resultsVersion,
-      drawVersion,
-    ]
+    [resultsVersion, seasonFixtures]
   );
+  const saveRevision = getCareerStorageRevision(saveId) ?? 0;
+  const calendarScope = `${currentDate}:${getOfficeRequestObjectId(generatedFixtures)}`;
   const europeanLeaguePhaseDrawEvent = useMemo(
     () => isSecondSeason
       ? getEuropeanLeaguePhaseDrawEvent(
@@ -392,16 +381,24 @@ export function FixturesTab({
     userClubName,
   ]);
   useEffect(() => {
+    if (debugSkipInProgress) return;
     let active = true;
     setCalendarError(null);
-    void processCalendar({
-      currentDate,
-      fixtures: generatedFixtures,
-    })
+    void getOfficeRequest(
+      saveId,
+      saveRevision,
+      `process-calendar:${calendarScope}`,
+      () =>
+        processCalendar({
+          currentDate,
+          fixtures: generatedFixtures,
+        })
+    )
       .then((processed) => {
         if (active) {
           setProcessedCalendar({
             scope: calendarScope,
+            sourceFixtures: generatedFixtures,
             fixtures: processed,
           });
         }
@@ -416,11 +413,23 @@ export function FixturesTab({
     return () => {
       active = false;
     };
-  }, [calendarScope, currentDate, generatedFixtures]);
-  const hasProcessedCalendar = processedCalendar?.scope === calendarScope;
+  }, [
+    calendarScope,
+    currentDate,
+    generatedFixtures,
+    saveId,
+    saveRevision,
+    debugSkipInProgress,
+    calendarRetryVersion,
+  ]);
+  const hasProcessedCalendar =
+    processedCalendar?.scope === calendarScope &&
+    processedCalendar.sourceFixtures === generatedFixtures;
   const fixtures = hasProcessedCalendar ? processedCalendar.fixtures : [];
   useEffect(() => {
+    if (debugSkipInProgress) return;
     let active = true;
+    const controller = new AbortController();
     void syncEuropeanMatchesThroughDate(
       currentDate,
       userClubName,
@@ -428,7 +437,8 @@ export function FixturesTab({
       generatedFixtures,
       false,
       false,
-      healthContext
+      healthContext,
+      controller.signal
     )
       .then((updated) => {
         if (active && healthContext) {
@@ -440,12 +450,24 @@ export function FixturesTab({
         }
       })
       .catch((error: unknown) => {
-        console.error("Could not synchronize European league-phase results.", error);
+        if (!controller.signal.aborted) {
+          console.error(
+            "Could not synchronize European league-phase results.",
+            error
+          );
+        }
       });
     return () => {
       active = false;
+      controller.abort();
     };
-  }, [currentDate, europeanTeamRoster, generatedFixtures, userClubName]);
+  }, [
+    currentDate,
+    debugSkipInProgress,
+    europeanTeamRoster,
+    generatedFixtures,
+    userClubName,
+  ]);
   const focusedCupFixture = useMemo<FixtureItem | null>(() => {
     if (!cupScheduleTarget) return null;
     const matchFixtures = fixtures.filter(
@@ -565,8 +587,14 @@ export function FixturesTab({
   );
 
   const nextMatch = useMemo(
-    () => fixtures.find((f) => f.status === "next") ?? fixtures[0],
-    [fixtures]
+    () =>
+      fixtures.find(
+        (fixture) =>
+          fixture.status !== "played" &&
+          fixture.status !== "postponed" &&
+          fixture.date >= currentDate
+      ) ?? null,
+    [currentDate, fixtures]
   );
 
   const playedCount = fixtures.filter((f) => f.status === "played").length;
@@ -809,11 +837,7 @@ export function FixturesTab({
       );
       for (const f of todaysUnplayed) {
         const simulation = simulateSkippedMatch(f, {
-          requiresWinner:
-            f.comp !== "league" &&
-            !(f.comp === "continental" && !f.cupId) &&
-            !(f.cupId === "domestic_cup") &&
-            !(f.cupId === "efl_cup" && f.cupRoundNumber === 6),
+          requiresWinner: fixtureRequiresPenaltyShootout(f),
           myTeamId: team?.id ?? userClub,
           oppTeamId: f.opponent,
           myPlayers: players,
@@ -857,6 +881,7 @@ export function FixturesTab({
             awayClub: f.isHome ? f.opponent : userClub,
             cupId: f.cupId,
             cupSeasonYear: f.cupSeasonYear,
+            cupLeg: f.cupLeg,
             continentalCompetition:
               f.comp === "continental" &&
               !f.cupId &&
@@ -1014,14 +1039,49 @@ export function FixturesTab({
     { key: "congestion", label: (t as unknown as Record<string, string>).fixtureCongestion ?? "Fixture Congestion" },
   ];
 
+  if (debugSkipInProgress && !hasProcessedCalendar) {
+    return (
+      <div
+        role="status"
+        className="rounded-menu border border-hairline bg-surface p-4 text-sm text-ink-muted"
+      >
+        <div className="mb-3">
+          {(t as unknown as Record<string, string>).seasonSimulationInProgress ??
+            "Season simulation in progress…"}
+        </div>
+        <SkipToEndSeasonButton
+          disabled
+          onSkip={onDebugSkipToEndSeason}
+          onCancel={
+            debugSkipProgress?.phase === "Finalizing"
+              ? undefined
+              : onCancelDebugSkip
+          }
+          error={debugSkipError}
+          busy
+          progress={debugSkipProgress}
+        />
+      </div>
+    );
+  }
+
   if (calendarError) {
     return (
       <div
         role="alert"
-        className="rounded-menu border border-danger/40 bg-surface p-4 text-sm text-danger"
+        className="flex items-center justify-between gap-3 rounded-menu border border-danger/40 bg-surface p-4 text-sm text-danger"
       >
-        {(t as unknown as Record<string, string>).calendarBackendError ??
-          "Calendar processing failed"}: {calendarError}
+        <span>
+          {(t as unknown as Record<string, string>).calendarBackendError ??
+            "Calendar processing failed"}: {calendarError}
+        </span>
+        <button
+          type="button"
+          onClick={() => setCalendarRetryVersion((version) => version + 1)}
+          className="shrink-0 rounded-menu border border-danger/40 px-3 py-1.5 font-semibold hover:bg-danger/10"
+        >
+          {(t as unknown as Record<string, string>).retry ?? "Retry"}
+        </button>
       </div>
     );
   }
@@ -1058,41 +1118,55 @@ export function FixturesTab({
     >
       {/* Next Match Hero Strip */}
       <div className="laptop-compact-hero flex flex-wrap items-center justify-between gap-4 rounded-menu border border-accent/30 bg-surface p-4">
-        <div className="laptop-compact-inline-gap flex items-center gap-4">
-          <div className="laptop-compact-chip rounded-menu bg-accent/15 px-3 py-2 text-center">
-            <div className="text-[10px] font-bold uppercase text-accent-bright">
-              {(t as unknown as Record<string, string>).nextMatch ?? "Next Match"}
+        {nextMatch ? (
+          <div className="laptop-compact-inline-gap flex items-center gap-4">
+            <div className="laptop-compact-chip rounded-menu bg-accent/15 px-3 py-2 text-center">
+              <div className="text-[10px] font-bold uppercase text-accent-bright">
+                {(t as unknown as Record<string, string>).nextMatch ?? "Next Match"}
+              </div>
+              <div className="laptop-compact-value tabular text-lg font-extrabold text-ink">
+                {nextMatch.daysFromNow}d
+              </div>
             </div>
-            <div className="laptop-compact-value tabular text-lg font-extrabold text-ink">
-              {nextMatch.daysFromNow}d
+            <div>
+              <div className="text-[11px] font-semibold text-accent-bright">
+                {nextMatch.compName} · {nextMatch.date} · {nextMatch.weather.replace(
+                  /^Clear(?=\s|$)/,
+                  (t as unknown as Record<string, string>).weatherClear ?? "Clear"
+                )}
+              </div>
+              <div className="laptop-compact-title mt-0.5 text-base font-extrabold text-ink">
+                {nextMatch.venue === "H"
+                  ? (t as unknown as Record<string, string>).fixtureHome ?? "Home"
+                  : (t as unknown as Record<string, string>).fixtureAway ?? "Away"} vs {nextMatch.opponent}
+              </div>
             </div>
           </div>
-          <div>
-            <div className="text-[11px] font-semibold text-accent-bright">
-              {nextMatch.compName} · {nextMatch.date} · {nextMatch.weather.replace(
-                /^Clear(?=\s|$)/,
-                (t as unknown as Record<string, string>).weatherClear ?? "Clear"
-              )}
-            </div>
-            <div className="laptop-compact-title mt-0.5 text-base font-extrabold text-ink">
-              {nextMatch.venue === "H"
-                ? (t as unknown as Record<string, string>).fixtureHome ?? "Home"
-                : (t as unknown as Record<string, string>).fixtureAway ?? "Away"} vs {nextMatch.opponent}
-            </div>
+        ) : (
+          <div className="laptop-compact-title text-base font-extrabold text-ink">
+            {(t as unknown as Record<string, string>).noUpcomingMatches ??
+              "No upcoming matches"}
           </div>
-        </div>
+        )}
         <div className="flex items-center gap-2">
           <SkipToEndSeasonButton
             disabled={
               debugSkipInProgress || currentDate > endOfSeasonDate
             }
             onSkip={onDebugSkipToEndSeason}
+            onCancel={
+              debugSkipProgress?.phase === "Finalizing"
+                ? undefined
+                : onCancelDebugSkip
+            }
             error={debugSkipError}
             busy={debugSkipInProgress}
+            progress={debugSkipProgress}
           />
           <button
             type="button"
             onClick={() => setShowMatchweeks(true)}
+            disabled={debugSkipInProgress}
             className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent"
           >
             {(t as unknown as Record<string, string>).jadwalPekan ?? "Matchweek Schedule"}
@@ -1101,6 +1175,7 @@ export function FixturesTab({
             <button
               type="button"
               onClick={() => setShowSkipDrawing(true)}
+              disabled={debugSkipInProgress}
               className="cursor-pointer rounded-menu border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:border-cyan-400"
             >
               {(t as unknown as Record<string, string>).skipCupDraw ??
@@ -1109,17 +1184,22 @@ export function FixturesTab({
           )}
           <button
             type="button"
-            onClick={() => setBriefingFixture(nextMatch)}
+            onClick={() => nextMatch && setBriefingFixture(nextMatch)}
+            disabled={debugSkipInProgress || !nextMatch}
             className="cursor-pointer rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent"
           >
             {(t as unknown as Record<string, string>).previewBriefing ?? "Preview Briefing"}
           </button>
           <button
             type="button"
-            onClick={() =>             showToast(
-              ((t as unknown as Record<string, string>).matchPrepToast ??
-                "Opened Match Prep for vs {club}").replace("{club}", nextMatch.opponent)
-            )}
+            onClick={() => {
+              if (!nextMatch) return;
+              showToast(
+                ((t as unknown as Record<string, string>).matchPrepToast ??
+                  "Opened Match Prep for vs {club}").replace("{club}", nextMatch.opponent)
+              );
+            }}
+            disabled={debugSkipInProgress || !nextMatch}
             className="cursor-pointer rounded-menu bg-accent px-3.5 py-1.5 text-xs font-bold text-canvas hover:bg-accent-bright"
           >
             {(t as unknown as Record<string, string>).matchPrep ?? "Match Prep / Tactics"}
@@ -1177,6 +1257,7 @@ export function FixturesTab({
           currentDate={currentDate}
           endOfSeasonDate={endOfSeasonDate}
           viewDate={calendarFocusDate}
+          disabled={debugSkipInProgress}
           onSelectDate={(dateStr) => setSkipTargetDate(dateStr)}
           onSelectFixture={(f) =>
             f.status === "played" ? setReportFixture(f) : setBriefingFixture(f)

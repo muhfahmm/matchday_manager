@@ -801,7 +801,7 @@ export function TacticsTab({
               key={tab.key}
               type="button"
               onClick={() => setSubTab(tab.key)}
-              className={`cursor-pointer rounded-menu border px-3 py-1.5 text-xs font-semibold transition ${
+              className={`cursor-pointer rounded-menu border px-3 py-1.5 text-xs font-semibold transition-colors duration-100 ${
                 subTab === tab.key
                   ? "border-accent bg-accent text-canvas"
                   : "border-hairline bg-elevated text-ink-muted hover:border-accent hover:text-ink"
@@ -847,7 +847,7 @@ export function TacticsTab({
                         setSelectedSlotIdx(-1);
                       }}
                       style={{ left: `${coord.x}%`, top: `${coord.y}%` }}
-                      className="absolute z-10 flex -translate-x-1/2 -translate-y-1/2 cursor-pointer flex-col items-center opacity-80 transition hover:scale-110 hover:opacity-100"
+                      className="absolute z-10 flex -translate-x-1/2 -translate-y-1/2 cursor-pointer flex-col items-center opacity-80 transition-opacity duration-100 hover:opacity-100"
                     >
                       <svg viewBox="0 0 64 64" className="h-9 w-9" aria-hidden="true">
                         <path
@@ -882,12 +882,12 @@ export function TacticsTab({
                       className={`h-10 w-10 ${
                         readOnlyLineup
                           ? ""
-                          : `transition ${
+                          : `transition-transform duration-100 ${
                               isSwapActive
                                 ? "scale-125 drop-shadow"
                                 : isSelected
                                   ? "scale-110"
-                                  : "hover:scale-105"
+                                  : ""
                             }`
                       }`}
                       aria-hidden="true"
@@ -996,7 +996,7 @@ export function TacticsTab({
                         e.preventDefault();
                         setContextMenu({ x: e.clientX, y: e.clientY, player: p });
                       }}
-                      className={`flex cursor-pointer flex-col items-center gap-1 rounded-menu p-1 transition hover:scale-105 ${
+                      className={`flex cursor-pointer flex-col items-center gap-1 rounded-menu p-1 transition-colors duration-100 hover:bg-elevated/60 ${
                         isSwapActive ? "ring-2 ring-white bg-accent/20" : ""
                       }`}
                     >
@@ -1085,7 +1085,7 @@ export function TacticsTab({
                             player: p,
                           });
                         }}
-                        className={`flex cursor-pointer flex-col items-center gap-1 rounded-menu p-1 transition hover:scale-105 ${
+                        className={`flex cursor-pointer flex-col items-center gap-1 rounded-menu p-1 transition-colors duration-100 hover:bg-elevated/60 ${
                           isSwapActive ? "ring-2 ring-white bg-accent/20" : ""
                         }`}
                       >
@@ -1171,7 +1171,7 @@ export function TacticsTab({
                     key={preset.id}
                     type="button"
                     onClick={() => applyPreset(preset)}
-                    className={`cursor-pointer rounded-menu border px-3 py-1.5 font-semibold transition ${
+                    className={`cursor-pointer rounded-menu border px-3 py-1.5 font-semibold transition-colors duration-100 ${
                       isActive
                         ? "border-accent bg-accent text-canvas"
                         : isPending
@@ -1485,8 +1485,8 @@ export function TacticsTab({
                   <div className="relative flex items-center justify-center">
                     <svg
                       viewBox="0 0 64 64"
-                      className={`h-10 w-10 transition ${
-                        isSelected ? "scale-110" : "hover:scale-105"
+                      className={`h-10 w-10 transition-transform duration-100 ${
+                        isSelected ? "scale-110" : ""
                       }`}
                       aria-hidden="true"
                     >
@@ -1535,7 +1535,7 @@ export function TacticsTab({
                         e.preventDefault();
                         setContextMenu({ x: e.clientX, y: e.clientY, player: p });
                       }}
-                      className={`flex cursor-pointer flex-col items-center gap-1 rounded-menu p-1 transition hover:scale-105 ${
+                      className={`flex cursor-pointer flex-col items-center gap-1 rounded-menu p-1 transition-colors duration-100 hover:bg-elevated/60 ${
                         isSwapActive ? "ring-2 ring-white bg-accent/20" : ""
                       }`}
                     >
@@ -1633,7 +1633,7 @@ export function TacticsTab({
                         e.preventDefault();
                         setContextMenu({ x: e.clientX, y: e.clientY, player: p });
                       }}
-                      className={`flex cursor-pointer flex-col items-center gap-1 rounded-menu p-1 transition hover:scale-105 ${
+                      className={`flex cursor-pointer flex-col items-center gap-1 rounded-menu p-1 transition-colors duration-100 hover:bg-elevated/60 ${
                         isSwapActive ? "ring-2 ring-white bg-accent/20" : ""
                       }`}
                     >
@@ -1739,7 +1739,7 @@ export function TacticsTab({
                       }));
                       setContextMenu(null);
                     }}
-                    className={`w-full cursor-pointer rounded px-2.5 py-1.5 text-left transition ${
+                    className={`w-full cursor-pointer rounded px-2.5 py-1.5 text-left transition-colors duration-100 ${
                       isActive
                         ? "bg-accent font-semibold text-canvas"
                         : "text-ink hover:bg-elevated"

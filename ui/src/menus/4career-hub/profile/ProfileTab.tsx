@@ -116,7 +116,7 @@ export function ProfileTab({ manager }: { manager?: CustomManagerProfile }) {
           <button
             type="button"
             onClick={() => setUpgradePoints((points) => points + selectedTier)}
-            className="cursor-pointer rounded-menu bg-accent px-4 py-2.5 font-bold text-canvas transition hover:bg-accent-bright"
+            className="cursor-pointer rounded-menu bg-accent px-4 py-2.5 font-bold text-canvas transition-colors duration-100 hover:bg-accent-bright"
           >
             {pt.claim} {milestone === "mid" ? pt.midSeason : pt.endSeason} (+
             {selectedTier} {pt.points})

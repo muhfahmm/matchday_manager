@@ -1,6 +1,12 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("matchdayApi", {
+  loadCareerEntries: (saveId) =>
+    ipcRenderer.invoke("save:loadCareerEntries", saveId),
+  writeCareerEntry: (entry) =>
+    ipcRenderer.invoke("save:writeCareerEntry", entry),
+  flushCareerWrites: () =>
+    ipcRenderer.invoke("save:flushCareerWrites"),
   processCalendar: (input) =>
     ipcRenderer.invoke("backend:processCalendar", input),
   calculateStandings: (input) =>

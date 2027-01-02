@@ -1,4 +1,8 @@
 @layer components {
+  .laptop-compact-calendar {
+    contain: layout paint;
+  }
+
   @media (max-height: 850px) {
     .laptop-responsive .laptop-compact-topbar {
       @apply py-2;

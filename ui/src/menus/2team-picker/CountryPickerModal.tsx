@@ -181,7 +181,7 @@ export function CountryPickerModal({
                   setQuery("");
                   setContinent(item);
                 }}
-                className="cursor-pointer rounded-menu border border-hairline bg-elevated p-4 text-left transition hover:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
+                className="cursor-pointer rounded-menu border border-hairline bg-elevated p-4 text-left transition-colors duration-100 hover:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright"
               >
                 <span aria-hidden="true" className="block text-3xl">
                   {item.icon}

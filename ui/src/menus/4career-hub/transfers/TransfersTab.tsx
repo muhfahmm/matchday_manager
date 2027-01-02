@@ -24,9 +24,9 @@ import {
   renewPlayerContract,
   saveNegotiationTerms,
   setListedPlayer,
-  useTransferCareerStore,
   OBJECTIVES_TRANSFER_UPDATED_EVENT,
   type StartNegotiationInput,
+  type TransferCareerStore,
   type TransferListCategory,
 } from "./transferStore";
 
@@ -45,6 +45,12 @@ interface TransfersTabProps {
   players: PlayerRow[];
   currentDate: string;
   careerStartDate: string;
+  transferStore: TransferCareerStore;
+  transferStoreError: string | null;
+  updateTransferStore: (
+    update: (current: TransferCareerStore) => TransferCareerStore
+  ) => boolean;
+  clearTransferStoreError: () => void;
   injuryWorldState?: InjuryWorldState | null;
   staminaWorldState?: StaminaWorldState | null;
 }
@@ -56,13 +62,15 @@ export function TransfersTab({
   players,
   currentDate,
   careerStartDate,
+  transferStore: store,
+  transferStoreError: error,
+  updateTransferStore: update,
+  clearTransferStoreError: clearError,
   injuryWorldState,
   staminaWorldState,
 }: TransfersTabProps) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
   const [section, setSection] = useState<TransferSection>("hub");
-  const { store, error, update, clearError } =
-    useTransferCareerStore(saveId);
   const transferWindow = getTransferWindow(currentDate);
   const availableClubs = [
     team,

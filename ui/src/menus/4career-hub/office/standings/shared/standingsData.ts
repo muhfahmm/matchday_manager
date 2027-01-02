@@ -7,6 +7,7 @@ import {
   getEuropeanAssociationProfile,
   type EuropeanCompetition,
 } from "../../../../../competitionLogic/europe/europeanSlotsLogic.ts";
+import { dispatchCareerEvent } from "../../../careerEventBatch.ts";
 
 export interface StandingRow {
   pos: number;
@@ -152,7 +153,7 @@ const recordedContinentalResults = loadRecordedContinentalResults();
 export const LEAGUE_STANDINGS_UPDATED_EVENT = "matchday-league-standings-updated";
 
 export function notifyLeagueStandingsUpdated(): void {
-  window.dispatchEvent(new Event(LEAGUE_STANDINGS_UPDATED_EVENT));
+  dispatchCareerEvent(new Event(LEAGUE_STANDINGS_UPDATED_EVENT));
 }
 
 export function resetLeagueStandings(): void {

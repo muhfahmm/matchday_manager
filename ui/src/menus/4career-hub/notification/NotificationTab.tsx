@@ -1,11 +1,12 @@
+import { useMemo } from "react";
 import { useTranslation } from "../../../i18n/useTranslation";
 import {
   markTransferNotificationsRead,
-  useTransferCareerStore,
+  type TransferCareerStore,
   type TransferNotification,
 } from "../transfers/transferStore";
-import { usePlayerInjuries } from "../squad/logic/injuries_logic/usePlayerInjuries";
-import { getStaminaRiskBand, usePlayerStamina } from "../squad/logic/stamina_logic";
+import type { InjuryWorldState } from "../squad/logic/injuries_logic/types";
+import type { StaminaWorldState } from "../squad/logic/stamina_logic/types";
 
 function notificationMessage(
   notice: TransferNotification,
@@ -19,76 +20,98 @@ function notificationMessage(
 }
 
 export function NotificationTab({
-  saveId,
   currentDate,
+  transferStore,
+  transferStoreError,
+  updateTransferStore,
+  highFatiguePlayerCount,
+  injuryWorldState,
+  injuryError,
+  staminaWorldState,
+  staminaError,
 }: {
-  saveId: string;
   currentDate: string;
+  transferStore: TransferCareerStore;
+  transferStoreError: string | null;
+  updateTransferStore: (
+    update: (current: TransferCareerStore) => TransferCareerStore
+  ) => boolean;
+  highFatiguePlayerCount: number;
+  injuryWorldState: InjuryWorldState | null;
+  injuryError: string | null;
+  staminaWorldState: StaminaWorldState | null;
+  staminaError: string | null;
 }) {
   const t = useTranslation("career-hub") as unknown as Record<string, string>;
-  const { store, error, update } = useTransferCareerStore(saveId);
-  const { worldState: injuryWorldState, error: injuryError } =
-    usePlayerInjuries(saveId, currentDate);
-  const { worldState: staminaWorldState, error: staminaError } =
-    usePlayerStamina(saveId, currentDate);
-  const highRiskPlayerCount = Object.values(staminaWorldState?.players ?? {})
-    .filter((player) => {
-      const riskBand = getStaminaRiskBand(player.currentStamina);
-      return riskBand === "high_risk" || riskBand === "critical";
-    }).length;
-  const unreadCount = store.notifications.filter((notice) => !notice.read).length;
-  const medicalUpdates = [
-    ...(highRiskPlayerCount > 0
-      ? [{
-          id: `fatigue:${staminaWorldState?.asOfDate ?? currentDate}`,
-          date: staminaWorldState?.asOfDate ?? currentDate,
-          message: (t.fatigueSquadWarning ??
-            "{count} players are at elevated fatigue risk.")
-            .replace("{count}", String(highRiskPlayerCount)),
-        }]
-      : []),
-    ...(injuryWorldState?.injuries
-      .filter((injury) => injury.isActive)
-      .map((injury) => ({
-        id: injury.injuryId,
-        date: injury.startsAt,
-        message: (t.injuryNotificationMessage ??
-          "{name} injured ({injury}) · {days} days remaining")
-          .replace("{name}", injury.playerName)
-          .replace(
-            "{injury}",
-            t[`injuryType_${injury.injuryType}`] ??
-              injury.injuryType.replace(/_/g, " ")
-          )
-          .replace("{days}", String(injury.daysRemaining)),
-      })) ?? []),
-    ...(injuryWorldState?.recoveryLog.map((recovery) => ({
-      id: `recovery:${recovery.injuryId}`,
-      date: recovery.recoveredAt,
-      message: (t.injuryRecoveredNotification ??
-        "{name} recovered from {injury}.")
-        .replace(
-          "{name}",
-          injuryWorldState.injuries.find(
-            (injury) => injury.injuryId === recovery.injuryId
-          )?.playerName ?? recovery.playerId
-        )
-        .replace(
-          "{injury}",
-          t[
-            `injuryType_${
-              injuryWorldState.injuries.find(
-                (injury) => injury.injuryId === recovery.injuryId
-              )?.injuryType
-            }`
-          ] ??
-            injuryWorldState.injuries.find(
-              (injury) => injury.injuryId === recovery.injuryId
-            )?.injuryType.replace(/_/g, " ") ??
-            "injury"
-        ),
-    })) ?? []),
-  ].sort((first, second) => second.date.localeCompare(first.date)).slice(0, 12);
+  const injuriesById = useMemo(
+    () =>
+      new Map(
+        (injuryWorldState?.injuries ?? []).map((injury) => [
+          injury.injuryId,
+          injury,
+        ])
+      ),
+    [injuryWorldState?.injuries]
+  );
+  const unreadCount = transferStore.notifications.filter(
+    (notice) => !notice.read
+  ).length;
+  const medicalUpdates = useMemo(
+    () =>
+      [
+        ...(highFatiguePlayerCount > 0
+          ? [{
+              id: `fatigue:${staminaWorldState?.asOfDate ?? currentDate}`,
+              date: staminaWorldState?.asOfDate ?? currentDate,
+              message: (t.fatigueSquadWarning ??
+                "{count} players are at elevated fatigue risk.")
+                .replace("{count}", String(highFatiguePlayerCount)),
+            }]
+          : []),
+        ...(injuryWorldState?.injuries
+          .filter((injury) => injury.isActive)
+          .map((injury) => ({
+            id: injury.injuryId,
+            date: injury.startsAt,
+            message: (t.injuryNotificationMessage ??
+              "{name} injured ({injury}) · {days} days remaining")
+              .replace("{name}", injury.playerName)
+              .replace(
+                "{injury}",
+                t[`injuryType_${injury.injuryType}`] ??
+                  injury.injuryType.replace(/_/g, " ")
+              )
+              .replace("{days}", String(injury.daysRemaining)),
+          })) ?? []),
+        ...(injuryWorldState?.recoveryLog.map((recovery) => {
+          const injury = injuriesById.get(recovery.injuryId);
+          const injuryType = injury?.injuryType;
+          return {
+            id: `recovery:${recovery.injuryId}`,
+            date: recovery.recoveredAt,
+            message: (t.injuryRecoveredNotification ??
+              "{name} recovered from {injury}.")
+              .replace("{name}", injury?.playerName ?? recovery.playerId)
+              .replace(
+                "{injury}",
+                (injuryType ? t[`injuryType_${injuryType}`] : undefined) ??
+                  injuryType?.replace(/_/g, " ") ??
+                  "injury"
+              ),
+          };
+        }) ?? []),
+      ]
+        .sort((first, second) => second.date.localeCompare(first.date))
+        .slice(0, 12),
+    [
+      currentDate,
+      highFatiguePlayerCount,
+      injuriesById,
+      injuryWorldState,
+      staminaWorldState?.asOfDate,
+      t,
+    ]
+  );
 
   return (
     <section className="flex min-h-80 flex-col rounded-menu border border-hairline bg-surface p-5">
@@ -98,18 +121,21 @@ export function NotificationTab({
         </h2>
         <button
           type="button"
-          disabled={unreadCount === 0 || Boolean(error)}
+          disabled={unreadCount === 0 || Boolean(transferStoreError)}
           onClick={() =>
-            update((current) => markTransferNotificationsRead(current))
+            updateTransferStore((current) =>
+              markTransferNotificationsRead(current)
+            )
           }
           className="rounded-menu border border-hairline bg-elevated px-3 py-1.5 text-xs font-semibold text-ink-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
         >
           {t.notifMarkAllRead ?? "Mark All Read"}
         </button>
       </div>
-      {error && (
+      {transferStoreError && (
         <p role="alert" className="mt-4 text-xs text-red-300">
-          {t.transferStoreError ?? "Transfer notifications could not be loaded."} {error}
+          {t.transferStoreError ?? "Transfer notifications could not be loaded."}{" "}
+          {transferStoreError}
         </p>
       )}
       {injuryError && (
@@ -140,7 +166,7 @@ export function NotificationTab({
           </ul>
         </section>
       )}
-      {store.notifications.length === 0 ? (
+      {transferStore.notifications.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 py-10 text-center">
           <span className="flex size-14 items-center justify-center rounded-full border border-accent/40 bg-accent/10 text-accent-bright">
             <svg
@@ -162,7 +188,7 @@ export function NotificationTab({
         </div>
       ) : (
         <ul className="mt-4 space-y-2">
-          {store.notifications.map((notice) => (
+          {transferStore.notifications.map((notice) => (
             <li
               key={notice.id}
               className={`rounded-menu border p-3 ${

@@ -150,7 +150,20 @@ async function ensureColumn(pool, column, definition) {
   }
 }
 
+async function ensureSaveRevisionColumn(pool) {
+  const [rows] = await pool.query(
+    `SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'tb_saves' AND COLUMN_NAME = 'save_revision'`
+  );
+  if (rows.length === 0) {
+    await pool.query(
+      "ALTER TABLE tb_saves ADD COLUMN save_revision BIGINT UNSIGNED NOT NULL DEFAULT 0"
+    );
+  }
+}
+
 async function ensurePromotionRelegationSchema(pool) {
+  await ensureSaveRevisionColumn(pool);
   await ensureColumn(pool, "region", "ENUM('NORTH', 'SOUTH') DEFAULT NULL");
   await ensureColumn(
     pool,
@@ -334,6 +347,22 @@ async function getCareerTeams(pool, saveId) {
     target_tier7_pool: row.career_target_tier7_pool,
     region_override: row.career_region_override,
   }));
+}
+
+async function getCareerSaveRevision(pool, saveId) {
+  if (!saveId) throw new Error("Career save ID is required to read its revision.");
+  const [rows] = await pool.query(
+    "SELECT save_revision FROM tb_saves WHERE id = ?",
+    [saveId]
+  );
+  if (rows.length === 0) {
+    throw new Error(`Career save ${saveId} was not found.`);
+  }
+  const revision = Number(rows[0].save_revision);
+  if (!Number.isSafeInteger(revision) || revision < 0) {
+    throw new Error(`Career save ${saveId} has an invalid revision.`);
+  }
+  return revision;
 }
 
 async function getSeasonMovements(pool, { saveId, seasonYear }) {
@@ -798,7 +827,7 @@ async function applySeasonTransition(pool, payload) {
     }
 
     await connection.query(
-      "UPDATE tb_saves SET game_date = ? WHERE id = ?",
+      "UPDATE tb_saves SET game_date = ?, save_revision = save_revision + 1 WHERE id = ?",
       [`${seasonYear + 1}-07-01`, saveId]
     );
     await connection.commit();
@@ -812,9 +841,11 @@ async function applySeasonTransition(pool, payload) {
 }
 
 module.exports = {
+  ensureSaveRevisionColumn,
   ensurePromotionRelegationSchema,
   createCareerSave,
   getCareerTeams,
+  getCareerSaveRevision,
   getSeasonMovements,
   applySeasonTransition,
 };

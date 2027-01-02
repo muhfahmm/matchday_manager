@@ -1,4 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
+import {
+  CAREER_STORAGE_READY_EVENT,
+  CAREER_STORAGE_UPDATED_EVENT,
+  careerStorage,
+} from "../careerStorage.ts";
 import type { TeamOption } from "../../2team-picker/TeamPickerScreen";
 import type {
   PlayerContractSource,
@@ -839,7 +844,7 @@ export function useTransferCareerStore(saveId: string) {
 
   const refresh = useCallback(() => {
     try {
-      setStore(loadTransferStore(window.localStorage, saveId));
+      setStore(loadTransferStore(careerStorage, saveId));
       setError(null);
     } catch (cause) {
       setError(
@@ -860,9 +865,13 @@ export function useTransferCareerStore(saveId: string) {
       if (event.key === getTransferStoreKey(saveId)) refresh();
     };
     window.addEventListener(TRANSFER_STORE_UPDATED_EVENT, onUpdated);
+    window.addEventListener(CAREER_STORAGE_READY_EVENT, refresh);
+    window.addEventListener(CAREER_STORAGE_UPDATED_EVENT, refresh);
     window.addEventListener("storage", onStorage);
     return () => {
       window.removeEventListener(TRANSFER_STORE_UPDATED_EVENT, onUpdated);
+      window.removeEventListener(CAREER_STORAGE_READY_EVENT, refresh);
+      window.removeEventListener(CAREER_STORAGE_UPDATED_EVENT, refresh);
       window.removeEventListener("storage", onStorage);
     };
   }, [refresh, saveId]);
@@ -870,7 +879,7 @@ export function useTransferCareerStore(saveId: string) {
   const update = useCallback(
     (mutate: (current: TransferCareerStore) => TransferCareerStore) => {
       try {
-        const next = updateTransferStore(window.localStorage, saveId, mutate);
+        const next = updateTransferStore(careerStorage, saveId, mutate);
         setStore(next);
         setError(null);
         return true;
