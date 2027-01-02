@@ -14,6 +14,7 @@ import {
   type InjuryStorage,
   type InjuryWorldState,
 } from "../../src/menus/4career-hub/squad/logic/injuries_logic/index.ts";
+import { createEmptyStaminaWorldState } from "../../src/menus/4career-hub/squad/logic/stamina_logic/index.ts";
 
 class MemoryStorage implements InjuryStorage {
   private readonly values = new Map<string, string>();
@@ -175,6 +176,46 @@ test("injured player stamina is reduced and recovered player stamina is restored
 
   const recovered = advanceInjuriesByDays(200, injured).worldState;
   assert.equal(getPlayerAvailableStamina("player-1", recovered), 95);
+});
+
+test("available stamina is displayed as a whole number from 0 to 100", () => {
+  const staminaWorldState = createEmptyStaminaWorldState(
+    "save-1",
+    "2026-07-01"
+  );
+  staminaWorldState.players["player-1"] = {
+    currentStamina: 50.350000000001,
+    matchFitness: 50,
+    fatigueDebt: 0,
+    lastMatchDate: null,
+    updatedAt: "2026-07-01",
+  };
+  staminaWorldState.players["player-2"] = {
+    currentStamina: 4.95,
+    matchFitness: 4,
+    fatigueDebt: 0,
+    lastMatchDate: null,
+    updatedAt: "2026-07-01",
+  };
+
+  assert.equal(
+    getPlayerAvailableStamina(
+      "player-1",
+      null,
+      95,
+      staminaWorldState
+    ),
+    50
+  );
+  assert.equal(
+    getPlayerAvailableStamina(
+      "player-2",
+      null,
+      95,
+      staminaWorldState
+    ),
+    5
+  );
 });
 
 test("a new injury after recovery creates a separate history episode", () => {

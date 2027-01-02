@@ -480,7 +480,7 @@ export function getPlayerAvailableStamina(
     ? getPlayerStaminaState(playerId, staminaWorldState).currentStamina
     : Math.max(0, Math.min(100, baselineStamina));
   const activeInjury = getPlayerInjuryState(playerId, worldState)?.activeInjury;
-  if (!activeInjury) return baseline;
+  if (!activeInjury) return Math.round(baseline);
   const injuryAvailableStamina: Record<InjurySeverity, number> = {
     knock: 30,
     minor: 24,
@@ -488,7 +488,9 @@ export function getPlayerAvailableStamina(
     severe: 10,
     long_term: 5,
   };
-  return Math.min(baseline, injuryAvailableStamina[activeInjury.severity]);
+  return Math.round(
+    Math.min(baseline, injuryAvailableStamina[activeInjury.severity])
+  );
 }
 
 export function archiveInjuriesForSeason(
