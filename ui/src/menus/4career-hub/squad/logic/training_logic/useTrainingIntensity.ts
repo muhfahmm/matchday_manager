@@ -22,6 +22,14 @@ export function useTrainingIntensity(saveId: string) {
 
   useEffect(() => {
     let active = true;
+    if (saveId === "preview") {
+      intensitiesRef.current = {};
+      setIntensities({});
+      setError(null);
+      return () => {
+        active = false;
+      };
+    }
     const reload = () => {
       try {
         const loaded = loadTrainingIntensities(careerStorage, saveId);

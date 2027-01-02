@@ -1,6 +1,5 @@
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { useTranslation } from "../../../../../i18n/useTranslation";
-import { normalizeFixtureClubName } from "../../fixtures/fixturesData";
 import type { EuropeanCompetitionId } from "../../../../../competitionLogic/europe/europeanScheduleLogic";
 import type { StandingRow } from "../shared/standingsData";
 
@@ -10,7 +9,6 @@ interface StandingsTableProps {
   promotedClubs?: Set<string>;
   relegatedClubs?: Set<string>;
   europeanCompetition?: EuropeanCompetitionId;
-  pinnedClubNames?: ReadonlySet<string>;
   onSelectClub?: (row: StandingRow) => void;
   onClubContextMenu?: (
     event: ReactMouseEvent<HTMLTableRowElement>,
@@ -43,7 +41,6 @@ export function StandingsTable({
   promotedClubs = new Set(),
   relegatedClubs = new Set(),
   europeanCompetition,
-  pinnedClubNames = new Set(),
   onSelectClub,
   onClubContextMenu,
 }: StandingsTableProps) {
@@ -72,9 +69,6 @@ export function StandingsTable({
             const isUser =
               Boolean(userClubName) &&
               normalizeClub(r.club) === normalizeClub(userClubName!);
-            const isPinned = pinnedClubNames.has(
-              normalizeFixtureClubName(r.club)
-            );
             const europeanZone =
               europeanCompetition && r.pos <= 8
                 ? "direct"
@@ -170,9 +164,7 @@ export function StandingsTable({
                 className={`border-b border-hairline/50 transition ${zoneBar} ${
                   isUser
                     ? "bg-accent/15"
-                    : isPinned
-                      ? "bg-amber-500/10"
-                      : "hover:bg-elevated/60"
+                    : "hover:bg-elevated/60"
                 } ${
                   onSelectClub ? "cursor-pointer focus-visible:outline-2 focus-visible:outline-accent-bright" : ""
                 }`}
@@ -190,11 +182,6 @@ export function StandingsTable({
                 >
                   <div className="flex items-center gap-2">
                     <span>{r.club}</span>
-                    {isPinned && (
-                      <span className="rounded bg-amber-500/15 px-1 py-0.5 text-[9px] font-bold text-amber-300">
-                        {t.clubWatchlistBadge ?? "WATCH"}
-                      </span>
-                    )}
                     {Array.from(promotedClubs).some(
                       (club) => normalizeBadgeClub(club) === normalizeBadgeClub(r.club)
                     ) && (

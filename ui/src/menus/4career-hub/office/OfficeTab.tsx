@@ -120,8 +120,6 @@ interface OfficeTabProps {
   } | null;
   cupScheduleTarget?: CupScheduleSelection | null;
   onOpenCupSchedule?: (selection: CupScheduleSelection) => void;
-  onNavigateCareerTab?: (tab: "transfers") => void;
-  onOpenSquadSection?: (section: "squad_hub" | "team_management") => void;
   onOpenPlayerStats?: () => void | (() => void);
   onCloseCupDraw?: () => void;
   onCloseContinentalPlayoffDraw?: () => void;
@@ -169,8 +167,6 @@ export function OfficeTab({
   europeanLeaguePhaseDrawTarget,
   cupScheduleTarget,
   onOpenCupSchedule,
-  onNavigateCareerTab,
-  onOpenSquadSection,
   onOpenPlayerStats,
   onCloseCupDraw,
   onCloseContinentalPlayoffDraw,
@@ -324,8 +320,6 @@ export function OfficeTab({
             isSecondSeason={isSecondSeason}
             saveId={saveId}
             careerStartDate={careerStartDate}
-            onNavigateCareerTab={onNavigateCareerTab}
-            onOpenSquadSection={onOpenSquadSection}
             onNavigateOfficeSection={(target) => setSection(target)}
           />
         )}

@@ -3,9 +3,9 @@ import { LeagueClubActionsMenu } from "../../../../../components/LeagueClubActio
 import { useTranslation } from "../../../../../i18n/useTranslation";
 import {
   careerStorage,
+  CAREER_STORAGE_READY_EVENT,
   flushCareerStorage,
   getCareerStorageRevision,
-  initializeCareerStorage,
 } from "../../../careerStorage.ts";
 import { getOfficeRequest } from "../../officeRequestCache";
 import {
@@ -24,6 +24,8 @@ import {
   getSeasonEndDate,
   getSeasonStartYear,
   getRecordedFixtureResult,
+  getRecordedHeadToHeadHistory,
+  HEAD_TO_HEAD_HISTORY_UPDATED_EVENT,
   getRecordedLeagueResults,
   getRecordedContinentalResults,
   getOtherMatchesForDate,
@@ -32,6 +34,12 @@ import {
   PLAYOFF_FIXTURES_UPDATED_EVENT,
   type FixtureItem,
 } from "../../fixtures/fixturesData";
+import {
+  mergeFullHeadToHeadRecords,
+  getLastFiveHeadToHeadRecords,
+  getHeadToHeadSummary,
+  type HeadToHeadRecord,
+} from "../../fixtures/headToHeadHistory";
 import {
   calculateStandings,
   type RustStandingRow,
@@ -63,7 +71,6 @@ import {
   getStoredCupDraw,
 } from "../../cup_draw/cupDrawLogic";
 import { simulateDomesticCupBracket } from "../../cup_draw/domesticCupBracketSimulation";
-import { getTransferWindow } from "../../../transfers/transferStore";
 import {
   StandingsClubPage,
   type StandingsClubInfo,
@@ -97,6 +104,7 @@ interface DatabaseLeagueTeam {
   cup_competitions?: string;
 }
 
+
 interface StandingsTabProps {
   saveId: string;
   careerStartDate: string;
@@ -120,8 +128,6 @@ interface StandingsTabProps {
     league?: string;
     cup_competitions?: string;
   } | null;
-  onNavigateCareerTab?: (tab: "transfers") => void;
-  onOpenSquadSection?: (section: "squad_hub" | "team_management") => void;
   onNavigateOfficeSection?: (section: "budget" | "objectives") => void;
 }
 
@@ -135,10 +141,6 @@ function getCupRules(
     : cupId === "fa_cup"
       ? FA_CUP_RULES
       : getDomesticCupRules(cupName, teamCount);
-}
-
-function pinnedClubKey(clubName: string): string {
-  return normalizeFixtureClubName(clubName);
 }
 
 function zoneLabel(zone: StandingRow["zone"], dict: Record<string, string>) {
@@ -176,8 +178,6 @@ export function StandingsTab({
   isSecondSeason,
   team,
   currentDate = "2026-07-01",
-  onNavigateCareerTab,
-  onOpenSquadSection,
   onNavigateOfficeSection,
 }: StandingsTabProps) {
   const t = useTranslation("career-hub");
@@ -250,20 +250,47 @@ export function StandingsTab({
     row: StandingRow;
     view: StandingsClubPageView;
   } | null>(null);
-  const [pinnedClubNames, setPinnedClubNames] = useState<Set<string>>(
-    () => new Set()
-  );
-  const [pinsLoadedForSave, setPinsLoadedForSave] = useState<string | null>(
-    null
-  );
-  const [clubActionFeedback, setClubActionFeedback] = useState<string | null>(
-    null
-  );
-
+  const [comparisonUserStanding, setComparisonUserStanding] =
+    useState<StandingRow | null>(null);
+  const [comparisonUserStandingLoading, setComparisonUserStandingLoading] =
+    useState(false);
+  const [comparisonUserStandingError, setComparisonUserStandingError] =
+    useState<string | null>(null);
+  const [archivedHeadToHead, setArchivedHeadToHead] = useState<
+    HeadToHeadRecord[]
+  >([]);
   useEffect(() => {
     setSelectedCountry(homeCountry);
     setSelectedLeague(leagueName);
   }, [homeCountry, leagueName]);
+
+  useEffect(() => {
+    let active = true;
+    const refreshHeadToHeadHistory = () => {
+      try {
+        setArchivedHeadToHead(getRecordedHeadToHeadHistory(saveId));
+      } catch (error) {
+        if (!active) return;
+        console.error("Could not load head-to-head history.", error);
+        setArchivedHeadToHead([]);
+      }
+    };
+    const handleStorageReady = () => refreshHeadToHeadHistory();
+    refreshHeadToHeadHistory();
+    window.addEventListener(
+      HEAD_TO_HEAD_HISTORY_UPDATED_EVENT,
+      refreshHeadToHeadHistory
+    );
+    window.addEventListener(CAREER_STORAGE_READY_EVENT, handleStorageReady);
+    return () => {
+      active = false;
+      window.removeEventListener(
+        HEAD_TO_HEAD_HISTORY_UPDATED_EVENT,
+        refreshHeadToHeadHistory
+      );
+      window.removeEventListener(CAREER_STORAGE_READY_EVENT, handleStorageReady);
+    };
+  }, [saveId]);
 
   useEffect(() => {
     let active = true;
@@ -369,6 +396,31 @@ export function StandingsTab({
 
   const userClubName = team?.club_name ?? team?.name;
   const dict = t as unknown as Record<string, string>;
+  const userCountry = team?.country ?? homeCountry;
+  const userLeagueName = team?.league ?? leagueName;
+  const userLeagueTeams = useMemo(() => {
+    const clubs = new Map<string, string>();
+    for (const row of [...careerTeams, ...allLeagueTeams]) {
+      if (
+        row.country !== userCountry ||
+        row.league !== userLeagueName ||
+        !row.club_name
+      ) {
+        continue;
+      }
+      clubs.set(normalizeFixtureClubName(row.club_name), row.club_name);
+    }
+    if (userClubName) {
+      clubs.set(normalizeFixtureClubName(userClubName), userClubName);
+    }
+    return [...clubs.values()];
+  }, [
+    allLeagueTeams,
+    careerTeams,
+    userClubName,
+    userCountry,
+    userLeagueName,
+  ]);
 
   const activeDivision =
     countryDivisions.find((d) => d.name === selectedLeague);
@@ -411,82 +463,6 @@ export function StandingsTab({
       board_expectation: club?.board_expectation,
     };
   };
-  const pinnedStorageKey = `matchday_standings_watchlist_v1:${saveId}`;
-
-  useEffect(() => {
-    let active = true;
-    let loadedClubs = new Set<string>();
-    void initializeCareerStorage(saveId)
-      .then(() => {
-        if (!active) return;
-        try {
-          const stored = careerStorage.getItem(pinnedStorageKey);
-          if (stored) {
-            const parsed: unknown = JSON.parse(stored);
-            if (
-              !Array.isArray(parsed) ||
-              !parsed.every((clubName) => typeof clubName === "string")
-            ) {
-              throw new Error("Saved standings watchlist must be an array of names.");
-            }
-            loadedClubs = new Set(parsed.map(pinnedClubKey));
-          }
-          setPinnedClubNames(loadedClubs);
-          setPinsLoadedForSave(saveId);
-        } catch (error) {
-          console.error("Could not load the standings watchlist.", error);
-          setClubActionFeedback(
-            dict.clubWatchlistLoadError ??
-              "Could not load the saved club watchlist."
-          );
-          setPinsLoadedForSave(null);
-        }
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        console.error("Could not initialize career storage.", error);
-        setClubActionFeedback(
-          error instanceof Error
-            ? error.message
-            : "Could not initialize career storage."
-        );
-        setPinsLoadedForSave(null);
-      });
-    return () => {
-      active = false;
-    };
-  }, [dict.clubWatchlistLoadError, pinnedStorageKey, saveId]);
-
-  useEffect(() => {
-    if (pinsLoadedForSave !== saveId) return;
-    try {
-      careerStorage.setItem(
-        pinnedStorageKey,
-        JSON.stringify([...pinnedClubNames])
-      );
-    } catch (error) {
-      console.error("Could not save the standings watchlist.", error);
-      setClubActionFeedback(
-        dict.clubWatchlistSaveError ??
-          "Could not save the club watchlist."
-      );
-    }
-  }, [
-    dict.clubWatchlistSaveError,
-    pinnedClubNames,
-    pinnedStorageKey,
-    pinsLoadedForSave,
-    saveId,
-  ]);
-  useEffect(() => {
-    if (!clubActionFeedback) return;
-    const timeout = window.setTimeout(
-      () => setClubActionFeedback(null),
-      3000
-    );
-    return () => window.clearTimeout(timeout);
-  }, [clubActionFeedback]);
-
   const movementRules = Object.values(PROMOTION_RELEGATION_RULES).find(
     (rules) => rules.name === selectedLeague
   );
@@ -766,48 +742,11 @@ export function StandingsTab({
       normalizeFixtureClubName(row.club) ===
         normalizeFixtureClubName(userClubName)
   );
-  const isTransferWindowOpen = Boolean(getTransferWindow(currentDate));
   const openClubPanel = (
     club: StandingsClubInfo,
     row: StandingRow,
     view: StandingsClubPageView
   ) => setClubPage({ club, row, view });
-  const togglePinnedClub = (clubName: string) => {
-    const key = pinnedClubKey(clubName);
-    const wasPinned = pinnedClubNames.has(key);
-    setPinnedClubNames((current) => {
-      const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-    setClubActionFeedback(
-      wasPinned
-        ? dict.clubWatchlistRemoved ?? "Club removed from watchlist."
-        : dict.clubWatchlistAdded ?? "Club added to watchlist."
-    );
-  };
-  const copyClubName = (clubName: string) => {
-    if (!navigator.clipboard?.writeText) {
-      setClubActionFeedback(
-        dict.clubCopyUnavailable ?? "Clipboard access is unavailable."
-      );
-      return;
-    }
-    void navigator.clipboard
-      .writeText(clubName)
-      .then(() =>
-        setClubActionFeedback(
-          dict.clubNameCopied ?? "Club name copied to clipboard."
-        )
-      )
-      .catch((error: unknown) => {
-        console.error("Could not copy club name.", error);
-        setClubActionFeedback(
-          dict.clubCopyFailed ?? "Could not copy club name."
-        );
-      });
-  };
   const clubFixtures = useMemo<StandingsClubFixture[]>(() => {
     if (!clubPage) return [];
     const target = normalizeFixtureClubName(clubPage.club.club_name);
@@ -821,6 +760,7 @@ export function StandingsTab({
         fixtures.set(fixture.id, {
           id: fixture.id,
           date: fixture.date,
+          competition: fixture.compName,
           home: fixture.homeTeam,
           away: fixture.awayTeam,
           score:
@@ -847,6 +787,7 @@ export function StandingsTab({
           fixtures.set(match.id, {
             id: match.id,
             date: match.date,
+            competition: selectedLeague,
             home: match.home,
             away: match.away,
             score:
@@ -863,26 +804,179 @@ export function StandingsTab({
   }, [
     activeDivision?.teams,
     clubPage,
+    selectedLeague,
     userClubName,
     userFixtures,
   ]);
   const headToHeadFixtures = useMemo<StandingsClubFixture[]>(() => {
     if (!clubPage || !userClubName) return [];
     const target = normalizeFixtureClubName(clubPage.club.club_name);
-    return userFixtures
-      .filter(
-        (fixture) =>
-          fixture.comp === "league" &&
-          normalizeFixtureClubName(fixture.opponent) === target
-      )
-      .map((fixture) => ({
+    const currentSeasonMeetings = userFixtures.flatMap((fixture) => {
+      if (
+        normalizeFixtureClubName(fixture.opponent) !== target
+      ) {
+        return [];
+      }
+      const score =
+        getRecordedFixtureResult(fixture.id)?.score ?? fixture.score;
+      if (!score) return [];
+      return [{
         id: fixture.id,
         date: fixture.date,
+        competition: fixture.compName,
         home: fixture.homeTeam,
         away: fixture.awayTeam,
-        score: getRecordedFixtureResult(fixture.id)?.score ?? fixture.score,
-      }));
-  }, [clubPage, userClubName, userFixtures]);
+        score,
+      }];
+    });
+    const activeHistory = mergeFullHeadToHeadRecords(
+      archivedHeadToHead,
+      currentSeasonMeetings.map((fixture) => ({
+        ...fixture,
+        id: `${fixture.date}:${fixture.id}`,
+      }))
+    );
+    return getLastFiveHeadToHeadRecords(
+      activeHistory,
+      userClubName,
+      clubPage.club.club_name
+    );
+  }, [archivedHeadToHead, clubPage, userClubName, userFixtures]);
+  const allHeadToHeadFixtures = useMemo<HeadToHeadRecord[]>(() => {
+    if (!clubPage || !userClubName) return [];
+    const target = normalizeFixtureClubName(clubPage.club.club_name);
+    const currentSeasonMeetings = userFixtures.flatMap((fixture) => {
+      if (normalizeFixtureClubName(fixture.opponent) !== target) return [];
+      const score =
+        getRecordedFixtureResult(fixture.id)?.score ?? fixture.score;
+      if (!score) return [];
+      return [{
+        id: `${fixture.date}:${fixture.id}`,
+        date: fixture.date,
+        competition: fixture.compName,
+        home: fixture.homeTeam,
+        away: fixture.awayTeam,
+        score,
+      }];
+    });
+    return mergeFullHeadToHeadRecords(
+      archivedHeadToHead,
+      currentSeasonMeetings
+    ).filter(
+      (record) =>
+        (normalizeFixtureClubName(record.home) ===
+          normalizeFixtureClubName(userClubName) ||
+          normalizeFixtureClubName(record.away) ===
+            normalizeFixtureClubName(userClubName)) &&
+        (normalizeFixtureClubName(record.home) === target ||
+          normalizeFixtureClubName(record.away) === target)
+    );
+  }, [archivedHeadToHead, clubPage, userClubName, userFixtures]);
+  const headToHeadSummary = useMemo(() => {
+    if (!clubPage || !userClubName) return null;
+    return getHeadToHeadSummary(
+      allHeadToHeadFixtures,
+      clubPage.club.club_name,
+      userClubName
+    );
+  }, [allHeadToHeadFixtures, clubPage, userClubName]);
+  const isCrossLeagueComparison = Boolean(
+    clubPage &&
+      clubPage.view === "compare" &&
+      (clubPage.club.country !== userCountry ||
+        clubPage.club.league !== userLeagueName)
+  );
+  useEffect(() => {
+    if (clubPage?.view !== "compare" || !userClubName) {
+      setComparisonUserStanding(null);
+      setComparisonUserStandingLoading(false);
+      setComparisonUserStandingError(null);
+      return;
+    }
+    if (!isCrossLeagueComparison) {
+      setComparisonUserStanding(null);
+      setComparisonUserStandingLoading(false);
+      setComparisonUserStandingError(null);
+      return;
+    }
+    if (userLeagueTeams.length === 0) {
+      setComparisonUserStanding(null);
+      setComparisonUserStandingLoading(false);
+      setComparisonUserStandingError(
+        dict.clubComparisonUnavailable ??
+          "Standings for both competitions are unavailable."
+      );
+      return;
+    }
+
+    let active = true;
+    setComparisonUserStanding(null);
+    setComparisonUserStandingLoading(true);
+    setComparisonUserStandingError(null);
+    void getOfficeRequest(
+      saveId,
+      saveRevision,
+      `standings-comparison:${seasonStartYear}:${userCountry}:${userLeagueName}:${resultsRevision}:${leagueStandingsVersion}`,
+      () =>
+        calculateStandings({
+          teams: userLeagueTeams,
+          matches: getRecordedLeagueResults(userLeagueTeams).map(
+            ({ home, away, homeScore, awayScore }) => ({
+              home,
+              away,
+              homeScore,
+              awayScore,
+            })
+          ),
+        })
+    )
+      .then((rows) => {
+        if (!active) return;
+        const standing = rows.find(
+          (row) =>
+            normalizeFixtureClubName(row.club) ===
+            normalizeFixtureClubName(userClubName)
+        );
+        if (!standing) {
+          throw new Error(
+            `Could not find ${userClubName} in its league standings.`
+          );
+        }
+        setComparisonUserStanding(standing);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        console.error(
+          "Could not calculate the user's league for comparison.",
+          error
+        );
+        setComparisonUserStandingError(
+          error instanceof Error
+            ? error.message
+            : dict.clubComparisonUnavailable ??
+                "Standings for both competitions are unavailable."
+        );
+      })
+      .finally(() => {
+        if (active) setComparisonUserStandingLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [
+    clubPage,
+    dict.clubComparisonUnavailable,
+    isCrossLeagueComparison,
+    leagueStandingsVersion,
+    resultsRevision,
+    saveId,
+    saveRevision,
+    seasonStartYear,
+    userClubName,
+    userCountry,
+    userLeagueName,
+    userLeagueTeams,
+  ]);
   const clubMenuGroups = clubMenu
     ? (() => {
         const { club, row } = clubMenu;
@@ -890,60 +984,16 @@ export function StandingsTab({
           Boolean(userClubName) &&
           normalizeFixtureClubName(club.club_name) ===
             normalizeFixtureClubName(userClubName ?? "");
-        const isPinned = pinnedClubNames.has(
-          pinnedClubKey(club.club_name)
-        );
         const openPanel = (view: StandingsClubPageView) =>
           openClubPanel(club, row, view);
-        const navigationItems = isUserClub
-          ? [
-              {
-                id: "club-profile",
-                label: dict.clubViewProfile ?? "View Club Profile",
-                tone: "primary" as const,
-                onSelect: () => openPanel("profile"),
-              },
-              {
-                id: "squad",
-                label: dict.clubOpenSquad ?? "Squad",
-                tone: "muted" as const,
-                onSelect: () => onOpenSquadSection?.("squad_hub"),
-                disabledReason: onOpenSquadSection
-                  ? undefined
-                  : dict.clubNavigationUnavailable ?? "This destination is unavailable.",
-              },
-              {
-                id: "fixtures",
-                label: dict.clubFixturesResults ?? "Fixtures & Results",
-                onSelect: () => openPanel("fixtures"),
-              },
-              {
-                id: "tactics",
-                label: dict.clubOpenTactics ?? "Tactics",
-                onSelect: () => onOpenSquadSection?.("team_management"),
-                disabledReason: onOpenSquadSection
-                  ? undefined
-                  : dict.clubNavigationUnavailable ?? "This destination is unavailable.",
-              },
-            ]
-          : [
-              {
-                id: "club-profile",
-                label: dict.clubViewProfile ?? "View Club Profile",
-                tone: "primary" as const,
-                onSelect: () => openPanel("profile"),
-              },
-              {
-                id: "squad-tactics",
-                label: dict.clubSquadTactics ?? "Squad & Tactics",
-                onSelect: () => openPanel("squad"),
-              },
-              {
-                id: "fixtures",
-                label: dict.clubFixturesResults ?? "Fixtures & Results",
-                onSelect: () => openPanel("fixtures"),
-              },
-            ];
+        const navigationItems = [
+          {
+            id: "club-profile",
+            label: dict.clubViewProfile ?? "View Club Profile",
+            tone: "primary" as const,
+            onSelect: () => openPanel("profile"),
+          },
+        ];
         const groups = [
           {
             id: "navigation",
@@ -963,10 +1013,6 @@ export function StandingsTab({
                         userClubName ?? "your club"
                       ),
                       onSelect: () => openPanel("compare"),
-                      disabledReason: userStanding
-                        ? undefined
-                        : dict.clubComparisonAcrossLeagues ??
-                          "Comparison is available for clubs in the same league only.",
                     },
                   ],
                 },
@@ -974,20 +1020,6 @@ export function StandingsTab({
                   id: "management",
                   label: dict.clubActionManagement ?? "Management",
                   items: [
-                    {
-                      id: "transfer-hub",
-                      label: dict.clubTransferHub ?? "Make Offer / Transfer Hub",
-                      onSelect: onNavigateCareerTab
-                        ? () => onNavigateCareerTab("transfers")
-                        : undefined,
-                      disabledReason: !isTransferWindowOpen
-                        ? dict.clubTransferWindowClosed ??
-                          "Transfer window closed."
-                        : !onNavigateCareerTab
-                          ? dict.clubNavigationUnavailable ??
-                            "Transfer Hub is unavailable."
-                          : undefined,
-                    },
                     {
                       id: "friendly",
                       label: dict.clubArrangeFriendly ?? "Arrange Friendly",
@@ -1031,30 +1063,6 @@ export function StandingsTab({
                   ],
                 },
               ]),
-          {
-            id: "utilities",
-            label: dict.clubActionUtilities ?? "Utilities",
-            items: [
-              {
-                id: "watchlist",
-                label: isPinned
-                  ? dict.clubUnpin ?? "Remove from Watchlist"
-                  : dict.clubPin ?? "Highlight Row / Pin",
-                onSelect: () => togglePinnedClub(club.club_name),
-                tone: isPinned ? "muted" as const : "accent" as const,
-                disabledReason:
-                  pinsLoadedForSave === saveId
-                    ? undefined
-                    : dict.clubWatchlistLoading ??
-                      "Watchlist is not ready yet.",
-              },
-              {
-                id: "copy-name",
-                label: dict.clubCopyName ?? "Copy Name",
-                onSelect: () => copyClubName(club.club_name),
-              },
-            ],
-          },
         ];
         return groups;
       })()
@@ -1385,9 +1393,24 @@ export function StandingsTab({
         isUserClub={isUserClub}
         userClubName={userClubName ?? dict.yourClub ?? "Your club"}
         clubStanding={clubPage.row}
-        userStanding={userStanding}
+        userStanding={
+          isCrossLeagueComparison
+            ? comparisonUserStanding ?? undefined
+            : userStanding
+        }
+        clubCompetition={`${clubPage.club.country} · ${clubPage.club.league}`}
+        userCompetition={`${userCountry} · ${userLeagueName}`}
+        comparisonLoading={
+          isCrossLeagueComparison
+            ? comparisonUserStandingLoading
+            : leagueCalculationLoading
+        }
+        comparisonError={
+          isCrossLeagueComparison ? comparisonUserStandingError : null
+        }
         fixtures={clubFixtures}
         headToHead={headToHeadFixtures}
+        headToHeadSummary={headToHeadSummary}
       />
     );
   }
@@ -1553,7 +1576,6 @@ export function StandingsTab({
             userClubName={userClubName}
             promotedClubs={promotedClubs}
             relegatedClubs={relegatedClubs}
-            pinnedClubNames={pinnedClubNames}
             onSelectClub={(row) =>
               setClubPage({
                 club: getClubInfo(row.club),
@@ -1707,14 +1729,6 @@ export function StandingsTab({
           groups={clubMenuGroups}
           onClose={() => setClubMenu(null)}
         />
-      )}
-      {clubActionFeedback && (
-        <p
-          role="status"
-          className="fixed bottom-5 right-5 z-[80] rounded-menu border border-hairline bg-elevated px-3 py-2 text-xs font-semibold text-ink"
-        >
-          {clubActionFeedback}
-        </p>
       )}
     </div>
   );

@@ -9,6 +9,10 @@ import {
   getContinentalStandings,
 } from "../standings/shared/standingsData";
 import { createBatchedPersister } from "./batchedPersister";
+import {
+  mergeFullHeadToHeadRecords,
+  type HeadToHeadRecord,
+} from "./headToHeadHistory";
 import { measureSync } from "./perfMetrics";
 import { simulateSkippedMatch } from "./skipMatchSim";
 import type { MatchSimulationHealthContext } from "./skipMatchSim";
@@ -1638,6 +1642,9 @@ export function generateLeagueFixtures(
 }
 
 const STORAGE_KEY = "matchday_played_results";
+const HEAD_TO_HEAD_HISTORY_KEY = "matchday_head_to_head_v1:";
+export const HEAD_TO_HEAD_HISTORY_UPDATED_EVENT =
+  "matchday-head-to-head-history-updated";
 let activeCareerSaveId: string | null = null;
 
 export interface RecordedFixtureResult {
@@ -1792,6 +1799,155 @@ export function getRecordedFixtureResult(
   fixtureId: string
 ): RecordedFixtureResult | undefined {
   return playedResults.get(fixtureId);
+}
+
+function getHeadToHeadHistoryStorageKey(saveId: string): string {
+  return `${HEAD_TO_HEAD_HISTORY_KEY}${saveId}`;
+}
+
+export function getRecordedHeadToHeadHistory(
+  saveId: string
+): HeadToHeadRecord[] {
+  const raw = careerStorage.getItem(getHeadToHeadHistoryStorageKey(saveId));
+  if (!raw) return [];
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed)) {
+    throw new Error("Saved head-to-head history must be an array.");
+  }
+  const records = parsed.map((entry): HeadToHeadRecord => {
+    if (
+      !entry ||
+      typeof entry !== "object" ||
+      Array.isArray(entry)
+    ) {
+      throw new Error("Saved head-to-head history contains an invalid record.");
+    }
+    const record = entry as Record<string, unknown>;
+    if (
+      typeof record.id !== "string" ||
+      typeof record.date !== "string" ||
+      typeof record.competition !== "string" ||
+      typeof record.home !== "string" ||
+      typeof record.away !== "string" ||
+      typeof record.score !== "string"
+    ) {
+      throw new Error("Saved head-to-head history contains an invalid record.");
+    }
+    return {
+      id: record.id,
+      date: record.date,
+      competition: record.competition,
+      home: record.home,
+      away: record.away,
+      score: record.score,
+    };
+  });
+  return mergeFullHeadToHeadRecords([], records);
+}
+
+export async function archiveHeadToHeadFixtures(
+  saveId: string,
+  trackedClub: string,
+  fixtures: FixtureItem[],
+  historicalRecords: HeadToHeadRecord[] = []
+): Promise<void> {
+  const additions = fixtures.flatMap((fixture) => {
+    const result = getRecordedFixtureResult(fixture.id);
+    const score = result?.score ?? fixture.score;
+    if (
+      !score ||
+      (normalizeFixtureClubName(trackedClub) !==
+        normalizeFixtureClubName(fixture.homeTeam) &&
+        normalizeFixtureClubName(trackedClub) !==
+          normalizeFixtureClubName(fixture.awayTeam))
+    ) {
+      return [];
+    }
+    return [{
+      id: `${fixture.date}:${fixture.id}`,
+      date: fixture.date,
+      competition: fixture.compName,
+      home: result?.homeClub ?? fixture.homeTeam,
+      away: result?.awayClub ?? fixture.awayTeam,
+      score,
+    }];
+  });
+  const trackedHistory = historicalRecords.filter(
+    (record) =>
+      normalizeFixtureClubName(record.home) ===
+        normalizeFixtureClubName(trackedClub) ||
+      normalizeFixtureClubName(record.away) ===
+        normalizeFixtureClubName(trackedClub)
+  );
+  if (additions.length === 0 && trackedHistory.length === 0) return;
+
+  const history = getRecordedHeadToHeadHistory(saveId);
+  const historyById = new Map(history.map((record) => [record.id, record]));
+  const recordsToMerge = [
+    ...trackedHistory.filter((record) => !historyById.has(record.id)),
+    ...additions.filter((record) => {
+      const previous = historyById.get(record.id);
+      return (
+        !previous ||
+        previous.date !== record.date ||
+        previous.competition !== record.competition ||
+        previous.home !== record.home ||
+        previous.away !== record.away ||
+        previous.score !== record.score
+      );
+    }),
+  ];
+  if (recordsToMerge.length === 0) return;
+  careerStorage.setItem(
+    getHeadToHeadHistoryStorageKey(saveId),
+    JSON.stringify(mergeFullHeadToHeadRecords(history, recordsToMerge))
+  );
+  await flushCareerStorage();
+  dispatchCareerEvent(new Event(HEAD_TO_HEAD_HISTORY_UPDATED_EVENT));
+}
+
+function persistHeadToHeadResult(
+  fixtureId: string,
+  score: string,
+  meta: {
+    date?: string;
+    competitionName?: string;
+    headToHeadTrackedClub?: string;
+    homeClub?: string;
+    awayClub?: string;
+  }
+): void {
+  const { date, competitionName, headToHeadTrackedClub, homeClub, awayClub } =
+    meta;
+  if (
+    !activeCareerSaveId ||
+    !date ||
+    !competitionName ||
+    !headToHeadTrackedClub ||
+    !homeClub ||
+    !awayClub ||
+    (normalizeFixtureClubName(headToHeadTrackedClub) !==
+      normalizeFixtureClubName(homeClub) &&
+      normalizeFixtureClubName(headToHeadTrackedClub) !==
+        normalizeFixtureClubName(awayClub))
+  ) {
+    return;
+  }
+
+  const storageKey = getHeadToHeadHistoryStorageKey(activeCareerSaveId);
+  const history = getRecordedHeadToHeadHistory(activeCareerSaveId);
+  const nextHistory = mergeFullHeadToHeadRecords(history, [
+    {
+      id: `${date}:${fixtureId}`,
+      date,
+      competition: competitionName,
+      home: homeClub,
+      away: awayClub,
+      score,
+    },
+  ]);
+  careerStorage.setItem(storageKey, JSON.stringify(nextHistory));
+  dispatchCareerEvent(new Event(HEAD_TO_HEAD_HISTORY_UPDATED_EVENT));
 }
 
 export function clearEuropeanKnockoutResults(
@@ -2688,6 +2844,9 @@ export function recordFixtureResult(
     europeanKnockoutTieId?: string;
     europeanKnockoutRound?: EuropeanKnockoutDrawRound | "final";
     aiSubstitutions?: { home: number; away: number };
+    date?: string;
+    competitionName?: string;
+    headToHeadTrackedClub?: string;
     notify?: boolean;
   }
 ): void {
@@ -2918,6 +3077,11 @@ export function recordFixtureResult(
     winnerClub,
   });
   playedResultsPersister.schedule();
+  try {
+    if (meta) persistHeadToHeadResult(fixtureId, score, meta);
+  } catch (error) {
+    console.error("Could not save head-to-head history.", error);
+  }
   if (!fixtureId.startsWith("auto-lg-")) userResultsVersion += 1;
   if (meta?.europeanPlayoffTieId) {
     dispatchCareerEvent(new Event(EUROPEAN_PLAYOFF_RESULT_UPDATED_EVENT));

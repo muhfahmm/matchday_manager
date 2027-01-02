@@ -8,6 +8,7 @@ const SAVE_ID_PATTERN = /^[a-f0-9]{32}$/i;
 const SAVE_SCOPED_PREFIXES = [
   "matchday_career_date:",
   "matchday_played_results_v1:",
+  "matchday_head_to_head_v1:",
   "matchday_cup_draw_v6:",
   "matchday_cup_draw_v5:",
   "matchday_cup_draw_v3:",

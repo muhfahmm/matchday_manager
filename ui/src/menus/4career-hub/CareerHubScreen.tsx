@@ -43,6 +43,7 @@ import {
 } from "./office/my_career/careerRecords";
 import {
   generateLeagueFixtures,
+  archiveHeadToHeadFixtures,
   initializeCareerMatchData,
   areAllLeaguePlayoffsComplete,
   beginPlayedResultsBatch,
@@ -715,9 +716,6 @@ export function CareerHubScreen({
   const [playerStatsBackfillRequest, setPlayerStatsBackfillRequest] =
     useState<AbortController | null>(null);
   const [careerStorageReady, setCareerStorageReady] = useState(false);
-  const [requestedSquadSection, setRequestedSquadSection] = useState<
-    "squad_hub" | "team_management" | null
-  >(null);
   const [currentDate, setCurrentDate] = useState(() =>
     loadCareerDate(
       careerStorage,
@@ -1099,6 +1097,33 @@ export function CareerHubScreen({
       console.error("Could not persist the current career date.", error);
     }
   }, [careerStorageReady, currentDate, saveId]);
+  useEffect(() => {
+    if (!careerStorageReady) return;
+    try {
+      const historicalHeadToHead = parsePlayerMatchRecords(
+        careerStorage.getItem(`matchday_player_stats_v1:${saveId}`)
+      )
+        .filter((record) => record.teamId === careerTeam.id)
+        .map((record) => ({
+          id: `${record.date}:${record.fixtureId}`,
+          date: record.date,
+          competition: record.competitionName,
+          home: record.isHome ? careerTeam.club_name : record.opponent,
+          away: record.isHome ? record.opponent : careerTeam.club_name,
+          score: `${record.homeScore}-${record.awayScore}`,
+        }));
+      void archiveHeadToHeadFixtures(
+        saveId,
+        careerTeam.club_name,
+        [],
+        historicalHeadToHead
+      ).catch((error: unknown) => {
+        console.error("Could not migrate historical head-to-head records.", error);
+      });
+    } catch (error) {
+      console.error("Could not read historical player match stats.", error);
+    }
+  }, [careerStorageReady, careerTeam.club_name, careerTeam.id, saveId]);
   useEffect(() => {
     const refreshPlayoffs = () =>
       setStandingsRevision((revision) => revision + 1);
@@ -1497,6 +1522,9 @@ export function CareerHubScreen({
           comp: fixture.comp,
           homeClub: fixture.homeTeam,
           awayClub: fixture.awayTeam,
+          date: fixture.date,
+          competitionName: fixture.compName,
+          headToHeadTrackedClub: careerTeam.club_name,
           cupId: fixture.cupId,
           cupSeasonYear: fixture.cupSeasonYear,
           cupLeg: fixture.cupLeg,
@@ -1583,6 +1611,9 @@ export function CareerHubScreen({
             comp: "playoff",
             homeClub: fixture.homeTeam,
             awayClub: fixture.awayTeam,
+            date: fixture.date,
+            competitionName: fixture.compName,
+            headToHeadTrackedClub: careerTeam.club_name,
             aiSubstitutions: fixture.isHome
               ? {
                   home: result.substitutions.my,
@@ -1656,6 +1687,9 @@ export function CareerHubScreen({
             comp: "playoff",
             homeClub: fixture.homeTeam,
             awayClub: fixture.awayTeam,
+            date: fixture.date,
+            competitionName: fixture.compName,
+            headToHeadTrackedClub: careerTeam.club_name,
             aiSubstitutions: fixture.isHome
               ? {
                   home: result.substitutions.my,
@@ -3135,6 +3169,11 @@ export function CareerHubScreen({
       if (!api?.applySeasonTransition || !api.getCareerTeams) {
         throw new Error("Career season transition API is unavailable.");
       }
+      await archiveHeadToHeadFixtures(
+        saveId,
+        careerTeam.club_name,
+        seasonFixtures
+      );
       await flushCareerStorage();
       const releaseTransitionStorageBatch = beginCareerStorageBatch();
       let result: Awaited<ReturnType<typeof api.applySeasonTransition>>;
@@ -4212,8 +4251,6 @@ export function CareerHubScreen({
               clubName={careerTeam.club_name}
               clubCountry={careerTeam.country}
               clubLeague={careerTeam.league}
-              requestedSection={requestedSquadSection}
-              onSectionRequestHandled={() => setRequestedSquadSection(null)}
             />
           )}
           {activeTab === "notification" && (
@@ -4288,11 +4325,6 @@ export function CareerHubScreen({
               europeanLeaguePhaseDrawTarget={europeanLeaguePhaseDrawTarget}
               cupScheduleTarget={cupScheduleTarget}
               onOpenCupSchedule={handleOpenCupSchedule}
-              onNavigateCareerTab={setActiveTab}
-              onOpenSquadSection={(section) => {
-                setRequestedSquadSection(section);
-                setActiveTab("squad");
-              }}
               onOpenPlayerStats={requestPlayerStatsBackfill}
               onCloseCupDraw={handleCloseCupDraw}
               onCloseContinentalPlayoffDraw={() =>
@@ -4345,6 +4377,9 @@ export function CareerHubScreen({
                   comp: todayFixture.comp,
                   homeClub: todayFixture.isHome ? careerTeam.club_name : todayFixture.opponent,
                   awayClub: todayFixture.isHome ? todayFixture.opponent : careerTeam.club_name,
+                  date: todayFixture.date,
+                  competitionName: todayFixture.compName,
+                  headToHeadTrackedClub: careerTeam.club_name,
                   cupId: todayFixture.cupId,
                   cupSeasonYear: todayFixture.cupSeasonYear,
                   cupLeg: todayFixture.cupLeg,

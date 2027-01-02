@@ -19,6 +19,15 @@ export function usePlayerStamina(saveId: string, fallbackDate: string) {
 
   useEffect(() => {
     let active = true;
+    if (saveId === "preview") {
+      const empty = createEmptyStaminaWorldState(saveId, fallbackDate);
+      worldStateRef.current = empty;
+      setWorldState(empty);
+      setError(null);
+      return () => {
+        active = false;
+      };
+    }
     const reload = () => {
       try {
         const loaded = loadStaminaWorldState(

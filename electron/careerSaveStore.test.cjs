@@ -108,6 +108,25 @@ test("career file storage accepts persisted match results and shared knockout dr
   }
 });
 
+test("career file storage accepts head-to-head archives for the active save", async () => {
+  const userDataPath = await fs.mkdtemp(
+    path.join(os.tmpdir(), "matchday-career-save-")
+  );
+  try {
+    const store = new CareerSaveStore(userDataPath);
+    const entry = {
+      saveId: SAVE_ID,
+      key: `matchday_head_to_head_v1:${SAVE_ID}`,
+      value: "[]",
+    };
+
+    await store.writeEntry(entry.saveId, entry.key, entry.value);
+    assert.deepEqual(await store.readEntries(SAVE_ID), [entry]);
+  } finally {
+    await fs.rm(userDataPath, { recursive: true, force: true });
+  }
+});
+
 test("career file storage accepts season champion archives for the active save", async () => {
   const userDataPath = await fs.mkdtemp(
     path.join(os.tmpdir(), "matchday-career-save-")

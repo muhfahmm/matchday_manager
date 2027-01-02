@@ -20,6 +20,7 @@ const SESSION_SAVE_KEY_PREFIXES = [
 const SAVE_SCOPED_KEY_PREFIXES = [
   "matchday_career_date:",
   "matchday_played_results_v1:",
+  "matchday_head_to_head_v1:",
   ...SESSION_SAVE_KEY_PREFIXES.map((prefix) => `${prefix}:`),
   "matchday_player_stats_v1:",
   "matchday_european_qualification:",
@@ -529,6 +530,12 @@ async function migrateLegacyEntries(
 }
 
 export async function initializeCareerStorage(saveId: string): Promise<void> {
+  if (
+    saveId !== SHARED_SAVE_ID &&
+    !/^[a-f0-9]{32}$/i.test(saveId)
+  ) {
+    throw new Error(`Career save ID is invalid: ${saveId}`);
+  }
   activeSaveId = saveId;
   const existing = initializationBySave.get(saveId);
   if (existing) return existing;
